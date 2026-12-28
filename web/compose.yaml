@@ -1,24 +1,37 @@
+# Sevawell on a server that already runs Traefik. No host ports: Traefik reaches
+# the app on the network below and serves it over HTTPS. install.sh fills in .env.
+# For a server with nothing on it, add compose.own-server.yaml (see README.md).
+name: sevawell
 services:
   sevawell:
+    image: sevawell-web
     build:
       context: ..
       dockerfile: web/Dockerfile
     env_file: .env
+    networks: [web]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${EDGE_NETWORK:-sevawell-web}
+      traefik.http.routers.sevawell.rule: Host(`${SEVAWELL_DOMAIN:?Set SEVAWELL_DOMAIN in web/.env}`)
+      traefik.http.routers.sevawell.entrypoints: ${TRAEFIK_ENTRY:-websecure}
+      traefik.http.routers.sevawell.tls: "true"
+      traefik.http.routers.sevawell.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.sevawell.service: sevawell
+      traefik.http.services.sevawell.loadbalancer.server.port: "8000"
     # Recordings wait here while they are sent on. In memory, so never on disk.
     tmpfs: /tmp:size=1g
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # Other apps share this server, so this one has a ceiling.
+    mem_limit: 1500m
+    cpus: 2
+    pids_limit: 200
+    logging:
+      options: { max-size: 10m, max-file: "3" }
     restart: unless-stopped
-  caddy:
-    image: caddy:2
-    environment:
-      SEVAWELL_DOMAIN: ${SEVAWELL_DOMAIN:?Set SEVAWELL_DOMAIN in web/.env}
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-    depends_on: [sevawell]
-    restart: unless-stopped
-volumes:
-  caddy_data:
+networks:
+  web:
+    name: ${EDGE_NETWORK:-sevawell-web}
+    external: ${EDGE_EXTERNAL:-false}

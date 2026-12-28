@@ -8,18 +8,27 @@ the same clinical templates as the desktop app (`src/templates.py`).
 access records or signed health-data agreements. Do not put real patient
 information in it.
 
-## Put it on a server
+## Put it on the shared server
 
-You need a Linux server with [Docker](https://docs.docker.com/engine/install/),
-ports 80 and 443 open, and a domain whose DNS record points at the server.
+The server already runs Docker and Traefik. Point the web address at it first
+(an A record), then run this on the server. It asks for the web address, a
+passcode and the AI keys, and you can skip the last three:
 
-1. Get the code: `git clone https://github.com/dev-perceptric/sevawell && cd sevawell/web`
-2. Copy the settings: `cp .env.example .env && chmod 600 .env`
-3. Edit `.env`. Set the domain, and the passcode and keys if you have them.
-4. Start it: `docker compose up -d --build`
+    curl -fsSL https://raw.githubusercontent.com/dev-perceptric/sevawell/main/web/install.sh -o sevawell-install.sh
+    sudo bash sevawell-install.sh
 
-HTTPS is set up automatically. To update: `git pull`, then step 4 again.
-Without keys, the landing page and the sample sessions still work.
+It uses `/docker/sevawell` and containers named `sevawell`, and only reads the
+rest. Run it again to update, or to add keys you skipped. To change a setting,
+edit `/docker/sevawell/web/.env` and run it again. To stop the site:
+`cd /docker/sevawell/web && sudo docker compose down`.
+
+A shared server is fine for the demo. Real patient information needs its own.
+
+## Put it on an empty server
+
+With ports 80 and 443 free, copy `.env.example` to `.env`, fill it in, then:
+
+    docker compose -f compose.yaml -f compose.own-server.yaml up -d --build
 
 ## Work on it
 

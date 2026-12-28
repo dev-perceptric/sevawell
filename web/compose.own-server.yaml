@@ -1,0 +1,15 @@
+# Adds Caddy for HTTPS. Only for a server where nothing else uses ports 80 and 443.
+services:
+  caddy:
+    image: caddy:2
+    environment:
+      SEVAWELL_DOMAIN: ${SEVAWELL_DOMAIN}
+    ports: ["80:80", "443:443"]
+    networks: [web]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [sevawell]
+    restart: unless-stopped
+volumes:
+  caddy_data:

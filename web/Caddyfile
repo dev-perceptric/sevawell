@@ -1,6 +1,5 @@
 {$SEVAWELL_DOMAIN} {
 	encode
-	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy sevawell:8000 {
 		flush_interval -1
 	}

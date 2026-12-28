@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Puts Sevawell on a server that already runs Docker and Traefik, or updates it.
+#   sudo bash install.sh
+# Everything goes in /docker/sevawell. Other apps and Traefik are only read.
+# Safe to run again: it keeps the settings and asks only for what is missing.
+set -euo pipefail
+umask 022
+DIR=${DIR:-/docker/sevawell}
+REPO=${REPO:-https://github.com/dev-perceptric/sevawell}
+REF=${REF:-main}
+TTY=${TTY:-/dev/tty}
+say() { echo "sevawell: $*"; }
+die() { echo "sevawell: STOPPED: $*" >&2; exit 1; }
+
+# Look first, change nothing.
+[ "$(id -u)" = 0 ] || die "run this with sudo"
+for tool in docker git curl python3; do command -v $tool >/dev/null || die "$tool is not installed"; done
+docker compose version >/dev/null 2>&1 || die "docker compose is not installed"
+[ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -gt 2500 ] || die "less than 2.5 GB of memory is free, and building needs it"
+[ "$(df -Pm / | awk 'NR==2{print $4}')" -gt 5000 ] || die "less than 5 GB of disk is free"
+if [ -e "$DIR" ] && [ ! -d "$DIR/.git" ]; then die "$DIR exists but is not a copy of Sevawell"; fi
+
+traefik=$(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /(^|\/)traefik(:|@|$)/{print $1; exit}')
+[ -n "$traefik" ] || die "no running Traefik was found"
+# Copy the names an app here already uses for HTTPS, and find a network Traefik can reach.
+found=$(docker inspect $(docker ps -q) | python3 -c '
+import json, re, sys
+apps = json.load(sys.stdin)
+traefik = next(a for a in apps if a["Id"].startswith(sys.argv[1]))
+pairs = []
+for app in apps:
+    labels = {k.lower(): v for k, v in (app["Config"]["Labels"] or {}).items()}
+    if labels.get("com.docker.compose.project") == "sevawell": continue
+    for key, resolver in labels.items():
+        m = re.fullmatch(r"traefik\.http\.routers\.([^.]+)\.tls\.certresolver", key)
+        entry = m and labels.get("traefik.http.routers.%s.entrypoints" % m[1], "").split(",")[0]
+        if entry: pairs.append((entry, resolver))
+if not pairs: sys.exit("no app with a certificate to copy settings from")
+entry, resolver = max(set(pairs), key=pairs.count)
+network = ""
+if traefik["HostConfig"]["NetworkMode"] != "host":
+    network = next((n for n in sorted(traefik["NetworkSettings"]["Networks"]) if n != "bridge"), "")
+    if not network: sys.exit("Traefik is not on a network Sevawell can join")
+print(entry, resolver, network)
+' "$traefik") || die "could not read the Traefik settings. Nothing was changed"
+read -r entry resolver network <<< "$found"
+say "Traefik uses '$entry' and '$resolver'${network:+, on network '$network'}"
+
+env_file=$DIR/web/.env
+get() { [ -f "$env_file" ] && sed -n "s/^$1=//p" "$env_file" | tail -1 || true; }
+domain=${DOMAIN:-$(get SEVAWELL_DOMAIN)}
+if [ -z "$domain" ]; then read -rp "Web address for Sevawell, such as demo.example.com: " domain < "$TTY"; fi
+domain=$(printf %s "$domain" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+[[ "$domain" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "'$domain' is not a web address"
+other=$(docker ps -q | xargs docker inspect -f '{{.Name}} {{json .Config.Labels}}' | grep -vE '^/sevawell' | grep -F "\`$domain\`" | cut -d' ' -f1 || true)
+[ -z "$other" ] || die "$domain is already used by $other"
+if [ -z "${SKIP_DNS:-}" ]; then
+  here=$(hostname -I | tr ' ' '\n')
+  there=$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u || true)
+  [ -n "$there" ] || die "$domain does not exist yet. At your domain company, add an A record for it with this server's address, then run this again"
+  while read -r ip; do grep -qxF "$ip" <<< "$here" || die "$domain points to $ip, not to this server. Fix its A record, then run this again"; done <<< "$there"
+fi
+
+# From here on, only $DIR and the "sevawell" containers change.
+if [ -d "$DIR/.git" ]; then
+  git -C "$DIR" fetch -q --depth 1 origin "$REF"
+  git -C "$DIR" checkout -q --detach FETCH_HEAD || die "files in $DIR were edited by hand"
+else
+  git clone -q --depth 1 --branch "$REF" "$REPO" "$DIR"
+fi
+[ -f "$env_file" ] || install -m 600 /dev/null "$env_file"
+chmod 600 "$env_file"
+put() { # A copy is moved into place, so an interrupted run cannot leave half a file.
+  local copy; copy=$(mktemp "$env_file.XXXXXX")
+  { grep -v "^$1=" "$env_file" || true; printf '%s=%s\n' "$1" "$2"; } > "$copy"
+  mv "$copy" "$env_file"
+}
+put SEVAWELL_DOMAIN "$domain"; put TRAEFIK_ENTRY "$entry"; put TRAEFIK_RESOLVER "$resolver"
+put EDGE_NETWORK "${network:-sevawell-web}"; put EDGE_EXTERNAL "$([ -n "$network" ] && echo true || echo false)"
+
+ask_secret() {
+  [ -z "$(get "$1")" ] || return 0
+  local value; read -rsp "$2 (hidden; press Enter to skip): " value < "$TTY"; echo >&2
+  value=$(printf %s "$value" | tr -d '[:space:]')
+  [[ "$value" =~ ^[A-Za-z0-9._~+/=-]*$ ]] || die "use only letters, numbers and . _ ~ + / = - . Run this again"
+  [ -z "$value" ] || put "$1" "$value"
+}
+ask_secret SEVAWELL_PASSCODE "Demo passcode, your choice"
+if [ -n "$(get SEVAWELL_PASSCODE)" ]; then
+  ask_secret ANTHROPIC_API_KEY "Anthropic key"
+  ask_secret ASSEMBLYAI_API_KEY "AssemblyAI key"
+else
+  say "no passcode, so live AI stays off. The sample sessions will work"
+fi
+
+cd "$DIR/web"
+say "building; this takes a few minutes the first time"
+docker compose -f compose.yaml up -d --build --quiet-pull
+for _ in $(seq 30); do
+  if docker compose -f compose.yaml exec -T sevawell python -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8000/healthz")' 2>/dev/null; then ok=1; break; fi
+  sleep 1
+done
+[ -n "${ok:-}" ] || { docker compose -f compose.yaml logs --tail 20 sevawell; die "the app did not start"; }
+for _ in $(seq 30); do
+  if curl -fsS -m 5 -o /dev/null "https://$domain/healthz" 2>/dev/null; then say "live at https://$domain"; exit 0; fi
+  sleep 2
+done
+say "the app is running, but https://$domain does not answer yet. The certificate can take a few minutes. If it still fails, check Traefik's log"

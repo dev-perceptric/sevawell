@@ -42,7 +42,7 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
   useEffect(() => onBusy(recording || !!audio || !!pasted), [recording, audio, pasted, onBusy]);
 
   const openSample = (s: Sample) =>
-    onOpen({ title: `${s.title}: ${s.about}`, turns: s.turns, speakers: s.speakers, examples: s.notes });
+    onOpen({ title: `${s.title}: ${s.about.replace("R sounds", "R\u00a0sounds")}`, turns: s.turns, speakers: s.speakers, examples: s.notes });
 
   function take(blob: Blob) {
     setError('');

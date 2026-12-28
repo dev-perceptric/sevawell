@@ -3,7 +3,7 @@
 .wrap { width: min(1360px, 100% - clamp(32px, 6vw, 96px)); margin-inline: auto; }
 .band { padding-block: clamp(80px, 10vw, 150px); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
-h2 { font-size: clamp(2.2rem, 4vw, 3.5rem); }
+h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 h2.left { max-width: 11em; }
 
 .demo { background: var(--peach); text-align: center; font-size: .93rem; padding: 9px 16px; font-weight: 500; }
@@ -16,7 +16,7 @@ h2.left { max-width: 11em; }
 .top .btn { justify-self: end; min-height: 42px; }
 
 .hero { padding-top: clamp(28px, 2.6vw, 40px); text-align: center; display: grid; justify-items: center; }
-.hero h1 { font-size: clamp(2.7rem, 5.3vw, 4.9rem); }
+.hero h1 { font-size: clamp(2.45rem, 5vw, 4.6rem); }
 .hero .lead { font-size: clamp(1.1rem, 1.5vw, 1.3rem); color: var(--soft); max-width: 31em; margin: 14px 0 20px; }
 .stage { width: 100%; margin-top: clamp(28px, 2.4vw, 36px); display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr); gap: 14px; text-align: left; }
 .stage .photo { width: 100%; height: clamp(440px, 40vw, 600px); object-fit: cover; object-position: 40% 30%; border-radius: 30px; display: block; }
@@ -27,7 +27,7 @@ h2.left { max-width: 11em; }
 .paper { background: #fff; border-radius: 20px; box-shadow: var(--shadow); padding: 24px clamp(18px, 1.8vw, 28px); display: grid; font-size: .97rem; line-height: 1.45; }
 .view { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity .25s; }
 .stage:has([value=said]:checked) .said, .stage:has([value=note]:checked) .note, .stage:has([value=home]:checked) .home { visibility: visible; opacity: 1; }
-.view h4 { margin: 0 0 4px; font: 450 1.28rem/1.2 var(--display); letter-spacing: -.018em; }
+.view h4 { margin: 0 0 4px; font: 600 1.06rem/1.3 var(--display); letter-spacing: -.005em; }
 .view p + h4 { margin-top: 16px; }
 .view p + p { margin-top: 6px; }
 .said p { display: grid; gap: 1px; }
@@ -58,7 +58,7 @@ h2.left { max-width: 11em; }
 .cards article { background: var(--card); border-radius: 30px; display: flex; flex-direction: column; }
 .cards img { width: 100%; height: auto; aspect-ratio: 1.42; object-fit: cover; border-radius: 30px; display: block; }
 .cards .text { padding: clamp(24px, 2.8vw, 40px); display: grid; gap: 12px; justify-items: start; align-content: start; }
-.cards h3, .notice h3 { font: 390 clamp(1.7rem, 2.4vw, 2.2rem)/1.12 var(--display); letter-spacing: -.024em; text-wrap: balance; }
+.cards h3, .notice h3 { font: 500 clamp(1.5rem, 2.1vw, 1.95rem)/1.18 var(--display); letter-spacing: -.02em; text-wrap: balance; }
 .cards p { color: var(--soft); font-size: 1.08rem; max-width: 27em; }
 .cards .btn { margin-top: 12px; }
 .cards .wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); }
@@ -83,7 +83,7 @@ h2.left { max-width: 11em; }
 .formats dl div { padding: 26px 0; border-bottom: 1px solid #2b453c; }
 .formats dl div:first-child { padding-top: 0; }
 .formats dl div:last-child { border: 0; }
-.formats dt { font: 390 clamp(1.9rem, 3.2vw, 2.8rem)/1.12 var(--display); letter-spacing: -.028em; }
+.formats dt { font: 500 clamp(1.6rem, 2.7vw, 2.35rem)/1.15 var(--display); letter-spacing: -.02em; }
 .formats dd { margin: 8px 0 0; color: #b9cac2; }
 
 .route { list-style: none; margin: clamp(36px, 4vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
@@ -111,7 +111,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 32px; color: #fff; }
 footer a { text-decoration: none; padding-block: 6px; }
 footer .link { text-decoration: underline; }
 footer a:hover { text-decoration: underline; }
-footer .word { font: 350 clamp(5rem, 28.5vw, 26.2rem)/.95 var(--display); letter-spacing: -.065em; color: var(--peach); margin: 18px 0 24px -.05em; }
+footer .word { font: 500 clamp(4.4rem, 26.4vw, 24.6rem)/1 var(--display); letter-spacing: -.05em; color: var(--peach); margin: 18px 0 24px -.05em; }
 footer p:last-child { max-width: 62em; }
 
 @media (max-width: 1000px) {

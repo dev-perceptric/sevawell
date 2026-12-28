@@ -35,11 +35,26 @@ _CLINICAL_RULES = (
     "transcript or written in the clinician's own notes.\n"
     "- Never invent or estimate a score, percentage, trial count, diagnosis, billing code, "
     "medication, date or observation. Copy numbers exactly as stated and do not calculate new ones.\n"
-    "- If a section has no information, write \"Not documented\" under its heading. Keep every heading.\n"
-    "- Audio cannot show what was seen. Do not describe behaviour, affect or movement unless someone said it.\n"
-    "- If it is unclear who spoke or what was meant, say so instead of guessing.\n"
-    "- End with a section \"## Check before signing\" listing anything missing, unclear or contradictory."
+    "- Do not add your own clinical opinion. Report a judgement only if the clinician said it.\n"
+    "- Write every heading above, in that order, even if it is empty. If a section has no "
+    "information, write \"Not documented\" under it.\n"
+    "- Audio cannot show what was seen. Do not describe behaviour, affect or movement unless "
+    "someone said it."
 )
+
+
+# Added by code, not by the model: asked to list its own gaps, the default local
+# model reported "nothing flagged" when there were some.
+CLINICAL_REVIEW_NOTICE = (
+    "*AI draft. A clinician must check it against the session before it is signed or shared.*"
+)
+
+
+def finish_report(template_id: str, content: str) -> str:
+    """The report as it is saved: clinical notes end with the review notice."""
+    if template_id in CLINICAL_TEMPLATES and content.strip():
+        return f"{content.rstrip()}\n\n---\n\n{CLINICAL_REVIEW_NOTICE}"
+    return content
 
 
 def _clinical(tid: str, name: str, icon: str, prompt: str) -> dict:
@@ -54,12 +69,14 @@ CLINICAL_TEMPLATES = {t["id"]: t for t in (
         "slp-session-note", "Speech Therapy Session (SOAP)", "clipboard-list",
         "Write a speech-language therapy session note in SOAP format, in concise clinical "
         "language. Use these exact headings:\n\n"
-        "## Subjective\nWhat the client, family or caregiver reported, including changes since the "
-        "last session and home practice.\n\n"
+        "## Subjective\nEverything the client, family or caregiver reported, one bullet each: home "
+        "practice and how often, comments from teachers or others, changes, and concerns.\n\n"
         "## Objective\nEach target or activity as its own bullet: the task, the level (sound, "
         "syllable, word, phrase, sentence, conversation), accuracy or trial counts as stated, and "
-        "the type and amount of cueing.\n\n"
-        "## Assessment\nProgress toward goals and response to cueing, as the clinician stated it.\n\n"
+        "the type and amount of cueing. If a target was planned but not done, list it as "
+        "\"Not targeted today\".\n\n"
+        "## Assessment\nOnly what the clinician said about progress, difficulty and response to "
+        "cueing. Compare with earlier results only if they were stated.\n\n"
         "## Plan\nNext targets, home practice, and frequency or follow-up as stated.",
     ),
     _clinical(

@@ -1219,6 +1219,7 @@ def generate_default_template_report(summary_path, transcript, notes, language,
     try:
         from src import reports as _reports
         from src import report_store as _store
+        from src.templates import finish_report
         tid = config.get_default_template_id()
         if not tid or tid == "standard":
             return None
@@ -1266,6 +1267,7 @@ def generate_default_template_report(summary_path, transcript, notes, language,
         if not content:
             return None
         sidecar = _store.load_sidecar(summary_path)
+        content = finish_report(tid, content)
         report = _reports.make_report(tid, tmpl["name"], summarizer.model_name, content)
         _reports.append_report(sidecar, report)
         _store.save_sidecar(summary_path, sidecar)
@@ -5095,6 +5097,7 @@ def generate_report(summary_file, template_id):
     import base64
     from src import report_store, reports as _rpts
     from src.config import get_config
+    from src.templates import finish_report
 
     recorder = MeetingPipeline()
     summary_path = Path(summary_file)
@@ -5197,7 +5200,8 @@ def generate_report(summary_file, template_id):
         print(f"STREAM_ERROR:The report could not be saved: {e}", flush=True)
         sys.exit(1)
     report = _rpts.make_report(
-        template_id, tmpl["name"], recorder.summarizer.model_name, streamed_md
+        template_id, tmpl["name"], recorder.summarizer.model_name,
+        finish_report(template_id, streamed_md),
     )
     _rpts.append_report(sidecar, report)
     report_store.save_sidecar(summary_path, sidecar)

@@ -127,6 +127,17 @@ class DefaultTemplateReportTests(unittest.TestCase):
                     mp, "Alice: hi.", None, "en", 1, c, _Hangs([]))
         self.assertEqual(running, [True])
 
+    def test_clinical_default_is_saved_with_the_review_notice(self):
+        from src.templates import CLINICAL_REVIEW_NOTICE
+        with tempfile.TemporaryDirectory() as tmp:
+            c = Config(config_path=Path(tmp) / "config.json")
+            mp = Path(tmp) / "m_summary.md"
+            mp.write_text("---\n---\n\n## Summary\nx\n", encoding="utf-8")
+            out = simple_recorder.generate_default_template_report(
+                mp, "T: hi", None, "en", 1, c, _FakeSummarizer(["## Plan\nrest"]))
+            self.assertEqual(out["template_id"], "slp-session-note")
+            self.assertTrue(out["content"].endswith(CLINICAL_REVIEW_NOTICE))
+
     def test_noop_when_default_is_standard(self):
         with tempfile.TemporaryDirectory() as tmp:
             c, _ = _cfg(tmp, "standard")

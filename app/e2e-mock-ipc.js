@@ -2464,7 +2464,7 @@ function install({ ipcMain, noteWrites }) {
   // local setState. Seeded by STENOAI_E2E_SEED_UPDATE_ERROR.
   let seededUpdateError =
     process.env.STENOAI_E2E_SEED_UPDATE_ERROR === '1'
-      ? "Steno couldn't reach the update server. Check your connection — it will try again later."
+      ? "Sevawell couldn't reach the update server. Check your connection — it will try again later."
       : null;
 
   // Only the FIRST get-update-status is delayed, so the About tab's mount-time
@@ -2482,7 +2482,7 @@ function install({ ipcMain, noteWrites }) {
       device_id: process.env.STENOAI_E2E_PINNED_MIC_ID || null,
       label: null,
     }),
-    'get-app-version': { success: true, version: process.env.STENOAI_E2E_APP_VERSION || '0.0.0-e2e', name: 'Steno' },
+    'get-app-version': { success: true, version: process.env.STENOAI_E2E_APP_VERSION || '0.0.0-e2e', name: 'Sevawell' },
     // Read-only display poll for the About tab's "Check for Updates" button
     // (settings-about.t1). Fully hermetic — no real GitHub call under mock
     // IPC, so this is the only source of truth for that flow in T1.

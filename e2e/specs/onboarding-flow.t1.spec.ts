@@ -314,8 +314,8 @@ for (const [platform, height] of [['darwin', 844], ['win32', 844], ['linux', 800
 
 test('the setup footer rests on the bottom edge without the dock fade over it', async ({ launchApp }) => {
   // The empty bottom dock paints a fade band over the window's lowest ~96px.
-  // Setup's footer (debug console, report link) sits exactly there, so the
-  // fade is off on /setup and the report link reads at full strength.
+  // Setup's footer (debug console) sits exactly there, so the
+  // fade is off on /setup and it reads at full strength.
   const { page } = await launchApp({ mockIpc: true });
   // Control: the fade is there where the dock is used, so the check below
   // cannot pass just because the marker went missing.
@@ -329,7 +329,7 @@ test('the setup footer rests on the bottom edge without the dock fade over it', 
   await expect(page.locator('[data-dock-fade]')).toHaveCount(1);
   await openSetup(page);
   await expect(page.locator('[data-dock-fade]')).toHaveCount(0);
-  const report = page.getByRole('link', { name: 'Report an issue' });
+  const report = page.getByRole('button', { name: 'Debug console' });
   await expect(report).toBeInViewport();
   const bottomGap = await report.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
   // It really is in the band the fade used to cover.
@@ -340,6 +340,8 @@ test('a window at its minimum size still reaches everything by scrolling', async
   const { app, page } = await launchApp({ mockIpc: true });
   await resizeWindow(app, page, 1000, 600);
   await openSetup(page);
+  // Without the analytics row the closed page fits; the open console does not.
+  await page.getByRole('button', { name: 'Debug console' }).click();
 
   const layout = await page.evaluate(() => {
     const root = document.querySelector('[data-setup-stage]') as HTMLElement;
@@ -363,8 +365,8 @@ test('a window at its minimum size still reaches everything by scrolling', async
   await expect(page.getByRole('heading', { name: 'Welcome to Sevawell' })).toBeInViewport();
   await page.getByRole('button', { name: 'Continue', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeInViewport();
-  await page.getByText('Report an issue').scrollIntoViewIfNeeded();
-  await expect(page.getByText('Report an issue')).toBeInViewport();
+  await page.getByText('Debug console').scrollIntoViewIfNeeded();
+  await expect(page.getByText('Debug console')).toBeInViewport();
 });
 
 const launchWrites = (app: ElectronApplication) =>
@@ -379,7 +381,7 @@ test('a Flatpak is not offered launch on login, in Setup or Settings', async ({ 
   });
   await settleSetupGate(page);
   await openSetup(page);
-  await expect(page.locator('[data-setup-telemetry]')).toBeVisible();
+  await expect(page.locator('[data-setup-telemetry]')).toHaveCount(0);
   await expect(page.locator('[data-setup-launch]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'How should Sevawell think?' })).toBeVisible();
@@ -455,7 +457,7 @@ test('during a recording the setup footer clears the recording dock', async ({ l
     root.scrollTop = root.scrollHeight;
   });
   const gap = await page.evaluate(() => {
-    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Report an issue')!;
+    const link = document.querySelector('[data-setup-stage] footer button')!;
     const dock = document.querySelector('[data-dock-fade]')!.parentElement!;
     return dock.getBoundingClientRect().top - link.getBoundingClientRect().bottom;
   });

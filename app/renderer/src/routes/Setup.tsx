@@ -1577,17 +1577,6 @@ export function Setup() {
               </pre>
             )}
           </div>
-
-          <div className="mt-2 text-center text-xs text-muted-foreground">
-            <a
-              href="https://github.com/stenolabs/stenoai/issues"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-foreground"
-            >
-              {t('setup.reportIssue')}
-            </a>
-          </div>
         </footer>
       </div>
     </div>

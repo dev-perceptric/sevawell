@@ -13,13 +13,13 @@ const mockCalls = (app: import("@playwright/test").ElectronApplication) =>
     () => (global as unknown as { __mockIpcCalls: string[] }).__mockIpcCalls,
   );
 
-test("Import Steno package opens the imported Swift note on My notes", async ({
+test("Import Sevawell package opens the imported Swift note on My notes", async ({
   launchApp,
 }) => {
   const { app, page } = await launchApp({ mockIpc: true, env: TRANSFER_ENV });
 
   await page.getByRole("button", { name: "Recording options" }).click();
-  await page.getByRole("button", { name: "Import Steno package…" }).click();
+  await page.getByRole("button", { name: "Import Sevawell package…" }).click();
 
   await expect(page).toHaveURL(/#\/meetings\/imported-swift-note_summary\.md/);
   await expect(page.getByTestId("tab-notes")).toHaveAttribute(
@@ -87,7 +87,7 @@ test("meeting-transfer actions stay hidden on Windows", async ({
 
   await page.getByRole("button", { name: "Recording options" }).click();
   await expect(
-    page.getByRole("button", { name: "Import Steno package…" }),
+    page.getByRole("button", { name: "Import Sevawell package…" }),
   ).toHaveCount(0);
 
   await page.evaluate(() => {
@@ -96,11 +96,11 @@ test("meeting-transfer actions stay hidden on Windows", async ({
   await expect(page.getByTestId("meeting-detail")).toBeVisible();
   await page.getByRole("button", { name: "More options" }).click();
   await expect(
-    page.getByRole("button", { name: "Share Steno package…" }),
+    page.getByRole("button", { name: "Share Sevawell package…" }),
   ).toHaveCount(0);
 });
 
-test("Share Steno package is disabled while the note is processing", async ({
+test("Share Sevawell package is disabled while the note is processing", async ({
   launchApp,
 }) => {
   const { page } = await launchApp({
@@ -118,7 +118,7 @@ test("Share Steno package is disabled while the note is processing", async ({
   await expect(page.getByTestId("meeting-detail")).toBeVisible();
   await page.getByRole("button", { name: "More options" }).click();
   await expect(
-    page.getByRole("button", { name: "Share Steno package…" }),
+    page.getByRole("button", { name: "Share Sevawell package…" }),
   ).toBeDisabled();
 });
 
@@ -129,14 +129,14 @@ test("package actions are disabled while another meeting is processing", async (
     ...TRANSFER_ENV, STENOAI_E2E_QUEUE_STATE_PATH: queue,
   } });
   await page.getByRole("button", { name: "Recording options" }).click();
-  await expect(page.getByRole("button", { name: "Import Steno package…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Import Sevawell package…" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.location.hash = "#/meetings/imported-swift-note_summary.md"; });
   await expect(page.getByTestId("meeting-detail")).toBeVisible();
   await page.getByRole("button", { name: "More options" }).click();
-  await expect(page.getByRole("button", { name: "Share Steno package…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Share Sevawell package…" })).toBeDisabled();
   writeFileSync(queue, JSON.stringify({ isProcessing: false }));
-  await expect(page.getByRole("button", { name: "Share Steno package…" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Share Sevawell package…" })).toBeEnabled();
 });
 
 test("package actions wait for the initial recording status", async ({ launchApp, userDataDir }) => {
@@ -146,12 +146,12 @@ test("package actions wait for the initial recording status", async ({ launchApp
     ...TRANSFER_ENV, STENOAI_E2E_QUEUE_STATE_PATH: queue,
   } });
   await page.getByRole("button", { name: "Recording options" }).click();
-  await expect(page.getByRole("button", { name: "Import Steno package…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Import Sevawell package…" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.location.hash = "#/meetings/imported-swift-note_summary.md"; });
   await expect(page.getByTestId("meeting-detail")).toBeVisible();
   await page.getByRole("button", { name: "More options" }).click();
-  await expect(page.getByRole("button", { name: "Share Steno package…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Share Sevawell package…" })).toBeDisabled();
   await expect.poll(() => app.evaluate(() => (globalThis as any).__pendingTransferQueue?.length ?? 0)).toBeGreaterThan(0);
   writeFileSync(queue, JSON.stringify({ holdForTransferTest: false }));
   await app.evaluate(() => {
@@ -160,7 +160,7 @@ test("package actions wait for the initial recording status", async ({ launchApp
       resolve();
     }
   });
-  await expect(page.getByRole("button", { name: "Share Steno package…" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Share Sevawell package…" })).toBeEnabled();
   expect((await page.evaluate(() => (window as any).stenoai.recording.getQueue())).success).toBe(true);
   expect(await app.evaluate(() => ((globalThis as any).__pendingTransferQueue ?? []).length)).toBe(0);
 });

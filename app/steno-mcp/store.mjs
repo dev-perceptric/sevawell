@@ -49,11 +49,11 @@ export function getUserDataDir({
   home = os.homedir(),
 } = {}) {
   if (env.STENOAI_USER_DATA_DIR) return env.STENOAI_USER_DATA_DIR;
-  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'stenoai');
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'sevawell');
   if (platform === 'win32') {
-    return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'stenoai');
+    return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'sevawell');
   }
-  return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'stenoai');
+  return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'sevawell');
 }
 
 export class ConfigUnreadableError extends Error {}

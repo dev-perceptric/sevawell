@@ -2750,6 +2750,11 @@ function install({ ipcMain, noteWrites }) {
         // The real built-in gallery (src/templates.py) plus the seeded sample,
         // so the Cookbooks page renders its curated Featured row + sections.
         ...[
+          ['slp-session-note', 'Speech Therapy Session (SOAP)', 'Write a speech-language therapy session note in SOAP format.'],
+          ['slp-evaluation', 'Speech Therapy Evaluation', 'Write a speech-language evaluation report.'],
+          ['slp-progress-report', 'Speech Therapy Progress Report', 'Write a speech-language therapy progress report.'],
+          ['soap-note', 'Clinical Visit (SOAP)', 'Write a clinical visit note in SOAP format.'],
+          ['home-practice', 'Home Practice Handout', 'Write a short handout for the client or family about what to practise at home.'],
           ['product-demo', 'Product Demo', 'Summarise this call for someone evaluating a product or service being demonstrated to them.'],
           ['sales-call', 'Sales Call', "Summarise this call for the person running the sales conversation. Cover the prospect's needs and objections."],
           ['one-on-one', '1:1', 'Summarise this 1:1 conversation. Cover updates, feedback, blockers and follow-up actions.'],

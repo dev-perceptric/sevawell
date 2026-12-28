@@ -63,7 +63,7 @@ test('menu bar indicator follows start, pause, resume and stop', async ({
 
   // Recording: red dot + time, ticking.
   expect((await recording('start')).success).toBe(true);
-  await expect.poll(async () => (await tray()).tooltip).toBe('Steno - Recording');
+  await expect.poll(async () => (await tray()).tooltip).toBe('Sevawell - Recording');
   if (isMac) {
     await expect.poll(async () => (await tray()).title).toMatch(/^\x1b\[31m•\x1b\[0m \d+:\d\d$/);
     expect((await tray()).ticking).toBe(true);
@@ -74,7 +74,7 @@ test('menu bar indicator follows start, pause, resume and stop', async ({
 
   // Paused: pause mark, frozen time, no timer.
   expect((await recording('pause')).success).toBe(true);
-  await expect.poll(async () => (await tray()).tooltip).toBe('Steno - Recording paused');
+  await expect.poll(async () => (await tray()).tooltip).toBe('Sevawell - Recording paused');
   if (isMac) {
     await expect.poll(async () => (await tray()).title.startsWith(`${PAUSE_MARK} `)).toBe(true);
     const frozen = await tray();
@@ -85,7 +85,7 @@ test('menu bar indicator follows start, pause, resume and stop', async ({
 
   // Resumed: red dot again, ticking.
   expect((await recording('resume')).success).toBe(true);
-  await expect.poll(async () => (await tray()).tooltip).toBe('Steno - Recording');
+  await expect.poll(async () => (await tray()).tooltip).toBe('Sevawell - Recording');
   if (isMac) {
     await expect.poll(async () => (await tray()).title.startsWith(RED_DOT)).toBe(true);
     expect((await tray()).ticking).toBe(true);
@@ -93,5 +93,5 @@ test('menu bar indicator follows start, pause, resume and stop', async ({
 
   // Stopped: back to idle and the timer is torn down.
   expect((await recording('stop')).success).toBe(true);
-  await expect.poll(async () => tray()).toEqual({ title: '', tooltip: 'Steno', ticking: false });
+  await expect.poll(async () => tray()).toEqual({ title: '', tooltip: 'Sevawell', ticking: false });
 });

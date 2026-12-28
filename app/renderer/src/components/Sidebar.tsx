@@ -334,7 +334,7 @@ export function Sidebar({
             className="text-[18px] font-normal"
             style={{ fontFamily: 'var(--font-serif)', letterSpacing: '-0.02em', color: 'var(--fg-1)' }}
           >
-            Steno
+            Sevawell
           </span>
         </div>
 

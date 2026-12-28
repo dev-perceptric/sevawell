@@ -93,7 +93,7 @@ test('People settings sorts profiles and deletes one through the real backend', 
   await expect(rows.nth(0)).toContainText('Ada Lovelace');
   await expect(rows.nth(1)).toContainText('Zora Quinn');
   await expect(
-    people.getByText('No voice samples yet - Steno cannot recognise them automatically.'),
+    people.getByText('No voice samples yet - Sevawell cannot recognise them automatically.'),
   ).toHaveCount(2);
 
   await page.getByTestId(`people-delete-${ada.person_id}`).click();

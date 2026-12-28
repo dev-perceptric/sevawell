@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Pure parsing/sanitizing for the `stenoai://` deep-link surface.
+ * Pure parsing/sanitizing for the `sevawell://` deep-link surface.
  *
  * These functions are the app's untrusted-input boundary: a URL handed to the
  * app by macOS (Shortcuts, the open-url event, or argv on launch) is attacker-
@@ -10,12 +10,12 @@
  * dependency) and unit-tested here; the stateful side — window creation, IPC
  * dispatch, notifications — stays in main.js and calls parseShortcutUrl().
  *
- * Cross-platform: no platform-specific assumptions. The `stenoai://` scheme is
+ * Cross-platform: no platform-specific assumptions. The `sevawell://` scheme is
  * only *registered* on macOS today (see registerShortcutProtocolClient in
  * main.js), but the parsing itself is platform-agnostic.
  */
 
-const SHORTCUT_PROTOCOL = 'stenoai';
+const SHORTCUT_PROTOCOL = 'sevawell';
 const SHORTCUT_HOST = 'record';
 const SHORTCUT_SESSION_NAME_MAX_LENGTH = 120;
 
@@ -61,7 +61,7 @@ function sanitizeShortcutSessionName(rawValue) {
   return sanitized || null;
 }
 
-// Parse a `stenoai://record/{start,stop}` deep link into an action descriptor.
+// Parse a `sevawell://record/{start,stop}` deep link into an action descriptor.
 // Rejects (type: 'invalid') anything with the wrong protocol, wrong host, an
 // unknown path, or an unparseable URL — never throws. On /start, the `name`
 // query param is run through sanitizeShortcutSessionName.

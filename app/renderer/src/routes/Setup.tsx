@@ -48,9 +48,7 @@ import {
   useLaunchOnLoginSupported,
   useMarkPrivacyNoticeSeen,
   useSetLaunchOnLogin,
-  useSetTelemetry,
   useSetUserName,
-  useTelemetrySetting,
   useUserName,
 } from '@/hooks/useSettings';
 import {
@@ -551,13 +549,6 @@ export function Setup() {
   const parakeetStep = useSetupStep('parakeet');
   const speakerModelsStep = useSetupStep('speakerModels');
   const ollamaStep = useSetupStep('ollamaAndModel');
-
-  // Telemetry choice surfaced here so users opt in/out during onboarding
-  // instead of having to find Settings → Advanced afterwards. Persists
-  // immediately via the same backend used by the Settings page.
-  const telemetry = useTelemetrySetting();
-  const setTelemetry = useSetTelemetry();
-  const telemetryEnabled = telemetry.data?.telemetry_enabled ?? true;
 
   // Launch-on-login disclosed here too (defaults ON) so onboarding fully
   // discloses the two default-on behaviours; both persist immediately via the
@@ -1162,19 +1153,6 @@ export function Setup() {
                       </PrefRow>
                     </>
                   )}
-                  <Divider />
-                  <PrefRow
-                    title={t('setup.telemetry.title')}
-                    hint={t('setup.telemetry.hint')}
-                    data-setup-telemetry
-                  >
-                    <Switch
-                      checked={telemetryEnabled}
-                      onCheckedChange={(v) => setTelemetry.mutate({ enabled: v, source: 'setup' })}
-                      disabled={telemetry.data === undefined}
-                      aria-label={t('setup.telemetry.title')}
-                    />
-                  </PrefRow>
                   {launchSupported && (
                     <>
                       <Divider />

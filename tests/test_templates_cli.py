@@ -28,7 +28,7 @@ class TemplatesCliTests(unittest.TestCase):
             data = _last_json(res.output)
             ids = [t["id"] for t in data["templates"]]
             self.assertIn("standard", ids)
-            self.assertEqual(data["default_template_id"], "standard")
+            self.assertEqual(data["default_template_id"], "slp-session-note")
 
     def test_save_template_creates_custom(self):
         with tempfile.TemporaryDirectory() as tmp:

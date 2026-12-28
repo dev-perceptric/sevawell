@@ -173,6 +173,7 @@ function updaterOn(platform, state = {}) {
     ...updateErrorCopy,
     process: { platform },
     IS_E2E: false,
+    UPDATE_CHECK_URL: 'https://updates.example/latest',
     app: { isPackaged: true },
     isFlatpakInstall: () => false,
     autoUpdateOSEligible: () => true,
@@ -207,6 +208,13 @@ function updaterOn(platform, state = {}) {
   main.setupAutoUpdater();
   return { main, offered: () => sent.filter(([channel]) => channel === 'update-downloaded'), sent };
 }
+
+test('without an update feed the updater is never set up', () => {
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    const { main } = updaterOn(platform, { UPDATE_CHECK_URL: '' });
+    assert.equal(main.autoUpdater.eventNames().length, 0, platform);
+  }
+});
 
 test('an update is offered once it can be installed, on macOS when Squirrel has it', () => {
   for (const platform of ['darwin', 'win32', 'linux']) {

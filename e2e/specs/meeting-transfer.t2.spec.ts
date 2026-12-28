@@ -176,7 +176,7 @@ async function stubNativeDialogs(
     };
     dialog.showMessageBox = async (_window, dialogOptions) => {
       calls.push({ kind: "message", options: dialogOptions });
-      const response = dialogOptions.title === "Export Steno package" ? 1 : 0;
+      const response = dialogOptions.title === "Export Sevawell package" ? 1 : 0;
       return { response, checkboxChecked: options.checkboxAudio === true };
     };
   }, config);

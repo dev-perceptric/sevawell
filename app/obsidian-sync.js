@@ -217,7 +217,7 @@ function transformNote(raw, { stem, resolveFolderName }) {
   const partBlock = participants.length
     ? 'participants:\n' + participants.map((p) => `  - ${yamlQuote(p)}`).join('\n')
     : null;
-  const fmOut = ['---', ...props, partBlock, 'source: Steno',
+  const fmOut = ['---', ...props, partBlock, 'source: Sevawell',
     `steno_stem: ${yamlQuote(stem)}`, '---'].filter(Boolean).join('\n');
 
   const vaultBody = fmOut + '\n\n' + stripSection(body, 'Transcript');

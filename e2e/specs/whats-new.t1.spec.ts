@@ -8,7 +8,7 @@ const env = {
   STENOAI_E2E_APP_VERSION: version,
   STENOAI_E2E_MOCK_PARAKEET_INSTALLED: "1",
 };
-const title = "What’s new in Steno";
+const title = "What’s new in Sevawell";
 const seenKey = "steno-last-seen-release";
 
 async function foreground(app: ElectronApplication) {

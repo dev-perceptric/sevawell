@@ -5,12 +5,12 @@ import { ipc } from '@/lib/ipc';
 import { navigate } from '@/lib/router';
 
 export const MEETING_TRANSFER_COPY = {
-  importAction: 'Import Steno package…',
-  importDescription: 'Open a Steno note package from another device.',
+  importAction: 'Import Sevawell package…',
+  importDescription: 'Open a Sevawell note package from another device.',
   importBlocked: 'Wait until recording and processing have finished.',
-  exportAction: 'Share Steno package…',
-  drop: 'Drop audio or a Steno package to import',
-  failed: 'Steno package transfer failed',
+  exportAction: 'Share Sevawell package…',
+  drop: 'Drop audio or a Sevawell package to import',
+  failed: 'Sevawell package transfer failed',
 } as const;
 
 function showFailure(error: unknown) {

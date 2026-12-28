@@ -62,7 +62,7 @@ test('chat asks to create an issue: approval card in chat, approve sends the edi
       window.location.hash = '#/chat';
     });
     // A fresh profile opens "What's new" once; close it when it shows.
-    const whatsNew = page.getByRole('dialog').filter({ hasText: 'What’s new in Steno' });
+    const whatsNew = page.getByRole('dialog').filter({ hasText: 'What’s new in Sevawell' });
     if (await whatsNew.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
       await page.keyboard.press('Escape');
       await expect(whatsNew).toHaveCount(0);

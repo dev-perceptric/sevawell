@@ -68,7 +68,7 @@ class OpenAiClientKwargsTests(unittest.TestCase):
         self.assertEqual(kwargs["default_headers"], OPENROUTER_HEADERS)
         self.assertEqual(kwargs["api_key"], "sk-or-v1-abc")
         # Attribution names the app only.
-        self.assertEqual(set(OPENROUTER_HEADERS), {"HTTP-Referer", "X-Title"})
+        self.assertEqual(set(OPENROUTER_HEADERS), {"X-Title"})
 
     def test_openai_and_custom_are_unchanged(self):
         self.assertEqual(openai_client_kwargs("openai", "k", "https://x/v1"), {"api_key": "k"})
@@ -176,7 +176,7 @@ class OpenRouterKeyTestTests(unittest.TestCase):
         key_req = urlopen.calls[0]
         self.assertEqual(key_req.full_url, f"{OPENROUTER_BASE_URL}/key")
         self.assertEqual(key_req.get_header("Authorization"), "Bearer sk-or-v1-good")
-        self.assertEqual(key_req.get_header("X-title"), "Steno")
+        self.assertEqual(key_req.get_header("X-title"), "Sevawell")
 
     def test_bad_key_is_reported_as_invalid(self):
         urlopen = _fake_urlopen({"key": _http_error(401, '{"error":{"message":"No auth credentials found"}}')})

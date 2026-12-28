@@ -98,7 +98,7 @@ test('iMCP not installed', async ({ launchApp, userDataDir }) => {
   await expect.poll(async () => (await statusOf(page))?.state).toBe('not-installed');
 });
 
-test('iMCP refusing Steno twice reads as declined', async ({ launchApp, userDataDir }) => {
+test('iMCP refusing Sevawell twice reads as declined', async ({ launchApp, userDataDir }) => {
   writeUserConfig(userDataDir, { caller_id_enabled: true });
   const { page } = await launchApp({
     env: { STENOAI_IMCP_SERVER: MOCK_IMCP, MOCK_IMCP_REFUSE: '1' },

@@ -262,12 +262,8 @@ async function e2eNoteSaveDelay() {
 const IS_E2E_MOCK_IPC = !app.isPackaged && process.env.STENOAI_E2E_MOCK_IPC === '1';
 const IS_E2E_HEADLESS = IS_E2E && process.env.STENOAI_E2E_HEADLESS === '1';
 
-// Carry chat history over from v0.8.0, the one release named "StenoAI".
-if (app.isPackaged && !process.env.STENOAI_USER_DATA_DIR) {
-  require('./legacy-user-data').migrateLegacyUserData({
-    fs, path, appDataDir: app.getPath('appData'), userDataDir: app.getPath('userData'),
-  });
-}
+// Upstream copies old StenoAI chat history in here. Sevawell must not: another
+// app's conversations do not belong in a clinical record.
 
 // Global (system-wide) accelerator to toggle recording. The default is
 // Control+Alt+R (⌃⌥R on macOS, Ctrl+Alt+R on Windows/Linux) and the user can
@@ -348,7 +344,7 @@ if (IS_E2E_MOCK_IPC) {
 
 // Give development runs a distinct dock, About menu, and Cmd+Tab name.
 if (!app.isPackaged) {
-  app.setName('Steno Dev');
+  app.setName('Sevawell Dev');
 }
 
 // Initialize electron-audio-loopback before app is ready.
@@ -461,14 +457,14 @@ function getUserDataDir() {
     return process.env.STENOAI_USER_DATA_DIR;
   }
   if (process.platform === 'darwin') {
-    return path.join(os.homedir(), 'Library', 'Application Support', 'stenoai');
+    return path.join(os.homedir(), 'Library', 'Application Support', 'sevawell');
   }
   if (process.platform === 'win32') {
     const base = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-    return path.join(base, 'stenoai');
+    return path.join(base, 'sevawell');
   }
   const base = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
-  return path.join(base, 'stenoai');
+  return path.join(base, 'sevawell');
 }
 
 // The Python-owned config.json. Sync reads of it go through config-flags.js,
@@ -916,7 +912,7 @@ async function showShortcutNotification(body) {
     }
 
     const notif = new Notification({
-      title: 'Steno Shortcuts',
+      title: 'Sevawell Shortcuts',
       body
     });
     trackNotificationLifecycle(notif, 'shortcut');
@@ -1012,12 +1008,17 @@ let posthogClient = null;
 let telemetryEnabled = false;
 let anonymousId = null;
 
-const POSTHOG_API_KEY = 'phc_U2cnTyIyKGNSVaK18FyBMltd8nmN7uHxhhm21fAHwqb';
+// Sevawell sends no analytics. The upstream key is removed on purpose: with an
+// empty key no PostHog client is ever created, whatever config.json says.
+const POSTHOG_API_KEY = '';
 const POSTHOG_HOST = 'https://us.i.posthog.com';
 
 // Google Calendar OAuth2 configuration
-const GOOGLE_CLIENT_ID = '281073275073-20da4u5t9luk2366vd5ai0a2r55d5pf5.apps.googleusercontent.com';
-const GOOGLE_CLIENT_SECRET = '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';
+// Upstream's OAuth apps are not ours to use. Register Sevawell's own and set
+// these before offering calendar sign-in; until then it is refused below.
+const GOOGLE_CLIENT_ID = process.env.SEVAWELL_GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_SECRET = process.env.SEVAWELL_GOOGLE_CLIENT_SECRET || '';
+const CALENDAR_NOT_CONFIGURED = 'Calendar sign-in is not set up in this version of Sevawell yet.';
 // `openid` + the email scope get an `id_token` back in the token exchange
 // response, which we decode locally to read the connected account's email —
 // no extra userinfo API call needed.
@@ -1025,7 +1026,7 @@ const GOOGLE_SCOPES = 'openid https://www.googleapis.com/auth/calendar.readonly 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
 // Outlook Calendar OAuth2 configuration (PKCE public client — no client secret)
-const OUTLOOK_CLIENT_ID = '53a8ba1f-3a2e-4fc9-afb1-b9b8ff13de19';
+const OUTLOOK_CLIENT_ID = process.env.SEVAWELL_OUTLOOK_CLIENT_ID || '';
 // See GOOGLE_SCOPES comment — openid/email here for the same id_token decode.
 // `profile` is required for the `preferred_username` claim to be populated
 // (Microsoft's id_token claims reference) — the fallback we use when a
@@ -1220,7 +1221,7 @@ function refreshIdentitySuperProperties() {
 }
 
 async function initTelemetry() {
-  if (IS_E2E) {
+  if (IS_E2E || !POSTHOG_API_KEY) {
     telemetryEnabled = false;
     return;
   }
@@ -2436,7 +2437,7 @@ function createTray() {
   const icon = nativeImage.createFromPath(getTrayIconPath(trayShowsRecordingIcon));
   icon.setTemplateImage(true);
   tray = new Tray(icon);
-  tray.setToolTip('Steno');
+  tray.setToolTip('Sevawell');
 
   updateTrayMenu();
 }
@@ -2553,7 +2554,7 @@ function updateTrayMenu() {
 
   const contextMenu = Menu.buildFromTemplate([
     {
-      label: 'Open Steno',
+      label: 'Open Sevawell',
       click: showAndFocusWindow
     },
     // A keyboard-reachable Resume for a paused recording: the "Recording
@@ -2582,25 +2583,19 @@ function updateTrayMenu() {
       }
     },
     {
-      label: 'Hide Steno',
+      label: 'Hide Sevawell',
       click: () => {
         if (mainWindow) mainWindow.hide();
       }
     },
     { type: 'separator' },
     {
-      label: `Steno v${appVersion}`,
+      label: `Sevawell v${appVersion}`,
       enabled: false
-    },
-    {
-      label: 'Report a Bug',
-      click: () => {
-        shell.openExternal('https://discord.gg/DZ6vcQnxxu');
-      }
     },
     { type: 'separator' },
     {
-      label: 'Quit Steno',
+      label: 'Quit Sevawell',
       click: () => {
         app.quit();
       }
@@ -2952,8 +2947,7 @@ if (!gotSingleInstanceLock) {
     const helpSubmenu = {
       role: 'help',
       submenu: [
-        { label: 'Learn More', click: () => shell.openExternal('https://github.com/stenolabs/stenoai') },
-        { label: 'Report a Bug', click: () => shell.openExternal('https://discord.gg/DZ6vcQnxxu') }
+        { label: 'Based on StenoAI (open source)', click: () => shell.openExternal('https://github.com/stenolabs/stenoai') }
       ]
     };
     const appMenu = Menu.buildFromTemplate(
@@ -4245,7 +4239,7 @@ ipcMain.handle('update-report', noteWrites.track(async (_e, summaryFile, reportI
     // Python appends to this same sidecar when a report generation or a
     // regenerate (#249 backup) finishes; a write here meanwhile would race it.
     if (isSummaryBusy(realPath)) {
-      return { success: false, error: 'Steno is still updating this note. Try again when it finishes.' };
+      return { success: false, error: 'Sevawell is still updating this note. Try again when it finishes.' };
     }
     const ext = path.extname(realPath);
     const base = path.basename(realPath, ext);
@@ -5608,7 +5602,7 @@ ipcMain.handle('update-meeting', noteWrites.track(async (event, summaryFilePath,
     const touchesGenerated = ['summary', 'key_points', 'action_items', 'discussion_areas']
       .some((key) => updates[key] !== undefined);
     if (touchesGenerated && isSummaryBusy(realPath)) {
-      return { success: false, error: 'Steno is still updating this note. Try again when it finishes.' };
+      return { success: false, error: 'Sevawell is still updating this note. Try again when it finishes.' };
     }
 
     // Read existing data
@@ -7840,7 +7834,7 @@ function processingJobStems(job) {
 function setupCallerId() {
   if (process.platform !== 'darwin' || callerId) return;
   callerId = new CallerId({
-    imcp: new ImcpClient({ clientInfo: { name: 'Steno', version: app.getVersion() }, log: sendDebugLog }),
+    imcp: new ImcpClient({ clientInfo: { name: 'Sevawell', version: app.getVersion() }, log: sendDebugLog }),
     applyCallInfo: async (stem, calls, { sidecarOnly }) => {
       await runPythonScript('simple_recorder.py', [
         'apply-call-info', stem, '--calls', JSON.stringify(calls), ...(sidecarOnly ? ['--sidecar-only'] : []),
@@ -8721,6 +8715,10 @@ async function runUpdaterCheck() {
 }
 
 function setupAutoUpdater() {
+  if (!UPDATE_CHECK_URL) {
+    sendDebugLog('Auto-updater: skipped (Sevawell has no update feed yet)');
+    return;
+  }
   if (IS_E2E) {
     sendDebugLog('Auto-updater: skipped (E2E mode)');
     return;
@@ -9898,7 +9896,7 @@ ipcMain.handle('setup-ollama-and-model', async () => {
       if (darwinMajor < 23) {
         const macosVersion = darwinMajor >= 22 ? '13 (Ventura)' : darwinMajor >= 21 ? '12 (Monterey)' : `(Darwin ${darwinMajor})`;
         sendDebugLog(`macOS ${macosVersion} detected — Ollama requires macOS 14 (Sonoma) or later`);
-        return { success: false, error: 'Steno requires macOS 14 (Sonoma) or later for local AI summarization. Please update your macOS or use a remote Ollama server in Settings.' };
+        return { success: false, error: 'Sevawell requires macOS 14 (Sonoma) or later for local AI summarization. Please update your macOS or use a remote Ollama server in Settings.' };
       }
     }
 
@@ -9906,7 +9904,7 @@ ipcMain.handle('setup-ollama-and-model', async () => {
     const finalOllamaPath = await findOllamaExecutable();
     if (!finalOllamaPath) {
       sendDebugLog('Error: Bundled Ollama not found');
-      return { success: false, error: 'Bundled Ollama not found. Please reinstall Steno.' };
+      return { success: false, error: 'Bundled Ollama not found. Please reinstall Sevawell.' };
     }
     sendDebugLog(`Found bundled Ollama at: ${finalOllamaPath}`);
 
@@ -9991,7 +9989,7 @@ ipcMain.handle('setup-ollama-and-model', async () => {
     if (!ready) {
       if (ollamaExited) {
         if (ollamaDyldError) {
-          return { success: false, error: 'Ollama crashed due to incompatible macOS version. Steno requires macOS 14 (Sonoma) or later for local AI. Please update macOS or use a remote Ollama server in Settings.' };
+          return { success: false, error: 'Ollama crashed due to incompatible macOS version. Sevawell requires macOS 14 (Sonoma) or later for local AI. Please update macOS or use a remote Ollama server in Settings.' };
         }
         return { success: false, error: `Ollama failed to start (exit code: ${ollamaExitCode}). Check debug logs for details.` };
       }
@@ -10231,7 +10229,7 @@ function describeParakeetDownloadError(raw) {
         : text.includes('(certificate issuer is not trusted)') ? ' The certificate issuer is not trusted.' : '';
     return 'Parakeet model download failed because this computer could not verify Hugging Face’s certificate.'
       + reason
-      + ' If a corporate VPN, proxy, or antivirus inspects HTTPS, Steno needs that network’s root certificate:'
+      + ' If a corporate VPN, proxy, or antivirus inspects HTTPS, Sevawell needs that network’s root certificate:'
       + ` see ${docsUrl}`;
   }
   return text || 'Download failed';
@@ -10520,7 +10518,7 @@ function getMcpActionsService() {
       console.log(message);
       sendDebugLog(message);
     },
-    clientInfo: { name: 'Steno', version: app.getVersion() },
+    clientInfo: { name: 'Sevawell', version: app.getVersion() },
     // Email drafts: only a mailto: URL built by mcp-email.js ever reaches the
     // OS from here; the renderer never supplies it.
     openMailto: async (url) => {
@@ -11257,7 +11255,7 @@ ipcMain.handle('show-system-audio-only-notification', async () => {
     if (!(await notificationsEnabled())) return { success: true, shown: false };
     const notif = new Notification({
       title: 'Recording system audio only',
-      body: "Steno couldn't find a microphone, so your own voice isn't being recorded.",
+      body: "Sevawell couldn't find a microphone, so your own voice isn't being recorded.",
       iconType: 'alert',
     });
     notif.on('click', () => {
@@ -11548,6 +11546,7 @@ const TELEMETRY_TOGGLE_SOURCES = new Set(['setup', 'settings', 'consent']);
 
 ipcMain.handle('set-telemetry', async (event, enabled, source) => {
   try {
+    if (!POSTHOG_API_KEY) return { success: true, telemetry_enabled: false };
     sendDebugLog(`Setting telemetry to: ${enabled}`);
     const toggleSource = TELEMETRY_TOGGLE_SOURCES.has(source) ? source : 'settings';
     const result = await runPythonScript('simple_recorder.py', ['set-telemetry', enabled ? 'True' : 'False']);
@@ -11914,7 +11913,7 @@ async function setLaunchOnLogin(enabled) {
 function migrateLegacyCredentialFile(currentPath, filename) {
   if (process.env.STENOAI_USER_DATA_DIR) return;
   if (fs.existsSync(currentPath)) return;
-  const legacy = path.join(os.homedir(), 'Library', 'Application Support', 'stenoai', filename);
+  const legacy = path.join(os.homedir(), 'Library', 'Application Support', 'sevawell', filename);
   if (legacy === currentPath || !fs.existsSync(legacy)) return;
   try {
     fs.mkdirSync(path.dirname(currentPath), { recursive: true });
@@ -12923,7 +12922,7 @@ ipcMain.handle('stop-linux-loopback', (_event, id) => stopActiveLinuxLoopback(id
 // after about 35 characters.
 const STORAGE_CHANGING_NOTICE = ['Try recording again in a moment', 'Storage location is changing'];
 
-function showRecordingFailedNotification(body, title = 'Steno') {
+function showRecordingFailedNotification(body, title = 'Sevawell') {
   try {
     if (!Notification.isSupported()) return;
     new Notification({
@@ -13416,7 +13415,10 @@ async function findOllamaExecutable() {
 // named constant so the repo path has a single source of truth (and is the one
 // line to change if the repo is renamed/transferred — though the redirect
 // following below means an old build keeps working through GitHub's 301 too).
-const UPDATE_CHECK_URL = 'https://api.github.com/repos/stenolabs/stenoai/releases/latest';
+//
+// Empty in Sevawell: upstream's feed would replace this app with Steno. Set it
+// (and build.publish in package.json) once Sevawell publishes its own releases.
+const UPDATE_CHECK_URL = '';
 
 // Update checking functionality. Follows HTTP redirects: GitHub's REST API
 // returns a 301 to the new owner/repo path when a repo is renamed or
@@ -13482,6 +13484,7 @@ function getDownloadUrl(assets) {
 }
 
 ipcMain.handle('check-for-updates', async () => {
+  if (!UPDATE_CHECK_URL) return { success: false, error: 'Updates are not set up in this version of Sevawell yet.' };
   const result = await checkForUpdates();
   const osEligible = autoUpdateOSEligible();
   // The GitHub comparison above is a read-only display poll — it never
@@ -13805,7 +13808,7 @@ function startGoogleAuth() {
         saveGoogleTokens(tokens);
 
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end('<html><body style="font-family: -apple-system, sans-serif; text-align: center; padding: 60px;"><h2>Connected to Google Calendar</h2><p>You can close this tab and return to Steno.</p></body></html>');
+        res.end('<html><body style="font-family: -apple-system, sans-serif; text-align: center; padding: 60px;"><h2>Connected to Google Calendar</h2><p>You can close this tab and return to Sevawell.</p></body></html>');
 
         server.close();
         if (timeoutId) clearTimeout(timeoutId);
@@ -14105,7 +14108,7 @@ function startOutlookAuth() {
         saveOutlookTokens(tokens);
 
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end('<html><body style="font-family: -apple-system, sans-serif; text-align: center; padding: 60px;"><h2>Connected to Outlook Calendar</h2><p>You can close this tab and return to Steno.</p></body></html>');
+        res.end('<html><body style="font-family: -apple-system, sans-serif; text-align: center; padding: 60px;"><h2>Connected to Outlook Calendar</h2><p>You can close this tab and return to Sevawell.</p></body></html>');
 
         server.close();
         if (timeoutId) clearTimeout(timeoutId);
@@ -14381,6 +14384,7 @@ function normalizeOutlookEvent(event) {
 // ── Google Calendar: IPC Handlers ───────────────────────────────────────
 
 ipcMain.handle('google-auth-start', async () => {
+  if (!GOOGLE_CLIENT_ID) return { success: false, error: CALENDAR_NOT_CONFIGURED };
   try {
     await startGoogleAuth();
     // Only disconnect Outlook after Google auth succeeds
@@ -15193,6 +15197,7 @@ ipcMain.handle('show-premeeting-notification', async (_event, payload) => {
 // ── Outlook Calendar: IPC Handlers ──────────────────────────────────────
 
 ipcMain.handle('outlook-auth-start', async () => {
+  if (!OUTLOOK_CLIENT_ID) return { success: false, error: CALENDAR_NOT_CONFIGURED };
   try {
     await startOutlookAuth();
     // Only disconnect Google after Outlook auth succeeds
@@ -15801,7 +15806,7 @@ async function _ssoOpenLoopback() {
             sres.end(
               `<html><body style="font:14px -apple-system;padding:40px;color:#1B1B19;background:#FAF9F5">` +
               `<h2 style="font-family:Georgia,serif;font-weight:400;margin:0 0 8px">Signed in.</h2>` +
-              `You can close this window and return to Steno.</body></html>`,
+              `You can close this window and return to Sevawell.</body></html>`,
             );
             cleanup();
             res(code);

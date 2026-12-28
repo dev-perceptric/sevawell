@@ -17,43 +17,43 @@ const {
 // ---------------------------------------------------------------------------
 
 test('parseShortcutUrl accepts record/start and returns the sanitized name', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start?name=Standup'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start?name=Standup'), {
     type: 'start',
     sessionName: 'Standup',
   });
 });
 
 test('parseShortcutUrl accepts record/stop', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/stop'), { type: 'stop' });
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/stop'), { type: 'stop' });
 });
 
 test('parseShortcutUrl decodes URL-encoded name values', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start?name=Team%20Sync%20%231'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start?name=Team%20Sync%20%231'), {
     type: 'start',
     sessionName: 'Team Sync #1',
   });
 });
 
 test('parseShortcutUrl treats a missing name param as no name', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start'), {
     type: 'start',
     sessionName: null,
   });
 });
 
 test('parseShortcutUrl treats an empty name param as no name', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start?name='), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start?name='), {
     type: 'start',
     sessionName: null,
   });
 });
 
 test('parseShortcutUrl tolerates a trailing slash on the path', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start/'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start/'), {
     type: 'start',
     sessionName: null,
   });
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/stop//'), { type: 'stop' });
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/stop//'), { type: 'stop' });
 });
 
 test('parseShortcutUrl rejects a foreign protocol (no cross-scheme hijack)', () => {
@@ -73,18 +73,18 @@ test('parseShortcutUrl rejects a foreign protocol (no cross-scheme hijack)', () 
 });
 
 test('parseShortcutUrl rejects a wrong host', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://evil/start'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://evil/start'), {
     type: 'invalid',
     reason: 'invalid-host',
   });
 });
 
 test('parseShortcutUrl rejects an unknown action path', () => {
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/delete-everything'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/delete-everything'), {
     type: 'invalid',
     reason: 'invalid-path',
   });
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/'), {
     type: 'invalid',
     reason: 'invalid-path',
   });
@@ -96,18 +96,18 @@ test('parseShortcutUrl contains path-traversal within the record host and exact 
   // an exact "/start" or "/stop" yields an action. A "/start/../stop" collapses
   // to the (still in-scope, benign) stop action; anything that normalizes to a
   // different path is rejected as invalid-path.
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start/../stop'), { type: 'stop' });
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/../../evil/start'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start/../stop'), { type: 'stop' });
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/../../evil/start'), {
     type: 'invalid',
     reason: 'invalid-path',
   });
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/start/../../../etc'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/start/../../../etc'), {
     type: 'invalid',
     reason: 'invalid-path',
   });
   // A percent-encoded slash is NOT decoded into a path separator, so it can't
   // smuggle a second path segment past the exact-match check.
-  assert.deepStrictEqual(parseShortcutUrl('stenoai://record/..%2Fstop'), {
+  assert.deepStrictEqual(parseShortcutUrl('sevawell://record/..%2Fstop'), {
     type: 'invalid',
     reason: 'invalid-path',
   });
@@ -128,7 +128,7 @@ test('parseShortcutUrl returns parse-error for a malformed URL and never throws'
 
 test('parseShortcutUrl sanitizes a malicious name payload rather than passing it through', () => {
   const res = parseShortcutUrl(
-    'stenoai://record/start?name=' + encodeURIComponent('../../etc/passwd'),
+    'sevawell://record/start?name=' + encodeURIComponent('../../etc/passwd'),
   );
   assert.strictEqual(res.type, 'start');
   // Slashes are stripped by the sanitizer, so no path fragment survives.
@@ -181,9 +181,9 @@ test('sanitizeShortcutSessionName caps the length', () => {
 // extractShortcutUrlFromArgv — cold-launch argv path.
 // ---------------------------------------------------------------------------
 
-test('extractShortcutUrlFromArgv finds the stenoai:// arg among other args', () => {
-  const argv = ['/path/to/electron', '--flag', 'stenoai://record/start?name=Hi', 'x'];
-  assert.strictEqual(extractShortcutUrlFromArgv(argv), 'stenoai://record/start?name=Hi');
+test('extractShortcutUrlFromArgv finds the sevawell:// arg among other args', () => {
+  const argv = ['/path/to/electron', '--flag', 'sevawell://record/start?name=Hi', 'x'];
+  assert.strictEqual(extractShortcutUrlFromArgv(argv), 'sevawell://record/start?name=Hi');
 });
 
 test('extractShortcutUrlFromArgv returns undefined when no shortcut arg is present', () => {
@@ -196,7 +196,7 @@ test('extractShortcutUrlFromArgv handles an empty/absent argv and non-string ent
   assert.strictEqual(extractShortcutUrlFromArgv([null, 42, {}]), undefined);
 });
 
-test('extractShortcutUrlFromArgv only matches the stenoai:// scheme, not a lookalike', () => {
+test('extractShortcutUrlFromArgv only matches the sevawell:// scheme, not a lookalike', () => {
   assert.strictEqual(
     extractShortcutUrlFromArgv(['stenoai-evil://record/start']),
     undefined,
@@ -209,8 +209,8 @@ test('extractShortcutUrlFromArgv only matches the stenoai:// scheme, not a looka
 
 test('sanitizeShortcutUrlForLogs drops the query string so a name never reaches logs', () => {
   assert.strictEqual(
-    sanitizeShortcutUrlForLogs('stenoai://record/start?name=Secret%20Project'),
-    'stenoai://record/start',
+    sanitizeShortcutUrlForLogs('sevawell://record/start?name=Secret%20Project'),
+    'sevawell://record/start',
   );
 });
 

@@ -19,7 +19,7 @@ function buildNoteReadyNotificationOptions(payload) {
   return {
     title: hardFailure ? 'Processing failed' : failed ? 'Transcription failed' : 'Note ready',
     body: hardFailure
-      ? `Steno couldn't process ${title ? `"${title}"` : 'your note'}.`
+      ? `Sevawell couldn't process ${title ? `"${title}"` : 'your note'}.`
       : failed
         ? 'Your recording was preserved — open the note for details.'
         : (title || 'Your note has finished processing'),
@@ -73,10 +73,10 @@ function buildCaptureErrorBody({ name, phase = 'start', platform = process.platf
   if (phase === 'ongoing') {
     // The recording is STILL RUNNING; only the write failed. Saying anything
     // about starting would be false, and the cause is disk, not audio.
-    return 'Steno hit a problem while saving this recording, so the note may be incomplete.';
+    return 'Sevawell hit a problem while saving this recording, so the note may be incomplete.';
   }
   if (phase === 'stop') {
-    return "Steno couldn't finish the recording. Try stopping it again from the toolbar.";
+    return "Sevawell couldn't finish the recording. Try stopping it again from the toolbar.";
   }
 
   const n = typeof name === 'string' ? name : '';
@@ -85,7 +85,7 @@ function buildCaptureErrorBody({ name, phase = 'start', platform = process.platf
   // pinned microphone's deviceId no longer matches anything, which the user
   // experiences as "my microphone is gone", not as a constraint problem.
   if (n === 'NotFoundError' || n === 'OverconstrainedError') {
-    return "Steno couldn't find a microphone, so the recording didn't start. Connect one and try again.";
+    return "Sevawell couldn't find a microphone, so the recording didn't start. Connect one and try again.";
   }
   // Deliberately NOT SecurityError: that means the document may not use the
   // media API at all (an insecure context, a feature-policy block), so the
@@ -101,14 +101,14 @@ function buildCaptureErrorBody({ name, phase = 'start', platform = process.platf
         : platform === 'win32'
           ? ' Grant access in Settings > Privacy & security > Microphone.'
           : '';
-    return `Steno doesn't have permission to use the microphone, so the recording didn't start.${hint}`;
+    return `Sevawell doesn't have permission to use the microphone, so the recording didn't start.${hint}`;
   }
   // The device exists but could not be opened — almost always another app
   // holding it exclusively.
   if (n === 'NotReadableError' || n === 'AbortError') {
-    return "Steno couldn't open the microphone — another app may be using it. Close it and try again.";
+    return "Sevawell couldn't open the microphone — another app may be using it. Close it and try again.";
   }
-  return "Steno couldn't start the recording. Try again in a moment.";
+  return "Sevawell couldn't start the recording. Try again in a moment.";
 }
 
 /**
@@ -119,7 +119,7 @@ function buildCaptureErrorBody({ name, phase = 'start', platform = process.platf
  */
 function buildMicOnlyBody({ permissionDenied = false, platform = process.platform } = {}) {
   return platform === 'darwin' && permissionDenied === true
-    ? 'System audio could not be captured. Check Steno’s Screen & System Audio Recording access in System Settings.'
+    ? 'System audio could not be captured. Check Sevawell’s Screen & System Audio Recording access in System Settings.'
     : 'System audio could not be captured. Continuing with the microphone only.';
 }
 

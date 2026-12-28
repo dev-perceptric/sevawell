@@ -113,7 +113,7 @@ function defaultCreateTransport(
 
 class ImcpClient extends EventEmitter {
   constructor({
-    clientInfo = { name: 'Steno', version: '0' },
+    clientInfo = { name: 'Sevawell', version: '0' },
     platform = process.platform,
     findServer = findImcpServer,
     isAppRunning = isImcpRunning,

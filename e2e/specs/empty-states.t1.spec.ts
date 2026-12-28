@@ -12,7 +12,7 @@ test('Home with no notes welcomes you with one primary action and ways to start'
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => { window.location.hash = '#/'; });
   const welcome = page.getByTestId('home-welcome');
-  await expect(welcome.getByRole('heading', { name: 'Welcome to Steno.' })).toBeVisible();
+  await expect(welcome.getByRole('heading', { name: 'Welcome to Sevawell.' })).toBeVisible();
   await expect(welcome.getByText('Always get consent when transcribing others.')).toBeVisible();
   await expect(welcome.getByRole('button', { name: 'New note', exact: true })).toBeVisible();
   for (const id of ['record', 'import', 'cookbooks']) await expect(page.getByTestId(`home-start-${id}`)).toBeVisible();

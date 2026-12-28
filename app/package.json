@@ -1,14 +1,9 @@
 {
-  "name": "stenoai",
-  "desktopName": "stenoai.desktop",
-  "version": "0.9.1",
-  "description": "AI powered intelligence layer for confidential workflows",
+  "name": "sevawell",
+  "desktopName": "sevawell.desktop",
+  "version": "0.1.0",
+  "description": "Private note taking for clinicians, based on StenoAI",
   "main": "main.js",
-  "homepage": "https://github.com/stenolabs/stenoai",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/stenolabs/stenoai.git"
-  },
   "scripts": {
     "postinstall": "node scripts/patch-electron-dev.js",
     "start": "npm run build:renderer && electron .",
@@ -54,7 +49,7 @@
     "ai",
     "meetings"
   ],
-  "author": "Steno Team",
+  "author": "Sevawell",
   "license": "MIT",
   "devDependencies": {
     "@electron/notarize": "^3.1.1",
@@ -121,16 +116,16 @@
     "zustand": "^5.0.12"
   },
   "build": {
-    "appId": "com.stenoai.recorder",
-    "productName": "Steno",
+    "appId": "com.sevawell.scribe",
+    "productName": "Sevawell",
     "toolsets": {
       "appimage": "1.0.3"
     },
     "protocols": [
       {
-        "name": "Steno Shortcut Links",
+        "name": "Sevawell Links",
         "schemes": [
-          "stenoai"
+          "sevawell"
         ]
       }
     ],
@@ -190,8 +185,8 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
-      "identity": "Skrape Limited (HSDX294RG4)",
-      "notarize": true,
+      "identity": null,
+      "notarize": false,
       "extraResources": [
         {
           "from": "../bin/mic-monitor",
@@ -199,9 +194,9 @@
         }
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Steno needs microphone access to record and transcribe meetings.",
-        "NSAudioCaptureUsageDescription": "Steno needs audio capture access to record system audio from virtual meetings.",
-        "NSLocalNetworkUsageDescription": "Steno needs local network access to reach Ollama or other AI services you host on your own network.",
+        "NSMicrophoneUsageDescription": "Sevawell needs microphone access to record and transcribe meetings.",
+        "NSAudioCaptureUsageDescription": "Sevawell needs audio capture access to record system audio from virtual meetings.",
+        "NSLocalNetworkUsageDescription": "Sevawell needs local network access to reach Ollama or other AI services you host on your own network.",
         "LSMinimumSystemVersion": "14.4.0",
         "UTImportedTypeDeclarations": [
           {
@@ -252,20 +247,35 @@
           ]
         }
       ],
-      "artifactName": "stenoAI-windows-${version}-${arch}.${ext}",
+      "artifactName": "Sevawell-windows-${version}-${arch}.${ext}",
       "compression": "store"
     },
     "linux": {
       "syncDesktopName": true,
       "category": "AudioVideo",
-      "maintainer": "Steno <ruzin@stenoai.co>",
+      "maintainer": "Sevawell",
       "icon": "build/icon.png",
       "target": [
-        { "target": "deb", "arch": ["x64"] },
-        { "target": "rpm", "arch": ["x64"] },
-        { "target": "AppImage", "arch": ["x64"] }
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "artifactName": "stenoAI-linux-${version}-${arch}.${ext}"
+      "artifactName": "Sevawell-linux-${version}-${arch}.${ext}"
     },
     "deb": {
       "depends": [
@@ -303,7 +313,7 @@
       ],
       "afterRemove": "build/rpm-after-remove.tpl",
       "fpm": [
-        "--directories=/opt/Steno",
+        "--directories=/opt/Sevawell",
         "--rpm-compression-level=6",
         "--rpm-rpmbuild-define=_build_id_links none"
       ]
@@ -314,11 +324,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Steno",
+      "shortcutName": "Sevawell",
       "deleteAppDataOnUninstall": false
     },
     "dmg": {
-      "title": "Steno Installer",
+      "title": "Sevawell Installer",
       "contents": [
         {
           "x": 130,
@@ -336,13 +346,9 @@
         "width": 540,
         "height": 380
       },
-      "artifactName": "stenoAI-macos-${version}-${arch}.${ext}",
+      "artifactName": "Sevawell-macos-${version}-${arch}.${ext}",
       "sign": true
     },
-    "publish": {
-      "provider": "github",
-      "owner": "stenolabs",
-      "repo": "stenoai"
-    }
+    "publish": null
   }
 }

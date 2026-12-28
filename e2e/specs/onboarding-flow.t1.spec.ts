@@ -22,7 +22,7 @@ async function openSetup(page: Page) {
   await page.evaluate(() => {
     window.location.hash = '#/setup';
   });
-  await expect(page.getByRole('heading', { name: 'Welcome to Steno' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Sevawell' })).toBeVisible();
 }
 
 async function spyOnOpenExternal(app: ElectronApplication) {
@@ -53,8 +53,8 @@ test('the speech model starts downloading as soon as the first screen is left', 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   // Step 2 is showing, and the download is already running behind it.
-  await expect(page.getByRole('heading', { name: 'How should Steno think?' })).toBeVisible();
-  await expect(stepper.locator('[aria-current="step"]')).toContainText('How Steno thinks');
+  await expect(page.getByRole('heading', { name: 'How should Sevawell think?' })).toBeVisible();
+  await expect(stepper.locator('[aria-current="step"]')).toContainText('How Sevawell thinks');
   await expect
     .poll(() =>
       app.evaluate(
@@ -77,7 +77,7 @@ test('the speech model starts downloading as soon as the first screen is left', 
 
   // Back returns to step 1 without restarting anything.
   await page.getByRole('button', { name: 'Back' }).click();
-  await expect(page.getByRole('heading', { name: 'Welcome to Steno' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Sevawell' })).toBeVisible();
 });
 
 test('guided cloud keys: provider cards, key pages, detection and a live test', async ({ launchApp }) => {
@@ -303,8 +303,8 @@ for (const [platform, height] of [['darwin', 844], ['win32', 844], ['linux', 800
     expect(await setupOverflow(page), 'step 1 (You)').toBeLessThanOrEqual(0);
 
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'How should Steno think?' })).toBeVisible();
-    expect(await setupOverflow(page), 'step 2 (How Steno thinks)').toBeLessThanOrEqual(0);
+    await expect(page.getByRole('heading', { name: 'How should Sevawell think?' })).toBeVisible();
+    expect(await setupOverflow(page), 'step 2 (How Sevawell thinks)').toBeLessThanOrEqual(0);
 
     await page.getByRole('button', { name: 'Begin setup' }).click();
     await expect(page.getByRole('heading', { name: "You're ready" })).toBeVisible();
@@ -360,7 +360,7 @@ test('a window at its minimum size still reaches everything by scrolling', async
 
   // The heading is not clipped above the fold, and Continue and the footer are
   // reachable by scrolling.
-  await expect(page.getByRole('heading', { name: 'Welcome to Steno' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Welcome to Sevawell' })).toBeInViewport();
   await page.getByRole('button', { name: 'Continue', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeInViewport();
   await page.getByText('Report an issue').scrollIntoViewIfNeeded();
@@ -382,7 +382,7 @@ test('a Flatpak is not offered launch on login, in Setup or Settings', async ({ 
   await expect(page.locator('[data-setup-telemetry]')).toBeVisible();
   await expect(page.locator('[data-setup-launch]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'How should Steno think?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How should Sevawell think?' })).toBeVisible();
 
   await page.evaluate(() => {
     window.location.hash = '#/settings?tab=general';
@@ -395,11 +395,11 @@ test('a Flatpak is not offered launch on login, in Setup or Settings', async ({ 
 });
 
 async function continueBackContinue(page: Page) {
-  const engine = page.getByRole('heading', { name: 'How should Steno think?' });
+  const engine = page.getByRole('heading', { name: 'How should Sevawell think?' });
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(engine).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Welcome to Steno' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Sevawell' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(engine).toBeVisible();
 }
@@ -434,7 +434,7 @@ test('launch on login: Continue before the setting loads writes nothing', async 
   const toggle = page.locator('[data-setup-launch]').getByRole('switch');
   await expect(toggle).toBeDisabled();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'How should Steno think?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How should Sevawell think?' })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(toggle).toBeEnabled({ timeout: 10_000 });
   await expect(toggle).not.toBeChecked();

@@ -452,9 +452,9 @@ def _atomic_write_text(path: Path, text: str, encoding: str = 'utf-8') -> None:
 def get_user_data_dir() -> Path:
     """Per-OS user data directory for stenoai when running as a frozen bundle.
 
-    macOS:   ~/Library/Application Support/stenoai
-    Windows: %APPDATA%/stenoai  (Roaming)
-    Linux:   $XDG_DATA_HOME/stenoai or ~/.local/share/stenoai
+    macOS:   ~/Library/Application Support/sevawell
+    Windows: %APPDATA%/sevawell  (Roaming)
+    Linux:   $XDG_DATA_HOME/sevawell or ~/.local/share/sevawell
     """
     # E2E isolation: a per-test temp dir set via STENOAI_USER_DATA_DIR wins for
     # the backend child too (the Electron parent propagates it via the inherited
@@ -463,12 +463,12 @@ def get_user_data_dir() -> Path:
     if override:
         return Path(override)
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "stenoai"
+        return Path.home() / "Library" / "Application Support" / "sevawell"
     if sys.platform == "win32":
         base = os.environ.get("APPDATA")
-        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / "stenoai"
+        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / "sevawell"
     base = os.environ.get("XDG_DATA_HOME")
-    return (Path(base) if base else Path.home() / ".local" / "share") / "stenoai"
+    return (Path(base) if base else Path.home() / ".local" / "share") / "sevawell"
 
 
 def is_bundled() -> bool:
@@ -481,7 +481,7 @@ def is_bundled() -> bool:
     if getattr(sys, "frozen", False):
         return True
     path = str(Path(__file__))
-    return "Steno.app" in path or "StenoAI.app" in path or "Applications" in path
+    return "Sevawell.app" in path or "Applications" in path
 
 
 def is_apple_silicon() -> bool:
@@ -1382,7 +1382,7 @@ class Config:
             # (both use a .get() fallback); listed explicitly here since it's
             # new and the default matters for the "both hidden" warning logic.
             "show_menu_bar_icon": True,
-            "telemetry_enabled": True,
+            "telemetry_enabled": False,
             # Fresh installs see the disclosure during onboarding. Existing
             # configs missing this key are migrated to False so the one-time
             # upgrade notice is shown.
@@ -1591,7 +1591,7 @@ class Config:
         return next((t for t in self.get_templates() if t["id"] == template_id), None)
 
     def get_default_template_id(self) -> str:
-        return self._config.get("default_template_id", _templates.STANDARD_TEMPLATE_ID)
+        return self._config.get("default_template_id", _templates.DEFAULT_TEMPLATE_ID)
 
     def set_default_template(self, template_id: str) -> bool:
         if template_id not in {t["id"] for t in self.get_templates()}:
@@ -2521,7 +2521,7 @@ class Config:
 
     def get_telemetry_enabled(self) -> bool:
         """Get whether anonymous usage analytics are enabled."""
-        return self._config.get("telemetry_enabled", True)
+        return self._config.get("telemetry_enabled", False)
 
     def set_telemetry_enabled(self, enabled: bool) -> bool:
         """

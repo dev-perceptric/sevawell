@@ -77,8 +77,8 @@ function buildAutostartDesktopEntry({ executable }) {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=Steno',
-    'Comment=Start Steno in the background when you log in',
+    'Name=Sevawell',
+    'Comment=Start Sevawell in the background when you log in',
     `Exec=${exec} ${HIDDEN_ARG}`,
     'Icon=stenoai',
     'Terminal=false',

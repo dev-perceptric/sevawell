@@ -316,12 +316,11 @@ function renderDocument(
 <body>
   <div class="masthead">
     <div class="brand">
-      <img src="data:image/svg+xml;base64,${STENO_LOGO_SVG_BASE64}" alt="Steno">
-      <span class="wordmark">steno</span>
+      <img src="data:image/svg+xml;base64,${STENO_LOGO_SVG_BASE64}" alt="Sevawell">
+      <span class="wordmark">sevawell</span>
     </div>
     <div class="masthead-meta">
-      <div class="kicker">Meeting Notes</div>
-      <div class="site">www.stenoai.co</div>
+      <div class="kicker">Notes</div>
     </div>
   </div>
   <div class="title-block">
@@ -330,7 +329,7 @@ ${metaLine}
   </div>
 ${sections.join('\n')}
   <footer>
-    <span>Steno is the privacy-first AI notepad for highly sensitive conversations.</span>
+    <span>AI-assisted draft. Review for accuracy before use.</span>
   </footer>
 </body>
 </html>`;

@@ -152,7 +152,7 @@ test('Email drafts: Approve opens a mailto draft; a long body goes to the clipbo
   assert.equal(long.result.clipboard, true);
   assert.match(long.result.text, /clipboard/);
   assert.ok(svc.opened[1].length <= 1800);
-  assert.match(decodeURIComponent(svc.opened[1]), /continued in Steno/);
+  assert.match(decodeURIComponent(svc.opened[1]), /continued in Sevawell/);
   assert.equal(svc.clipboard[0], body);
 });
 

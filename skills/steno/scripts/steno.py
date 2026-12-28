@@ -61,12 +61,12 @@ def default_data_dir() -> Path:
     if override:
         return Path(override)
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "stenoai"
+        return Path.home() / "Library" / "Application Support" / "sevawell"
     if sys.platform == "win32":
         base = os.environ.get("APPDATA")
-        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / "stenoai"
+        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / "sevawell"
     base = os.environ.get("XDG_DATA_HOME")
-    return (Path(base) if base else Path.home() / ".local" / "share") / "stenoai"
+    return (Path(base) if base else Path.home() / ".local" / "share") / "sevawell"
 
 
 def resolve_notes_base(data_dir: Path, notes_dir: str | None) -> Path:

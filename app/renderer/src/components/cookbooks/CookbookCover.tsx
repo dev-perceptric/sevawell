@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CalendarRange, Coffee, MessagesSquare, Signpost, type LucideIcon } from 'lucide-react';
+import { CalendarRange, Coffee, MessagesSquare, Signpost, Stethoscope, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { seedFromId, seededRandom, type CookbookCategory } from '@/lib/cookbooks';
 
@@ -26,6 +26,7 @@ export const COLOUR_TONES: CoverTone[] = ['sage', 'clay', 'sky', 'plum', 'ochre'
 type Motif = 'ruled' | 'arcs' | 'ridges' | 'halftone' | 'contours' | 'survey';
 
 const CATEGORY_MOTIFS: Record<CookbookCategory, [Motif, Motif]> = {
+  clinical: ['contours', 'ruled'],
   briefings: ['ruled', 'arcs'],
   interviews: ['ridges', 'halftone'],
   planning: ['contours', 'survey'],
@@ -33,6 +34,7 @@ const CATEGORY_MOTIFS: Record<CookbookCategory, [Motif, Motif]> = {
 };
 
 export const CATEGORY_GLYPHS: Record<CookbookCategory, LucideIcon> = {
+  clinical: Stethoscope,
   briefings: Signpost,
   interviews: MessagesSquare,
   planning: CalendarRange,

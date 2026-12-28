@@ -68,7 +68,7 @@ const SETTINGS_INDEX: SettingsEntry[] = [
   { id: 'general-mic', tab: 'general', title: 'Microphone', sub: 'Input device' },
   { id: 'general-system-audio', tab: 'general', title: 'Record system audio', sub: 'Capture other participants', macOnly: true },
   { id: 'general-silence', tab: 'general', title: 'Auto-stop on silence', sub: 'End a recording when it goes quiet' },
-  { id: 'general-launch', tab: 'general', title: 'Launch on login', sub: 'Start Steno automatically' },
+  { id: 'general-launch', tab: 'general', title: 'Launch on login', sub: 'Start Sevawell automatically' },
   // Cross-platform row (Electron's Tray covers the macOS menu bar and the
   // Windows system tray); its rendered label switches on platform, so mirror
   // that here so the title matches whatever GeneralTab shows.
@@ -89,10 +89,8 @@ const SETTINGS_INDEX: SettingsEntry[] = [
   { id: 'advanced-storage', tab: 'advanced', title: 'Storage location', sub: 'Where notes and recordings are saved' },
   { id: 'advanced-setup', tab: 'advanced', title: 'Setup wizard', sub: 'Re-run first-time setup' },
   { id: 'advanced-clear', tab: 'advanced', title: 'Clear recording state', sub: 'Reset a stuck recording' },
-  { id: 'advanced-analytics', tab: 'advanced', title: 'Anonymous usage analytics', sub: 'Opt in or out' },
   { id: 'developer', tab: 'developer', title: 'Developer', sub: 'Diagnostics and logs' },
-  { id: 'about', tab: 'about', title: 'About', sub: 'Version, release notes, check for updates' },
-  { id: 'about-discord', tab: 'about', title: 'Discord', sub: 'Join the community, ask questions, share feedback' },
+  { id: 'about', tab: 'about', title: 'About', sub: 'Version, check for updates' },
 ];
 
 // Only the settings that actually render on this platform. macOS-only rows

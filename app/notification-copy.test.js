@@ -86,7 +86,7 @@ test('a security-context failure is not sold as a microphone permission', () => 
   // "grant access in Settings" remedy would point at the wrong place.
   const body = buildCaptureErrorBody({ name: 'SecurityError', platform: 'darwin' });
   assert.doesNotMatch(body, /permission to use the microphone|System Settings/);
-  assert.strictEqual(body, "Steno couldn't start the recording. Try again in a moment.");
+  assert.strictEqual(body, "Sevawell couldn't start the recording. Try again in a moment.");
 });
 
 test('a busy microphone points at the other app rather than at a setting', () => {
@@ -96,7 +96,7 @@ test('a busy microphone points at the other app rather than at a setting', () =>
 test('an unknown start failure still says something, and nothing developer-shaped', () => {
   assert.strictEqual(
     buildCaptureErrorBody({ name: 'WeirdFutureError' }),
-    "Steno couldn't start the recording. Try again in a moment.",
+    "Sevawell couldn't start the recording. Try again in a moment.",
   );
 });
 
@@ -113,7 +113,7 @@ test('a write failure DURING a recording does not claim the recording never star
 test('a start request main refused reads as a start that did not happen', () => {
   assert.strictEqual(
     buildCaptureErrorBody({ phase: 'request' }),
-    "Steno couldn't start the recording. Try again in a moment.",
+    "Sevawell couldn't start the recording. Try again in a moment.",
   );
 });
 
@@ -131,11 +131,11 @@ test('the message is never an input, so no text can name a wrong cause', () => {
   const disk = "EACCES: permission denied, open '/Users/x/recordings/note.webm'";
   assert.strictEqual(
     buildCaptureErrorBody({ message: disk, platform: 'darwin' }),
-    "Steno couldn't start the recording. Try again in a moment.",
+    "Sevawell couldn't start the recording. Try again in a moment.",
   );
   assert.strictEqual(
     buildCaptureErrorBody({ message: disk, phase: 'ongoing' }),
-    'Steno hit a problem while saving this recording, so the note may be incomplete.',
+    'Sevawell hit a problem while saving this recording, so the note may be incomplete.',
   );
 });
 

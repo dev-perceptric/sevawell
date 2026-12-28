@@ -36,17 +36,17 @@ test('autostart dir falls back to ~/.config, ignoring a relative XDG_CONFIG_HOME
 
 test('an AppImage autostarts its stable file path, not the /tmp mount', () => {
   assert.strictEqual(
-    launchExecutable({ env: { APPIMAGE: '/home/u/Apps/Steno.AppImage' }, execPath: '/tmp/.mount_x/stenoai' }),
-    '/home/u/Apps/Steno.AppImage'
+    launchExecutable({ env: { APPIMAGE: '/home/u/Apps/Sevawell.AppImage' }, execPath: '/tmp/.mount_x/stenoai' }),
+    '/home/u/Apps/Sevawell.AppImage'
   );
-  assert.strictEqual(launchExecutable({ env: {}, execPath: '/opt/Steno/stenoai' }), '/opt/Steno/stenoai');
+  assert.strictEqual(launchExecutable({ env: {}, execPath: '/opt/Sevawell/stenoai' }), '/opt/Sevawell/stenoai');
 });
 
 test('Exec arguments are quoted per the Desktop Entry spec', () => {
-  assert.strictEqual(quoteExecArg('/opt/Steno/stenoai'), '/opt/Steno/stenoai');
-  assert.strictEqual(quoteExecArg('/home/u/My Apps/Steno.AppImage'), '"/home/u/My Apps/Steno.AppImage"');
+  assert.strictEqual(quoteExecArg('/opt/Sevawell/stenoai'), '/opt/Sevawell/stenoai');
+  assert.strictEqual(quoteExecArg('/home/u/My Apps/Sevawell.AppImage'), '"/home/u/My Apps/Sevawell.AppImage"');
   // % starts a field code, so a literal one is doubled.
-  assert.strictEqual(quoteExecArg('/home/u/100%/Steno.AppImage'), '/home/u/100%%/Steno.AppImage');
+  assert.strictEqual(quoteExecArg('/home/u/100%/Sevawell.AppImage'), '/home/u/100%%/Sevawell.AppImage');
   // Inside quotes " ` $ \ get a backslash; the string-level escape then
   // doubles every backslash, so a literal backslash is four in the file.
   assert.strictEqual(quoteExecArg('/a/$x"`\\b'), '"/a/\\\\$x\\\\"\\\\`\\\\\\\\b"');
@@ -60,9 +60,9 @@ test('arguments that would break out of the Exec line are refused', () => {
 });
 
 test('the autostart entry launches hidden', () => {
-  const entry = buildAutostartDesktopEntry({ executable: '/home/u/My Apps/Steno.AppImage' });
+  const entry = buildAutostartDesktopEntry({ executable: '/home/u/My Apps/Sevawell.AppImage' });
   assert.match(entry, /^\[Desktop Entry\]\n/);
-  assert.match(entry, /\nExec="\/home\/u\/My Apps\/Steno.AppImage" --hidden\n/);
+  assert.match(entry, /\nExec="\/home\/u\/My Apps\/Sevawell.AppImage" --hidden\n/);
   assert.match(entry, /\nType=Application\n/);
 });
 
@@ -97,7 +97,7 @@ function fakeFs({ manifest } = {}) {
   };
 }
 
-const base = { env: {}, homedir: '/home/u', execPath: '/opt/Steno/stenoai' };
+const base = { env: {}, homedir: '/home/u', execPath: '/opt/Sevawell/stenoai' };
 
 test('AppImage/.deb: enabling writes the autostart entry', () => {
   const fs = fakeFs();
@@ -105,7 +105,7 @@ test('AppImage/.deb: enabling writes the autostart entry', () => {
   assert.strictEqual(result, 'wrote');
   assert.deepStrictEqual(fs.calls[0], ['mkdir', '/home/u/.config/autostart', { recursive: true }]);
   assert.strictEqual(fs.calls[1][1], '/home/u/.config/autostart/stenoai.desktop');
-  assert.match(fs.calls[1][2], /\nExec=\/opt\/Steno\/stenoai --hidden\n/);
+  assert.match(fs.calls[1][2], /\nExec=\/opt\/Sevawell\/stenoai --hidden\n/);
 });
 
 test('AppImage/.deb: disabling removes the entry, missing or not', () => {
@@ -172,7 +172,7 @@ test('Linux shows on only while the entry exists, never from the default alone',
 });
 
 test('an entry the desktop disabled does not count as registered', () => {
-  const entry = buildAutostartDesktopEntry({ executable: '/opt/Steno/stenoai' });
+  const entry = buildAutostartDesktopEntry({ executable: '/opt/Sevawell/stenoai' });
   assert.strictEqual(autostartEntryEnabled(entry), true);
   assert.strictEqual(autostartEntryEnabled(`${entry}Hidden=true\n`), false);
   assert.strictEqual(

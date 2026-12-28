@@ -9,21 +9,21 @@ const { importIntoLibrary, makeExportContent, importedAudioSources } = require('
 const { STORAGE_CHANGING_ERROR } = require('./storage-gate');
 
 const COPY = {
-  invalid_package: 'This Steno package is damaged or invalid.',
-  unsupported_format: 'This Steno package uses an unsupported format version.',
-  package_too_large: 'This Steno package exceeds the supported transfer limits.',
-  insufficient_space: 'There is not enough free disk space for this Steno package.',
-  unsafe_file: 'Select a regular Steno package file.',
+  invalid_package: 'This Sevawell package is damaged or invalid.',
+  unsupported_format: 'This Sevawell package uses an unsupported format version.',
+  package_too_large: 'This Sevawell package exceeds the supported transfer limits.',
+  insufficient_space: 'There is not enough free disk space for this Sevawell package.',
+  unsafe_file: 'Select a regular Sevawell package file.',
   source_changed: 'The source changed while it was being read. Try again.',
   destination_exists: 'A file already exists at that location. Choose a new filename.',
   unsupported_audio: 'This package contains an unsupported audio format. Ask the sender to export it without audio.',
   transfer_conflict: 'A different version of this meeting has already been imported. The existing meeting was kept.',
-  unsafe_storage: 'Steno could not safely access the meeting storage.',
+  unsafe_storage: 'Sevawell could not safely access the meeting storage.',
   empty_package: 'This meeting has no notes, transcript, or selected audio to export.',
   storage_changing: STORAGE_CHANGING_ERROR,
   busy: 'Wait until recording and processing have finished, then try again.',
-  unsupported_platform: 'Steno package sharing is currently available on macOS.',
-  transfer_failed: 'The Steno package could not be transferred. Check available disk space and try again.',
+  unsupported_platform: 'Sevawell package sharing is currently available on macOS.',
+  transfer_failed: 'The Sevawell package could not be transferred. Check available disk space and try again.',
 };
 
 function safeFailure(error) {
@@ -61,8 +61,8 @@ function registerMeetingTransferIpc({ app, ipcMain, dialog, getMainWindow, expos
       const win = currentWindow();
       if (filePath === undefined) {
         const selected = await dialog.showOpenDialog(win, {
-          title: 'Import Steno package', properties: ['openFile'],
-          filters: [{ name: 'Steno meeting', extensions: ['stenomeeting'] }],
+          title: 'Import Sevawell package', properties: ['openFile'],
+          filters: [{ name: 'Sevawell meeting', extensions: ['stenomeeting'] }],
         });
         if (selected.canceled || !selected.filePaths.length) return { success: true, cancelled: true };
         [filePath] = selected.filePaths;
@@ -72,7 +72,7 @@ function registerMeetingTransferIpc({ app, ipcMain, dialog, getMainWindow, expos
       }
       pkg = await readPackage(filePath);
       const selection = await dialog.showMessageBox(win, {
-        type: 'question', title: 'Import Steno package', message: pkg.meeting.title,
+        type: 'question', title: 'Import Sevawell package', message: pkg.meeting.title,
         detail: `Includes ${pkg.manifest.capabilities.join(', ')}. This creates a local meeting. Existing meetings will not be overwritten.`,
         buttons: ['Import', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
       });
@@ -101,15 +101,15 @@ function registerMeetingTransferIpc({ app, ipcMain, dialog, getMainWindow, expos
       const sourceAudio = hasImportedAudio ? null : await findAudioSource(snapshot.realPath).catch(() => null);
       const canIncludeAudio = hasImportedAudio || !!sourceAudio;
       const selection = await dialog.showMessageBox(win, {
-        type: 'question', title: 'Export Steno package', message: snapshot.meeting.session_info.name || 'Meeting',
+        type: 'question', title: 'Export Sevawell package', message: snapshot.meeting.session_info.name || 'Meeting',
         detail: 'The package includes the saved notes, summary and transcript. It is not encrypted. After saving, choose AirDrop in the sharing menu to send it to another device.',
         buttons: ['Save and share…', 'Save…', 'Cancel'], defaultId: 0, cancelId: 2, noLink: true,
         ...(canIncludeAudio ? { checkboxLabel: 'Include audio', checkboxChecked: false } : {}),
       });
       if (selection.response === 2) return { success: true, cancelled: true };
       const selected = await dialog.showSaveDialog(win, {
-        title: 'Save Steno package', defaultPath: 'Meeting.stenomeeting',
-        filters: [{ name: 'Steno meeting', extensions: ['stenomeeting'] }],
+        title: 'Save Sevawell package', defaultPath: 'Meeting.stenomeeting',
+        filters: [{ name: 'Sevawell meeting', extensions: ['stenomeeting'] }],
       });
       if (selected.canceled || !selected.filePath) return { success: true, cancelled: true };
       guard(summaryFile);
@@ -155,7 +155,7 @@ function registerMeetingTransferIpc({ app, ipcMain, dialog, getMainWindow, expos
         exposeMainWindow();
         const result = await importFile(file);
         if (!result.success) await dialog.showMessageBox(currentWindow(), {
-          type: 'error', title: 'Import Steno package', message: result.error,
+          type: 'error', title: 'Import Sevawell package', message: result.error,
         });
       }).catch(() => {});
     }

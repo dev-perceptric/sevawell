@@ -1,5 +1,5 @@
 'use strict';
-// stenoai://record/stop while a start is not through yet (main.js). Runs
+// sevawell://record/stop while a start is not through yet (main.js). Runs
 // main.js's own functions, extracted from the source.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,7 +16,7 @@ const start = file.statements.find((s) => ts.isExpressionStatement(s) && ts.isCa
   && s.expression.expression.getText(file) === 'ipcMain.handle'
   && s.expression.arguments[0].text === 'start-recording-ui').getText(file);
 
-const STOP = 'stenoai://record/stop';
+const STOP = 'sevawell://record/stop';
 const NOTE = '/a/output/x_summary.md';
 
 function load({ closing = false } = {}) {
@@ -85,7 +85,7 @@ test('a start by deep link after that Stop is still passed on', async () => {
   const t = load({ closing: true });
   const started = t.start();
   await t.open(STOP);
-  await t.open('stenoai://record/start');
+  await t.open('sevawell://record/start');
   assert.deepEqual(t.seen.sent, ['stop', 'start']);
   t.close();
   assert.equal((await started).cancelled, true);

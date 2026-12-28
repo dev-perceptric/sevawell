@@ -32,7 +32,7 @@ const MAX_MAILTO_LENGTH = 1800;
 const MAX_RECIPIENTS = 20;
 const MAX_SUBJECT = 200;
 const MAX_BODY = 20000;
-const CONTINUED_NOTE = '\n\n…(continued in Steno: the full message is on your clipboard, paste it here)';
+const CONTINUED_NOTE = '\n\n…(continued in Sevawell: the full message is on your clipboard, paste it here)';
 
 // Deliberately narrower than RFC 5322: the characters real addresses use, and
 // nothing that would need encoding in a mailto: URL.
@@ -68,7 +68,7 @@ const recipientsSchema = (title, description) => ({
 const EMAIL_TOOL = Object.freeze({
   name: EMAIL_TOOL_NAME,
   title: 'Draft email',
-  description: "Open a draft email in the user's mail app for them to review and send themselves, such as a follow-up to the meeting's participants with the decisions and action items. Steno sends nothing.",
+  description: "Open a draft email in the user's mail app for them to review and send themselves, such as a follow-up to the meeting's participants with the decisions and action items. Sevawell sends nothing.",
   inputSchema: {
     type: 'object',
     properties: {

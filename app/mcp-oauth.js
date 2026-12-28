@@ -37,9 +37,9 @@
 
 const crypto = require('node:crypto');
 
-const CLIENT_METADATA_URL = 'https://stenoai.co/oauth/client.json';
-const CLIENT_NAME = 'Steno';
-const CLIENT_URI = 'https://stenoai.co';
+// No hosted client document yet; empty skips that sign-in method.
+const CLIENT_METADATA_URL = '';
+const CLIENT_NAME = 'Sevawell';
 // Refresh this long before the access token's stated expiry.
 const REFRESH_SKEW_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 20 * 1000;
@@ -262,7 +262,6 @@ function randomState() {
 function clientMetadata(redirectUri, scope) {
   const meta = {
     client_name: CLIENT_NAME,
-    client_uri: CLIENT_URI,
     redirect_uris: [redirectUri],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
@@ -326,7 +325,7 @@ async function chooseClient({
       method: 'static',
     };
   }
-  throw new OAuthFlowError('needs-registration', 'This service needs Steno to be registered with it first');
+  throw new OAuthFlowError('needs-registration', 'This service needs Sevawell to be registered with it first');
 }
 
 /** True when our hosted client metadata document is served and self-consistent. */

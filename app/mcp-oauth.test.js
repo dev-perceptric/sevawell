@@ -124,15 +124,15 @@ test('registration: DCR is preferred over CIMD when both are offered', async () 
 });
 
 test('registration: CIMD only when advertised, without DCR, and our document is reachable', async () => {
-  const CIMD = 'https://stenoai.co/oauth/client.json';
+  const CIMD = 'https://sevawell.example/oauth/client.json';
   const noDcr = asMeta({ client_id_metadata_document_supported: true, registration_endpoint: undefined });
   const live = scriptedFetch({ [`GET ${CIMD}`]: () => ({ status: 200, body: { client_id: CIMD } }) });
-  const c = await oauth.chooseClient({ asMeta: noDcr, issuer: AS, redirectUri: 'http://127.0.0.1:5555/callback', fetch: live, registrations: memoryRegistrations() });
+  const c = await oauth.chooseClient({ asMeta: noDcr, issuer: AS, redirectUri: 'http://127.0.0.1:5555/callback', fetch: live, registrations: memoryRegistrations(), clientMetadataUrl: CIMD });
   assert.equal(c.method, 'cimd');
   assert.equal(c.client_id, CIMD);
   const missing = scriptedFetch({ [`GET ${CIMD}`]: () => ({ status: 404, body: null }) });
   await assert.rejects(
-    oauth.chooseClient({ asMeta: noDcr, issuer: AS, redirectUri: 'http://127.0.0.1:5555/callback', fetch: missing, registrations: memoryRegistrations() }),
+    oauth.chooseClient({ asMeta: noDcr, issuer: AS, redirectUri: 'http://127.0.0.1:5555/callback', fetch: missing, registrations: memoryRegistrations(), clientMetadataUrl: CIMD }),
     (e) => e.code === 'needs-registration',
     'a 404 CIMD is never sent to the server',
   );

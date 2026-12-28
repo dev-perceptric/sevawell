@@ -13,7 +13,7 @@ assert.ok(start >= 0 && end > start, 'userData initialization must be present');
 const initialization = source.slice(start, end);
 
 function userDataPath(isPackaged, override, paths, appData) {
-  let result = paths.join(appData, 'stenoai');
+  let result = paths.join(appData, 'sevawell');
   vm.runInNewContext(initialization, {
     path: paths,
     process: { env: { STENOAI_USER_DATA_DIR: override } },
@@ -38,7 +38,7 @@ test('renamed packages retain Electron data on macOS, Windows, and Linux', () =>
     [path.win32, 'C:\\Users\\test\\AppData\\Roaming'],
     [path.posix, '/home/test/.config'],
   ]) {
-    assert.equal(userDataPath(true, undefined, paths, root), paths.join(root, 'stenoai'));
+    assert.equal(userDataPath(true, undefined, paths, root), paths.join(root, 'sevawell'));
   }
 });
 
@@ -49,13 +49,13 @@ test('explicit isolation overrides the legacy packaged data path', () => {
 });
 
 test('development runs retain their existing default data directory', () => {
-  assert.equal(userDataPath(false, undefined, path.posix, '/unused'), '/unused/stenoai');
+  assert.equal(userDataPath(false, undefined, path.posix, '/unused'), '/unused/sevawell');
 });
 
-test('installed app and shortcuts use Steno while update identity stays stable', () => {
+test('the installed app is Sevawell and shares no identity with Steno', () => {
   const { build } = require('./package.json');
-  assert.equal(build.productName, 'Steno');
-  assert.equal(build.nsis.shortcutName, 'Steno');
-  assert.equal(build.appId, 'com.stenoai.recorder');
-  assert.deepEqual(build.protocols[0].schemes, ['stenoai']);
+  assert.equal(build.productName, 'Sevawell');
+  assert.equal(build.nsis.shortcutName, 'Sevawell');
+  assert.equal(build.appId, 'com.sevawell.scribe');
+  assert.deepEqual(build.protocols[0].schemes, ['sevawell']);
 });

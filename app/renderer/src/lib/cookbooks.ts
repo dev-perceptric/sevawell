@@ -11,7 +11,7 @@
 import type { Template } from '@/lib/ipc';
 import { t } from '@/i18n';
 
-export const COOKBOOK_CATEGORIES = ['briefings', 'interviews', 'planning', 'everyday'] as const;
+export const COOKBOOK_CATEGORIES = ['clinical', 'briefings', 'interviews', 'planning', 'everyday'] as const;
 export type CookbookCategory = (typeof COOKBOOK_CATEGORIES)[number];
 
 export interface Cookbook {
@@ -27,6 +27,7 @@ export interface Cookbook {
 
 // Static t() calls (the copy inventory requires literal keys).
 const CATEGORY_LABELS: Record<CookbookCategory, () => string> = {
+  clinical: () => t('cookbooks.category.clinical'),
   briefings: () => t('cookbooks.category.briefings'),
   interviews: () => t('cookbooks.category.interviews'),
   planning: () => t('cookbooks.category.planning'),
@@ -44,6 +45,11 @@ const BUILTIN_META: Record<
   string,
   { category: CookbookCategory; featured: boolean; description: () => string }
 > = {
+  'slp-session-note': { category: 'clinical', featured: true, description: () => t('cookbooks.desc.slpSession') },
+  'slp-evaluation': { category: 'clinical', featured: true, description: () => t('cookbooks.desc.slpEvaluation') },
+  'slp-progress-report': { category: 'clinical', featured: true, description: () => t('cookbooks.desc.slpProgress') },
+  'soap-note': { category: 'clinical', featured: true, description: () => t('cookbooks.desc.soapNote') },
+  'home-practice': { category: 'clinical', featured: true, description: () => t('cookbooks.desc.homePractice') },
   standard: { category: 'briefings', featured: true, description: () => t('cookbooks.desc.standard') },
   'sales-call': { category: 'interviews', featured: true, description: () => t('cookbooks.desc.salesCall') },
   'one-on-one': { category: 'planning', featured: true, description: () => t('cookbooks.desc.oneOnOne') },
@@ -65,7 +71,8 @@ const BUILTIN_META: Record<
 // mentioning "summary" still files under planning. These are matching
 // patterns, not interface copy.
 const CATEGORY_PATTERNS: [CookbookCategory, RegExp][] = [
-  ['interviews', /\b(interview|candidate|hiring|recruit|client|customer|sales|prospect|demo|case|patient|research|discovery|user test)/i],
+  ['clinical', /\b(soap|clinical|therapy|therapist|patient|speech[- ]language)\b/i],
+  ['interviews', /\b(interview|candidate|hiring|recruit|client|customer|sales|prospect|demo|case|research|discovery|user test)/i],
   ['planning', /(\b1[:-]1\b|one[- ]on[- ]one|\bplan|\breview|\bretro|roadmap|sprint|\bokr|quarterly|feedback|performance|kick-?off)/i],
   ['everyday', /\b(stand-?up|sync|status|weekly|daily|team meeting|check-?in)/i],
   ['briefings', /\b(brief|decision|summary|summar|exec|board|action item|minutes|report|recap)/i],

@@ -37,8 +37,8 @@ function buildTrayRecordingTitle({ recording, paused, elapsedSeconds }) {
 }
 
 function buildTrayTooltip({ recording, paused }) {
-  if (!recording) return 'Steno';
-  return paused ? 'Steno - Recording paused' : 'Steno - Recording';
+  if (!recording) return 'Sevawell';
+  return paused ? 'Sevawell - Recording paused' : 'Sevawell - Recording';
 }
 
 module.exports = {

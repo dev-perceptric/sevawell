@@ -79,13 +79,13 @@ async function startLoopback({ state, preferredPort = 0, timeoutMs = DEFAULT_TIM
     }
     if (url.searchParams.get('state') !== state) {
       res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(page('Invalid sign-in link', 'Return to Steno and try connecting again.'));
+      res.end(page('Invalid sign-in link', 'Return to Sevawell and try connecting again.'));
       return;
     }
     const error = url.searchParams.get('error');
     if (error) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(page('Not connected', 'You can close this tab and return to Steno.'));
+      res.end(page('Not connected', 'You can close this tab and return to Sevawell.'));
       const err = new Error('Authorization was denied');
       err.code = error === 'access_denied' ? 'denied' : 'authorize-failed';
       // The provider's own error and description stay in the main process
@@ -99,7 +99,7 @@ async function startLoopback({ state, preferredPort = 0, timeoutMs = DEFAULT_TIM
     const code = url.searchParams.get('code');
     if (!code) {
       res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(page('Missing authorization code', 'Return to Steno and try again.'));
+      res.end(page('Missing authorization code', 'Return to Sevawell and try again.'));
       // A callback with the right state but neither a code nor an error is
       // a finished flow that produced nothing; fail now, not at the timeout.
       const err = new Error('Sign-in ended without an authorization code');
@@ -108,7 +108,7 @@ async function startLoopback({ state, preferredPort = 0, timeoutMs = DEFAULT_TIM
       return;
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(page('Connected', 'You can close this tab and return to Steno.'));
+    res.end(page('Connected', 'You can close this tab and return to Sevawell.'));
     finish(settle.resolve, { code });
   });
 

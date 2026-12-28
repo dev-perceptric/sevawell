@@ -18,11 +18,90 @@ This module is pure — no I/O — so it is unit-testable without a running app.
 import re
 
 STANDARD_TEMPLATE_ID = "standard"
+# Written for every new recording, beside the Standard note, until the user picks
+# another default.
+DEFAULT_TEMPLATE_ID = "slp-session-note"
 
 MAX_NAME_LEN = 200
 MAX_PROMPT_LEN = 8000
 MAX_ICON_LEN = 64
 VALID_FORMATS = {"structured", "markdown"}
+
+# Shared by every clinical template. A clinician signs these notes, so a gap has
+# to stay visible: a plausible invented score is worse than a missing one.
+_CLINICAL_RULES = (
+    "\n\nRules:\n"
+    "- This is a draft for the clinician to check and sign. Use only what was said in the "
+    "transcript or written in the clinician's own notes.\n"
+    "- Never invent or estimate a score, percentage, trial count, diagnosis, billing code, "
+    "medication, date or observation. Copy numbers exactly as stated and do not calculate new ones.\n"
+    "- If a section has no information, write \"Not documented\" under its heading. Keep every heading.\n"
+    "- Audio cannot show what was seen. Do not describe behaviour, affect or movement unless someone said it.\n"
+    "- If it is unclear who spoke or what was meant, say so instead of guessing.\n"
+    "- End with a section \"## Check before signing\" listing anything missing, unclear or contradictory."
+)
+
+
+def _clinical(tid: str, name: str, icon: str, prompt: str) -> dict:
+    return {
+        "id": tid, "name": name, "icon": icon, "prompt": prompt + _CLINICAL_RULES,
+        "language": "auto", "format": "markdown",
+    }
+
+
+CLINICAL_TEMPLATES = {t["id"]: t for t in (
+    _clinical(
+        "slp-session-note", "Speech Therapy Session (SOAP)", "clipboard-list",
+        "Write a speech-language therapy session note in SOAP format, in concise clinical "
+        "language. Use these exact headings:\n\n"
+        "## Subjective\nWhat the client, family or caregiver reported, including changes since the "
+        "last session and home practice.\n\n"
+        "## Objective\nEach target or activity as its own bullet: the task, the level (sound, "
+        "syllable, word, phrase, sentence, conversation), accuracy or trial counts as stated, and "
+        "the type and amount of cueing.\n\n"
+        "## Assessment\nProgress toward goals and response to cueing, as the clinician stated it.\n\n"
+        "## Plan\nNext targets, home practice, and frequency or follow-up as stated.",
+    ),
+    _clinical(
+        "slp-evaluation", "Speech Therapy Evaluation", "clipboard",
+        "Write a speech-language evaluation report. Use these exact headings:\n\n"
+        "## Reason for Referral\n## Background and History\nMedical, developmental, educational "
+        "and language background, including languages spoken.\n\n"
+        "## Assessments Completed\nTests and informal measures, with scores as stated.\n\n"
+        "## Findings\nA `### ` subheading for each area that was discussed, such as articulation "
+        "and phonology, receptive language, expressive language, fluency, voice, social "
+        "communication, cognition, or feeding and swallowing. Leave out areas not discussed.\n\n"
+        "## Clinical Impressions\nOnly impressions the clinician stated.\n\n"
+        "## Recommendations\nIncluding proposed goals and frequency of therapy if stated.",
+    ),
+    _clinical(
+        "slp-progress-report", "Speech Therapy Progress Report", "trending-up",
+        "Write a speech-language therapy progress report. Use these exact headings:\n\n"
+        "## Summary of Services\n## Progress by Goal\nA `### ` subheading for each goal: the "
+        "starting level, the current level, and its status, only as stated.\n\n"
+        "## What Helped\nStrategies and cues that worked.\n\n"
+        "## Ongoing Needs\n## Recommendations",
+    ),
+    _clinical(
+        "soap-note", "Clinical Visit (SOAP)", "stethoscope",
+        "Write a clinical visit note in SOAP format, in concise clinical language. Use these "
+        "exact headings:\n\n"
+        "## Subjective\nThe presenting concern, history and symptoms the patient or caregiver "
+        "reported.\n\n"
+        "## Objective\nExamination findings, measurements and results stated aloud.\n\n"
+        "## Assessment\nThe clinician's stated impression.\n\n"
+        "## Plan\nTreatment, instructions, referrals and follow-up as stated.",
+    ),
+    _clinical(
+        "home-practice", "Home Practice Handout", "home",
+        "Write a short handout for the client or family about what to practise at home. Use warm, "
+        "plain language and short sentences, and avoid clinical jargon. Use these exact "
+        "headings:\n\n"
+        "## What We Worked On\n## Practise at Home\nNumbered steps, with how often and how long if "
+        "stated.\n\n"
+        "## Helpful Tips\n## Next Session",
+    ),
+)}
 
 # STANDARD is locked + structured: its "prompt" is empty because it routes
 # through the existing JSON-schema summary path, not a free-form prompt.
@@ -42,6 +121,7 @@ BUILTIN_TEMPLATES = {
         "format": "structured",
         "locked": True,
     },
+    **CLINICAL_TEMPLATES,
     # A richer alternative to Standard that leaves the locked Standard
     # contract untouched (#254): free-form markdown, editable and resettable
     # like the rest of the gallery, selectable per meeting or as the default.

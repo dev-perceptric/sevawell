@@ -33,7 +33,7 @@ test('a long body is cut to fit, with a note, never splitting a character', () =
   assert.ok(r.url.length <= MAX_MAILTO_LENGTH);
   assert.equal(r.body, body);
   const sent = new URL(r.url).searchParams.get('body');
-  assert.match(sent, /continued in Steno/);
+  assert.match(sent, /continued in Sevawell/);
   assert.ok(body.startsWith(sent.split('\r\n\r\n…')[0]));
   // Lone surrogates do not throw.
   assert.doesNotThrow(() => buildMailto({ subject: '\ud800', body: '\udc00'.repeat(3000) }));

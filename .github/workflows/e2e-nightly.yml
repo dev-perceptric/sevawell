@@ -17,8 +17,6 @@ name: e2e-nightly
 # long-meeting job can be validated without waiting for the cron.
 
 on:
-  schedule:
-    - cron: '0 7 * * *' # 07:00 UTC daily
   workflow_dispatch:
 
 permissions:

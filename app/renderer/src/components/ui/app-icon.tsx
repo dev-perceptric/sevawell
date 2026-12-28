@@ -19,7 +19,7 @@ export function AppIcon({ size = 80, className, color = 'var(--fg-1)' }: AppIcon
       fill="none"
       stroke="currentColor"
       strokeWidth="12"
-      aria-label="Steno"
+      aria-label="Sevawell"
       role="img"
       className={cn('shrink-0', className)}
       style={{ color }}

@@ -45,7 +45,8 @@ describe('buildNotesHtml', () => {
     // Brand chrome: embedded font + logo, footer tagline + site.
     expect(html).toContain('@font-face');
     expect(html).toContain('data:image/svg+xml;base64,');
-    expect(html).toContain('www.stenoai.co');
+    expect(html).not.toContain('stenoai');
+    expect(html).toContain('AI-assisted draft. Review for accuracy before use.');
   });
 
   test('renders Standard headings in the saved language and preserves template headings', () => {

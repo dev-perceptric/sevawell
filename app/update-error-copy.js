@@ -129,16 +129,16 @@ function describeUpdateError(
     // that cannot help.
     const hint =
       platform === 'darwin' && phase !== PHASE_DOWNLOAD
-        ? ' Try moving Steno to your Applications folder.'
+        ? ' Try moving Sevawell to your Applications folder.'
         : '';
     return {
-      message: `Steno doesn't have permission to ${what}.${hint}`,
+      message: `Sevawell doesn't have permission to ${what}.${hint}`,
       sticky: true,
     };
   }
   if (INTEGRITY_RE.test(msg)) {
     return {
-      message: "The update couldn't be verified, so it wasn't installed. Steno will try again later.",
+      message: "The update couldn't be verified, so it wasn't installed. Sevawell will try again later.",
       sticky: false,
     };
   }
@@ -153,7 +153,7 @@ function describeUpdateError(
   }
   if (HTTP_STATUS_RE.test(msg)) {
     return {
-      message: "The update server didn't respond as expected. Steno will try again later.",
+      message: "The update server didn't respond as expected. Sevawell will try again later.",
       sticky: false,
     };
   }
@@ -165,30 +165,30 @@ function describeUpdateError(
     // one would be wrong.
     if (phase === PHASE_INSTALL) {
       return {
-        message: "The update couldn't be installed. Restart Steno to try again.",
+        message: "The update couldn't be installed. Restart Sevawell to try again.",
         sticky: true,
       };
     }
     return {
       message:
         phase === PHASE_CHECK
-          ? "Steno couldn't reach the update server. Check your connection — it will try again later."
-          : 'The update download was interrupted. Steno will try again later.',
+          ? "Sevawell couldn't reach the update server. Check your connection — it will try again later."
+          : 'The update download was interrupted. Sevawell will try again later.',
       sticky: false,
     };
   }
 
   if (phase === PHASE_INSTALL) {
     return {
-      message: "The update couldn't be installed. Restart Steno to try again.",
+      message: "The update couldn't be installed. Restart Sevawell to try again.",
       sticky: true,
     };
   }
   return {
     message:
       phase === PHASE_DOWNLOAD
-        ? "The update didn't finish downloading. Steno will try again later."
-        : "Steno couldn't check for updates. It will try again later.",
+        ? "The update didn't finish downloading. Sevawell will try again later."
+        : "Sevawell couldn't check for updates. It will try again later.",
     sticky: false,
   };
 }

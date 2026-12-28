@@ -41,7 +41,7 @@ function NotSignedIn() {
           Connect your organisation
         </h1>
         <p className="text-[14px] leading-[1.55]" style={{ color: 'var(--fg-2)' }}>
-          Sign in to your Steno enterprise adapter to see notes shared by your
+          Sign in to your Sevawell enterprise adapter to see notes shared by your
           colleagues and chat across them.
         </p>
         <Button onClick={() => navigate('/settings')} className="mt-2">

@@ -171,5 +171,28 @@ class TemplateGalleryTests(unittest.TestCase):
                 self.assertFalse(T.BUILTIN_TEMPLATES[tid].get("locked"))
 
 
+class ClinicalTemplateTests(unittest.TestCase):
+    def test_clinical_templates_are_valid_builtins(self):
+        self.assertIn(T.DEFAULT_TEMPLATE_ID, T.CLINICAL_TEMPLATES)
+        for tid, t in T.CLINICAL_TEMPLATES.items():
+            with self.subTest(template=tid):
+                self.assertEqual(T.BUILTIN_TEMPLATES[tid], t)
+                ok, err = T.validate_template(t, {"auto"})
+                self.assertTrue(ok, err)
+
+    def test_every_clinical_template_forbids_invention_and_asks_for_review(self):
+        for tid, t in T.CLINICAL_TEMPLATES.items():
+            with self.subTest(template=tid):
+                self.assertIn("Never invent or estimate a score", t["prompt"])
+                self.assertIn("Not documented", t["prompt"])
+                self.assertIn("## Check before signing", t["prompt"])
+
+    def test_soap_notes_have_the_four_sections_in_order(self):
+        for tid in ("slp-session-note", "soap-note"):
+            prompt = T.CLINICAL_TEMPLATES[tid]["prompt"]
+            at = [prompt.index(f"## {h}\n") for h in ("Subjective", "Objective", "Assessment", "Plan")]
+            self.assertEqual(at, sorted(at))
+
+
 if __name__ == "__main__":
     unittest.main()

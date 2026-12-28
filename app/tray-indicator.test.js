@@ -42,7 +42,7 @@ test('paused prefixes a pause mark to the frozen time', () => {
 });
 
 test('tooltip reflects the state', () => {
-  assert.equal(buildTrayTooltip({ recording: false, paused: false }), 'Steno');
-  assert.equal(buildTrayTooltip({ recording: true, paused: false }), 'Steno - Recording');
-  assert.equal(buildTrayTooltip({ recording: true, paused: true }), 'Steno - Recording paused');
+  assert.equal(buildTrayTooltip({ recording: false, paused: false }), 'Sevawell');
+  assert.equal(buildTrayTooltip({ recording: true, paused: false }), 'Sevawell - Recording');
+  assert.equal(buildTrayTooltip({ recording: true, paused: true }), 'Sevawell - Recording paused');
 });

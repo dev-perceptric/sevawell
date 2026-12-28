@@ -1062,9 +1062,9 @@ export function SpeakerReviewPanel({
             <DialogTitle>New person</DialogTitle>
             <DialogDescription className="space-y-2">
               <span className="block">
-                Steno creates a numerical biometric voice profile from confirmed excerpts to
+                Sevawell creates a numerical biometric voice profile from confirmed excerpts to
                 suggest this person in future meetings. It stays on this device and is never sent
-                to Steno. Suggestions can be wrong and should be reviewed.
+                to Sevawell. Suggestions can be wrong and should be reviewed.
               </span>
               <span className="block">
                 Delete the profile anytime in Settings &gt; People. Recordings and transcripts are

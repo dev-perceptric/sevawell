@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from src.config import Config
-from src.templates import STANDARD_TEMPLATE_ID
+from src.templates import DEFAULT_TEMPLATE_ID, STANDARD_TEMPLATE_ID
 
 
 def _cfg(tmp):
@@ -31,10 +31,10 @@ class TemplateSeedTests(unittest.TestCase):
 
 
 class TemplateCrudTests(unittest.TestCase):
-    def test_default_is_standard_then_settable(self):
+    def test_default_is_the_session_note_then_settable(self):
         with tempfile.TemporaryDirectory() as tmp:
             c = _cfg(tmp)
-            self.assertEqual(c.get_default_template_id(), STANDARD_TEMPLATE_ID)
+            self.assertEqual(c.get_default_template_id(), DEFAULT_TEMPLATE_ID)
             self.assertTrue(c.set_default_template("shareable-summary"))
             self.assertEqual(c.get_default_template_id(), "shareable-summary")
 

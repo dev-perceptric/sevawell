@@ -28,7 +28,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
     icon: 'sparkles',
     title: 'Approve follow-ups after each note',
     description:
-      'Connect Linear, Notion or Jira, and Steno suggests follow-ups. Approve each one, or choose Always allow to let an app run them.',
+      'Connect Linear, Notion or Jira, and Sevawell suggests follow-ups. Approve each one, or choose Always allow to let an app run them.',
     action: 'Connect an app',
     route: '/connect',
   },
@@ -37,7 +37,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
     icon: 'speakers',
     title: 'Read your transcript right after Stop',
     description:
-      'With the Parakeet engine, the transcript and a first summary are ready at once. Steno refines both in the background.',
+      'With the Parakeet engine, the transcript and a first summary are ready at once. Sevawell refines both in the background.',
     action: 'Open AI settings',
     route: '/settings?tab=ai',
   },
@@ -71,7 +71,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
 ];
 
 export const WHATS_NEW_COPY = {
-  title: 'What’s new in Steno',
+  title: 'What’s new in Sevawell',
   subtitle: 'A quick look at this update.',
   settingsLabel: 'What’s new',
   settingsDescription: 'Explore the highlights of this version',

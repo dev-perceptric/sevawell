@@ -64,6 +64,7 @@ type View = (typeof VIEWS)[number];
 type Tab = 'discover' | 'mine' | 'recipes';
 
 const BLURBS: Record<CookbookCategory, () => string> = {
+  clinical: () => t('cookbooks.categoryBlurb.clinical'),
   briefings: () => t('cookbooks.categoryBlurb.briefings'),
   interviews: () => t('cookbooks.categoryBlurb.interviews'),
   planning: () => t('cookbooks.categoryBlurb.planning'),

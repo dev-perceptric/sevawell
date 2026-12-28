@@ -35,7 +35,7 @@ test('Connect: Email drafts are built in and on by default', async ({ launchApp 
   await page.evaluate(() => {
     window.location.hash = '#/settings?tab=connectors';
   });
-  await expect(page.getByText('Apps Steno can send approved actions to.')).toBeVisible();
+  await expect(page.getByText('Apps Sevawell can send approved actions to.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Email', exact: true })).toHaveCount(0);
 });
 
@@ -108,7 +108,7 @@ test('Add dialog: "Command on this computer" warns and adds a local server', asy
   await expect(modes.getByRole('radio', { name: 'Command on this computer' })).toHaveAttribute('aria-checked', 'true');
   await expect(dialog.getByLabel('Server URL')).toHaveCount(0);
   await expect(dialog.getByRole('note')).toHaveText(
-    'This runs a program on this computer with your permissions. Only add commands you trust. Steno asks you to confirm before saving it.',
+    'This runs a program on this computer with your permissions. Only add commands you trust. Sevawell asks you to confirm before saving it.',
   );
   const add = dialog.getByRole('button', { name: 'Add', exact: true });
   await expect(add).toBeDisabled();

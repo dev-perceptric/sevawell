@@ -73,7 +73,7 @@ test('About tab rehydrates a persisted failed background update on mount', async
   const aboutSection = page.locator('[data-settings-tab="about"]');
   await expect(aboutSection).toBeVisible();
   await expect(
-    aboutSection.getByText(/Steno couldn't reach the update server/),
+    aboutSection.getByText(/Sevawell couldn't reach the update server/),
   ).toBeVisible();
 });
 
@@ -93,7 +93,7 @@ test('a successful check clears a stale update failure', async ({ launchApp }) =
   });
 
   const aboutSection = page.locator('[data-settings-tab="about"]');
-  const failure = aboutSection.getByText(/Steno couldn't reach the update server/);
+  const failure = aboutSection.getByText(/Sevawell couldn't reach the update server/);
   await expect(failure).toBeVisible();
 
   await aboutSection.getByRole('button', { name: 'Check for Updates' }).click();
@@ -149,6 +149,6 @@ test('a stale status reply cannot restore a failure the check just settled', asy
   // Outlast the delayed reply, then assert it changed nothing.
   await page.waitForTimeout(1500);
   await expect(
-    aboutSection.getByText(/Steno couldn't reach the update server/),
+    aboutSection.getByText(/Sevawell couldn't reach the update server/),
   ).toHaveCount(0);
 });

@@ -40,15 +40,15 @@ describe('location', () => {
     assert.equal(getUserDataDir({ env: { STENOAI_USER_DATA_DIR: '/x' } }), '/x');
     assert.equal(
       getUserDataDir({ env: {}, platform: 'darwin', home: '/Users/a' }),
-      path.join('/Users/a', 'Library', 'Application Support', 'stenoai'),
+      path.join('/Users/a', 'Library', 'Application Support', 'sevawell'),
     );
     assert.equal(
       getUserDataDir({ env: { APPDATA: 'C:\\R' }, platform: 'win32', home: 'C:\\U' }),
-      path.join('C:\\R', 'stenoai'),
+      path.join('C:\\R', 'sevawell'),
     );
     assert.equal(
       getUserDataDir({ env: {}, platform: 'linux', home: '/home/a' }),
-      path.join('/home/a', '.local', 'share', 'stenoai'),
+      path.join('/home/a', '.local', 'share', 'sevawell'),
     );
   });
 

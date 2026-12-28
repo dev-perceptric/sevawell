@@ -96,12 +96,12 @@ describe('Notes changed in Obsidian', () => {
   };
   // `hidden`: also while a dialog covers the page.
   const useButtons = (hidden = false) =>
-    screen.queryAllByRole('button', { name: /^Use Steno’s version of/, hidden });
+    screen.queryAllByRole('button', { name: /^Use Sevawell’s version of/, hidden });
 
   async function chooseStenoVersion(calls = 1) {
-    fireEvent.click(screen.getByRole('button', { name: 'Use Steno’s version of Sales/Kickoff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Sevawell’s version of Sales/Kickoff' }));
     expect(screen.getByRole('dialog').textContent).toContain(
-      '/synthetic/vault/Sales/Kickoff.md holds text that Steno did not write'
+      '/synthetic/vault/Sales/Kickoff.md holds text that Sevawell did not write'
     );
     expect(h.replaceObsidianCopy).toHaveBeenCalledTimes(calls - 1);
     await act(async () => {
@@ -115,7 +115,7 @@ describe('Notes changed in Obsidian', () => {
     setup(true, '/synthetic/vault', conflicts);
     expect(screen.getByText("2 notes edited in Obsidian weren't overwritten.")).toBeTruthy();
     expect(screen.getByText('Sales/Old call').parentElement?.textContent).toContain(
-      'Deleted in Steno'
+      'Deleted in Sevawell'
     );
     expect(useButtons()).toHaveLength(1);
     await chooseStenoVersion();
@@ -163,10 +163,10 @@ describe('Notes changed in Obsidian', () => {
     expect(h.replaceObsidianCopy).toHaveBeenCalledTimes(1);
   });
 
-  test('lists a file that Steno did not make without offering to replace it', () => {
+  test('lists a file that Sevawell did not make without offering to replace it', () => {
     setup(true, '/synthetic/vault', { a: conflict('Kickoff', 'external-edit', false) });
     expect(screen.getByText('Sales/Kickoff')).toBeTruthy();
-    expect(screen.queryByText('Deleted in Steno')).toBeNull();
+    expect(screen.queryByText('Deleted in Sevawell')).toBeNull();
     expect(useButtons()).toHaveLength(0);
   });
 

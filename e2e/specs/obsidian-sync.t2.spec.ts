@@ -113,7 +113,7 @@ test('backfill writes a transcript-free note; rename moves it; external edits an
     .toBe(true);
 
   const written = readFileSync(path.join(vault, targetName), 'utf8');
-  expect(written).toContain('source: Steno');
+  expect(written).toContain('source: Sevawell');
   expect(written).toMatch(/steno_stem:\s*"obsnote"/);
   expect(written).toMatch(/participants:/);
   expect(written).not.toContain('## Transcript');
@@ -216,7 +216,7 @@ test('a delete still pending from another vault never removes a file in the curr
   mkdirSync(newVault, { recursive: true });
   writeFileSync(path.join(newVault, 'Shared name.md'), 'my own note', 'utf8');
   writeFileSync(path.join(newVault, 'Legacy name.md'), 'my own note too', 'utf8');
-  writeFileSync(path.join(newVault, 'Leftover.md'), 'written by Steno', 'utf8');
+  writeFileSync(path.join(newVault, 'Leftover.md'), 'written by Sevawell', 'utf8');
   writeUserConfig(dataDir, {
     obsidian_sync_enabled: true,
     obsidian_vault_path: newVault,
@@ -233,7 +233,7 @@ test('a delete still pending from another vault never removes a file in the curr
     stale: ['Legacy name.md'],
     pendingDeletes: [
       pending(oldVault, 'Shared name.md', 'my own note'),
-      pending(newVault, 'Leftover.md', 'written by Steno'),
+      pending(newVault, 'Leftover.md', 'written by Sevawell'),
     ],
   }));
 
@@ -284,7 +284,7 @@ test('a launch without the drive some notes are on keeps their vault copies', as
     .toEqual(['2026-07-20 Quarterly Planning.md', 'Note on the drive.md']);
 });
 
-test('a note changed in Obsidian can be handed back to Steno from Connect', async ({
+test('a note changed in Obsidian can be handed back to Sevawell from Connect', async ({
   launchApp,
   userDataDir,
 }) => {
@@ -325,12 +325,12 @@ test('a note changed in Obsidian can be handed back to Steno from Connect', asyn
   await page.evaluate(() => { window.location.hash = '#/connect'; });
   await expect(list.getByText('2026-07-20 Quarterly Planning', { exact: true })).toBeVisible();
   expect(vaultFiles(vault)).toEqual(['2026-07-20 Quarterly Planning.md']);
-  await list.getByRole('button', { name: /^Use Steno’s version of/ }).click();
+  await list.getByRole('button', { name: /^Use Sevawell’s version of/ }).click();
   await page.getByRole('button', { name: 'Replace', exact: true }).click();
 
   await expect(list).toHaveCount(0);
   expect(vaultFiles(vault)).toEqual(['2026-07-20 Renamed Planning.md']);
-  expect(readFileSync(path.join(vault, '2026-07-20 Renamed Planning.md'), 'utf8')).toContain('source: Steno');
+  expect(readFileSync(path.join(vault, '2026-07-20 Renamed Planning.md'), 'utf8')).toContain('source: Sevawell');
   expect(readFileSync(path.join(trash, 'trashed.md'), 'utf8')).toBe('HAND-EDITED IN OBSIDIAN');
 });
 

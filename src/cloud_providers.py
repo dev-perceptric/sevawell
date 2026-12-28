@@ -14,8 +14,7 @@ import re
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_HEADERS = {
-    "HTTP-Referer": "https://stenoai.co",
-    "X-Title": "Steno",
+    "X-Title": "Sevawell",
 }
 
 # A fast, inexpensive model with a long context window, so a long meeting fits

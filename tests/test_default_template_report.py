@@ -31,6 +31,7 @@ def _cfg(tmp, default_id):
     if default_id == "custom":
         c.set_default_template(saved["id"])
         return c, saved["id"]
+    c.set_default_template("standard")
     return c, "standard"
 
 

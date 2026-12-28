@@ -5,7 +5,7 @@ import { ipc } from '@/lib/ipc';
 import { useAppVersion } from '@/hooks/useSettings';
 import { COMPACT_BTN, SettingRow } from './primitives';
 import { useWhatsNew } from '@/components/WhatsNew';
-import { CHANGELOG_URL, WHATS_NEW_COPY } from '@/lib/releaseHighlights';
+import { WHATS_NEW_COPY } from '@/lib/releaseHighlights';
 import { t } from '@/i18n';
 
 /** Plain external-link text (matches TemplatesTab's "learn more" link) for
@@ -26,10 +26,7 @@ function ExternalLinkAction({ label, onClick }: { label: string; onClick: () => 
   );
 }
 
-const DISCORD_URL = 'https://discord.gg/DZ6vcQnxxu';
 const GITHUB_URL = 'https://github.com/stenolabs/stenoai';
-const TERMS_URL = 'https://stenoai.co/terms.html';
-const PRIVACY_URL = 'https://stenoai.co/privacy.html';
 
 type CheckState =
   | { kind: 'idle' }
@@ -315,25 +312,11 @@ export function AboutTab() {
         </div>
       )}
 
-      <SettingRow label={t('settings.about.releaseNotes.label')} description={t('settings.about.releaseNotes.description')}>
-        <ExternalLinkAction
-          label={t('settings.about.releaseNotes.action')}
-          onClick={() => void ipc().shell.openExternal(CHANGELOG_URL)}
-        />
-      </SettingRow>
-
       {whatsNew.available && (
         <SettingRow label={WHATS_NEW_COPY.settingsLabel} description={WHATS_NEW_COPY.settingsDescription}>
           <Button variant="ghost" size="sm" onClick={whatsNew.show}>{WHATS_NEW_COPY.view}</Button>
         </SettingRow>
       )}
-
-      <SettingRow label={t('settings.about.discord.label')} description={t('settings.about.discord.description')}>
-        <ExternalLinkAction
-          label={t('settings.about.discord.action')}
-          onClick={() => void ipc().shell.openExternal(DISCORD_URL)}
-        />
-      </SettingRow>
 
       <SettingRow
         label={t('settings.about.github.label')}
@@ -345,29 +328,6 @@ export function AboutTab() {
           onClick={() => void ipc().shell.openExternal(GITHUB_URL)}
         />
       </SettingRow>
-
-      {/* Legal footer — small, out of the settings-row rhythm above since
-          these aren't actions on Steno itself. */}
-      <div
-        className="mt-8 flex items-center gap-3 text-[12px]"
-        style={{ color: 'var(--fg-muted)' }}
-      >
-        <button
-          type="button"
-          onClick={() => void ipc().shell.openExternal(TERMS_URL)}
-          className="hover:underline"
-        >
-          {t('settings.about.termsService')}
-        </button>
-        <span aria-hidden="true">·</span>
-        <button
-          type="button"
-          onClick={() => void ipc().shell.openExternal(PRIVACY_URL)}
-          className="hover:underline"
-        >
-          {t('settings.about.privacyPolicy')}
-        </button>
-      </div>
     </section>
   );
 }

@@ -12,14 +12,14 @@ import path from 'path';
  */
 export function realUserDataDir(): string {
   if (process.platform === 'darwin') {
-    return path.join(homedir(), 'Library', 'Application Support', 'stenoai');
+    return path.join(homedir(), 'Library', 'Application Support', 'sevawell');
   }
   if (process.platform === 'win32') {
     const base = process.env.APPDATA || path.join(homedir(), 'AppData', 'Roaming');
-    return path.join(base, 'stenoai');
+    return path.join(base, 'sevawell');
   }
   const base = process.env.XDG_DATA_HOME || path.join(homedir(), '.local', 'share');
-  return path.join(base, 'stenoai');
+  return path.join(base, 'sevawell');
 }
 
 /** Recursive metadata fingerprint so nested writes cannot hide behind an

@@ -182,7 +182,7 @@ function createActionsService({
   createClient,
   createTransport,
   startLoopback = defaultStartLoopback,
-  clientInfo = { name: 'Steno', version: '0' },
+  clientInfo = { name: 'Sevawell', version: '0' },
   clientMetadataUrl = oauth.CLIENT_METADATA_URL,
   fs = nodeFs,
   path = nodePath,
@@ -620,7 +620,7 @@ function createActionsService({
       const mapped = authorizeFailureCode(connection.kind, e);
       if (mapped) throw new ActionError(mapped, 'Sign-in did not complete');
       throw new ActionError(code === 'cancelled' || code === 'timeout' || code === 'denied' ? code : (e instanceof oauth.OAuthFlowError ? code : 'auth-failed'),
-        code === 'needs-registration' ? 'This service needs Steno to be registered with it first' : 'Sign-in did not complete');
+        code === 'needs-registration' ? 'This service needs Sevawell to be registered with it first' : 'Sign-in did not complete');
     } finally {
       if (flow && activeAuth === flow) activeAuth = null;
       if (flow) flow.close();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Rebrands the Electron.app bundle that npm pulls into node_modules so dev
-// runs show "Steno Dev" with the dragonfly icon in the dock, Cmd+Tab, and
+// runs show "Sevawell Dev" with the dragonfly icon in the dock, Cmd+Tab, and
 // menu bar instead of the default "Electron" + atom logo. Runs as a
 // postinstall hook so a fresh `npm install` always re-applies the patch.
 
@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const APP_NAME = 'Steno Dev';
+const APP_NAME = 'Sevawell Dev';
 const ICON_SOURCE = path.join(__dirname, '..', 'build', 'icon-dragonfly.icns');
 const ICON_FILENAME = 'icon-dragonfly.icns';
 
@@ -97,7 +97,7 @@ fs.utimesSync(electronAppDir, now, now);
 // macOS caches CFBundleName aggressively in Launch Services and Spotlight;
 // without an explicit flush, the dock + Cmd+Tab + Spotlight keep showing the
 // old "Electron" name until reboot. Force re-registration and reindex so a
-// fresh `npm install` is enough to see "Steno Dev" everywhere. macOS-only;
+// fresh `npm install` is enough to see "Sevawell Dev" everywhere. macOS-only;
 // the binaries don't exist on Linux/Windows and aren't needed there anyway.
 if (process.platform === 'darwin') {
   const LSREGISTER =

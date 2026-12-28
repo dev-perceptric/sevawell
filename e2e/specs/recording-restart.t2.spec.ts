@@ -196,7 +196,7 @@ test('Stop by deep link cancels a Start waiting for the first capture handoff', 
   // As the link arrives on Windows and Linux. macOS sends open-url, which ends
   // in the same function.
   await app.evaluate(({ app: electronApp }) => {
-    electronApp.emit('second-instance', {}, ['steno', 'stenoai://record/stop']);
+    electronApp.emit('second-instance', {}, ['steno', 'sevawell://record/stop']);
   });
   await expect.poll(() => page.evaluate(() =>
     (window as unknown as { linkStops: number }).linkStops)).toBe(1);

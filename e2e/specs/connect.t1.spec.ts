@@ -50,7 +50,7 @@ test('Connect: coding agents install the skill first, with MCP as the secondary 
   await expect(nav).toContainText('New');
   await nav.click();
   await expect(page.getByText('Make your meetings actionable.')).toBeVisible();
-  await expect(page.getByText('Connect your AI tools and the apps you work in. Steno suggests the follow-ups; you approve them.')).toBeVisible();
+  await expect(page.getByText('Connect your AI tools and the apps you work in. Sevawell suggests the follow-ups; you approve them.')).toBeVisible();
   await expect(page.getByText('Prefer a skill instead of a connection?')).toHaveCount(0);
   // Sections: Coding agents, then AI apps, then Actions, then Sync.
   const order = await page.locator('h2').allTextContents();
@@ -81,13 +81,13 @@ test('Connect: coding agents install the skill first, with MCP as the secondary 
   // A last-used stamp without an MCP config (removed since) is not shown.
   await expect(codex.getByText(/Last used/)).toHaveCount(0);
   // Not connected over MCP (Codex): Install skill primary, Connect MCP secondary.
-  await expect(codex.getByRole('button', { name: 'Install the Steno skill in Codex' })).toHaveText('Install skill');
+  await expect(codex.getByRole('button', { name: 'Install the Sevawell skill in Codex' })).toHaveText('Install skill');
   await expect(codex.getByRole('button', { name: 'Connect Codex over MCP' })).toHaveText('Connect MCP');
   await expect(codex.getByText('Skill installed', { exact: true })).toHaveCount(0);
   // Connected over MCP (Claude Code): no Install skill call to action any more;
   // View MCP setup is the one action, with a Skill installed badge beside it.
   await expect(claudeCode.getByRole('button', { name: 'View the MCP setup for Claude Code' })).toHaveText('View MCP setup');
-  await expect(claudeCode.getByRole('button', { name: 'Install the Steno skill in Claude Code' })).toHaveCount(0);
+  await expect(claudeCode.getByRole('button', { name: 'Install the Sevawell skill in Claude Code' })).toHaveCount(0);
   await expect(claudeCode.getByRole('button', { name: 'Connect Claude Code over MCP' })).toHaveCount(0);
   await expect(claudeCode.getByText('Skill installed', { exact: true })).toBeVisible();
   await expect(claudeCode.getByRole('button')).toHaveCount(1);
@@ -105,9 +105,9 @@ test('Connect: coding agents install the skill first, with MCP as the secondary 
   // Only Codex still offers it here (Claude Code is connected over MCP); the
   // Claude Code prompt is covered by the MCP-only scenario below.
   {
-    await page.getByRole('button', { name: 'Install the Steno skill in Codex' }).click();
+    await page.getByRole('button', { name: 'Install the Sevawell skill in Codex' }).click();
     const sheet = page.getByRole('dialog');
-    await expect(sheet.getByRole('heading', { name: 'Install the Steno skill in Codex' })).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: 'Install the Sevawell skill in Codex' })).toBeVisible();
     await sheet.getByRole('button', { name: 'Copy install prompt' }).click();
     await expect(sheet.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
     const text = await app.evaluate(({ clipboard }) => clipboard.readText());
@@ -132,7 +132,7 @@ test('Connect: coding agents install the skill first, with MCP as the secondary 
       throw new Error('Clipboard unavailable');
     };
   });
-  await page.getByRole('button', { name: 'Install the Steno skill in Codex' }).click();
+  await page.getByRole('button', { name: 'Install the Sevawell skill in Codex' }).click();
   const skillSheet = page.getByRole('dialog');
   await skillSheet.getByRole('button', { name: 'Copy install prompt' }).click();
   await expect(skillSheet.locator('details')).toHaveAttribute('open', '');
@@ -176,7 +176,7 @@ test('Connect: an MCP-only coding agent shows the connected state without Instal
   await expect(codex.getByText('via MCP', { exact: true })).toBeVisible();
   await expect(codex.getByText('Last used 1 min ago')).toBeVisible();
   await expect(codex.getByRole('button', { name: 'View the MCP setup for Codex' })).toHaveText('View MCP setup');
-  await expect(codex.getByRole('button', { name: 'Install the Steno skill in Codex' })).toHaveCount(0);
+  await expect(codex.getByRole('button', { name: 'Install the Sevawell skill in Codex' })).toHaveCount(0);
   await expect(codex.getByRole('button', { name: 'Connect Codex over MCP' })).toHaveCount(0);
   await expect(codex.getByText('Skill installed', { exact: true })).toHaveCount(0);
   await expect(codex.getByRole('button')).toHaveCount(1);
@@ -188,12 +188,12 @@ test('Connect: an MCP-only coding agent shows the connected state without Instal
   // action and Connect MCP the secondary one, and the skill prompt still copies.
   await expect(claudeCode.getByText('Connected', { exact: true })).toHaveCount(0);
   await expect(claudeCode.getByText(/Last used/)).toHaveCount(0);
-  await expect(claudeCode.getByRole('button', { name: 'Install the Steno skill in Claude Code' })).toHaveText('Install skill');
+  await expect(claudeCode.getByRole('button', { name: 'Install the Sevawell skill in Claude Code' })).toHaveText('Install skill');
   await expect(claudeCode.getByRole('button', { name: 'Connect Claude Code over MCP' })).toHaveText('Connect MCP');
   await expect(claudeCode.getByRole('button', { name: 'View the MCP setup for Claude Code' })).toHaveCount(0);
-  await claudeCode.getByRole('button', { name: 'Install the Steno skill in Claude Code' }).click();
+  await claudeCode.getByRole('button', { name: 'Install the Sevawell skill in Claude Code' }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('heading', { name: 'Install the Steno skill in Claude Code' })).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Install the Sevawell skill in Claude Code' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Copy install prompt' }).click();
   await expect(sheet.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
   const text = await app.evaluate(({ clipboard }) => clipboard.readText());
@@ -262,7 +262,7 @@ test('Connect: AI apps install over MCP and scope controls save', async ({ launc
     window.location.hash = '#/connect';
   });
   const actions = page.getByRole('region', { name: 'Actions', exact: true });
-  await expect(actions.getByText('Connect your tools and Steno will suggest follow-ups')).toBeVisible();
+  await expect(actions.getByText('Connect your tools and Sevawell will suggest follow-ups')).toBeVisible();
   await expect(actions.getByRole('region', { name: 'Custom MCP server', exact: true })).toBeVisible();
   await expect(actions.getByRole('region', { name: 'Slack', exact: true }).locator('path[fill="#E01E5A"]')).toHaveCount(1);
 });

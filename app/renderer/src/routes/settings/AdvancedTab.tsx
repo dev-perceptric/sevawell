@@ -2,16 +2,13 @@ import * as React from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useNavigate } from '@/lib/router';
 import {
   useClearSystemState,
   usePickStorageFolder,
   useSetStoragePath,
-  useSetTelemetry,
   useStoragePath,
-  useTelemetrySetting,
 } from '@/hooks/useSettings';
 import { COMPACT_BTN, SettingRow } from './primitives';
 import { t } from '@/i18n';
@@ -64,8 +61,6 @@ export function AdvancedTab() {
   const setStorage = useSetStoragePath();
   const pickFolder = usePickStorageFolder();
   const clearState = useClearSystemState();
-  const telemetry = useTelemetrySetting();
-  const setTelemetry = useSetTelemetry();
 
   // The change waiting for a yes: what to send, and where that leads.
   const [change, setChange] = React.useState<{ value: string; next: string } | null>(null);
@@ -197,41 +192,6 @@ export function AdvancedTab() {
           {clearState.isPending ? t('settings.advanced.clearState.clearing') : t('settings.advanced.clearState.action')}
         </Button>
       </SettingRow>
-
-      <SettingRow
-        label={t('settings.advanced.analytics.label')}
-        description={t('settings.advanced.analytics.description')}
-        noBorder={!telemetry.data?.anonymous_id}
-      >
-        <Switch
-          checked={telemetry.data?.telemetry_enabled ?? false}
-          onCheckedChange={(v) => setTelemetry.mutate({ enabled: v, source: 'settings' })}
-          disabled={telemetry.data === undefined}
-        />
-      </SettingRow>
-
-      {telemetry.data?.anonymous_id && (
-        <div
-          className="flex items-start justify-between gap-6 py-4"
-          style={{ borderBottom: 'none' }}
-        >
-          <div className="min-w-0 flex-1">
-            <div
-              className="text-[14px] font-normal"
-              style={{ color: 'var(--fg-1)', marginBottom: 2 }}
-            >
-              {t('settings.advanced.anonymousId.label')}
-            </div>
-            <div
-              className="mb-2 text-[13px]"
-              style={{ color: 'var(--fg-2)' }}
-            >
-              {t('settings.advanced.anonymousId.description')}
-            </div>
-            <CopyableValue value={telemetry.data.anonymous_id} mono />
-          </div>
-        </div>
-      )}
     </section>
   );
 }

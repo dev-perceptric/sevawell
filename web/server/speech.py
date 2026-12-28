@@ -22,7 +22,7 @@ async def _read(audio: BinaryIO) -> AsyncIterator[bytes]:
         yield chunk
 
 
-def _check(response: httpx.Response) -> dict:
+def check_response(response: httpx.Response) -> dict:
     if response.status_code in (401, 403):
         raise SpeechError("The transcription account was refused. Check the AssemblyAI key.")
     if response.status_code in (402, 429):
@@ -52,11 +52,11 @@ async def transcribe(audio: BinaryIO, settings: Settings) -> list[dict]:
         timeout=timeout,
     ) as http:
         try:
-            uploaded = _check(await http.post(
+            uploaded = check_response(await http.post(
                 "/v2/upload", content=_read(audio),
                 headers={"content-type": "application/octet-stream"},
             ))
-            job = _check(await http.post("/v2/transcript", json={
+            job = check_response(await http.post("/v2/transcript", json={
                 "audio_url": uploaded["upload_url"],
                 "speech_models": [SPEECH_MODEL],
                 "speaker_labels": True,
@@ -78,7 +78,7 @@ async def _wait(http: httpx.AsyncClient, job: dict, poll_seconds: float) -> list
         await asyncio.sleep(poll_seconds)
         waited += poll_seconds
         try:
-            job = _check(await http.get(path))
+            job = check_response(await http.get(path))
             misses = 0
         except (httpx.HTTPError, SpeechError) as error:
             misses += 1

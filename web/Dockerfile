@@ -17,6 +17,7 @@ COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY src/__init__.py src/templates.py src/
 COPY web/__init__.py web/
 COPY web/server web/server
+COPY web/quality web/quality
 COPY --from=site /site/dist web/site/dist
 USER nobody
 EXPOSE 8000

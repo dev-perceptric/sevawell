@@ -15,17 +15,21 @@ import tempfile
 import time
 from collections import deque
 from pathlib import Path
-from typing import AsyncIterator, Optional
+from typing import AsyncIterator, Awaitable, Optional
 
 import anthropic
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from src.templates import CLINICAL_REVIEW_NOTICE, CLINICAL_TEMPLATES
 from web.server import settings as config
-from web.server.notes import NoteError, write_note
+from web.server.ask import ask
+from web.server.claude import ClaudeError
+from web.server.live import open_live
+from web.server.notes import write_note
+from web.server.review import check_note
 from web.server.speech import SpeechError, transcribe
 
 log = logging.getLogger("sevawell")
@@ -58,6 +62,36 @@ class NoteRequest(BaseModel):
     made_up: bool = False
 
 
+class CheckRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=100_000)
+    transcript: str = Field(min_length=1, max_length=400_000)
+    own_notes: str = Field(default="", max_length=20_000)
+    made_up: bool = False
+
+
+class PastSession(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    text: str = Field(min_length=1, max_length=400_000)
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2_000)
+    sessions: list[PastSession] = Field(min_length=1, max_length=20)
+    made_up: bool = False
+
+    @model_validator(mode="after")
+    def not_too_long(self) -> "AskRequest":
+        # Every question sends all of these, so this is also its highest price.
+        if sum(len(s.text) for s in self.sessions) > 600_000:
+            raise ValueError("Choose fewer sessions.")
+        return self
+
+
+class LiveRequest(BaseModel):
+    made_up: bool = False
+
+
 def _line(**event) -> bytes:
     return (json.dumps(event, ensure_ascii=False) + "\n").encode()
 
@@ -74,6 +108,9 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     claude = anthropic.AsyncAnthropic(api_key=settings.anthropic_key) if settings.notes_live else None
+    headers = dict(HEADERS)
+    if settings.extra_live("live"):
+        headers["Content-Security-Policy"] += f"; connect-src 'self' {settings.assemblyai_live_url}"
     signing_key = secrets.token_bytes(32)
     bad_tries: deque[float] = deque()
     jobs: set[asyncio.Task] = set()
@@ -126,7 +163,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             if settings.site_domain and request.url.hostname == settings.app_domain and request.url.path == "/":
                 request.scope["path"] = "/app/"
             response = await call_next(request)
-        for name, value in HEADERS.items():
+        for name, value in headers.items():
             response.headers.setdefault(name, value)
         if request.url.scheme == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -139,6 +176,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         return {
             "notes": settings.notes_live,
             "speech": settings.speech_live,
+            "extras": {name: settings.extra_live(name) for name in config.EXTRAS},
             "unlocked": unlocked(request),
             "notice": CLINICAL_REVIEW_NOTICE.strip("*"),
             "templates": [{"id": t["id"], "name": t["name"]} for t in CLINICAL_TEMPLATES.values()],
@@ -213,10 +251,10 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             written: list[str] = []
             yield _line(type="working")
             try:
-                async for text in write_note(claude, body.template, body.transcript, body.own_notes):
+                async for text in write_note(claude, settings.claude_model, body.template, body.transcript, body.own_notes):
                     written.append(text)
                     yield _line(type="text", text=text)
-            except NoteError as error:
+            except ClaudeError as error:
                 yield _line(type="error", message=str(error))
                 return
             content = "".join(written)
@@ -227,6 +265,45 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             yield _line(type="done", content=content.strip())
 
         return _stream(events())
+
+    def answer(name: str, work: Awaitable[list[dict]]) -> StreamingResponse:
+        """Keeps the connection open while Claude works, then sends the whole result."""
+        async def events() -> AsyncIterator[bytes]:
+            task = asyncio.ensure_future(work)
+            try:
+                while not task.done():
+                    yield _line(type="working")
+                    await asyncio.wait({task}, timeout=HEARTBEAT)
+                yield _line(type="done", **{name: task.result()})
+            except ClaudeError as error:
+                yield _line(type="error", message=str(error))
+            except Exception as error:
+                log.error("%s failed: %s", name, type(error).__name__)
+                yield _line(type="error", message="The AI could not finish this. Try again.")
+            finally:
+                # Nobody is waiting any more, so stop paying for it.
+                task.cancel()
+
+        return _stream(events())
+
+    @app.post("/api/check")
+    async def check(body: CheckRequest, request: Request) -> StreamingResponse:
+        spend(request, settings.extra_live("check"), body.made_up)
+        return answer("findings", check_note(claude, settings.claude_model, body.note, body.transcript, body.own_notes))
+
+    @app.post("/api/ask")
+    async def ask_sessions(body: AskRequest, request: Request) -> StreamingResponse:
+        spend(request, settings.extra_live("ask"), body.made_up)
+        sessions = [s.model_dump() for s in body.sessions]
+        return answer("answer", ask(claude, settings.claude_model, sessions, body.question))
+
+    @app.post("/api/live")
+    async def live(body: LiveRequest, request: Request) -> dict:
+        spend(request, settings.extra_live("live"), body.made_up)
+        try:
+            return await open_live(settings)
+        except SpeechError as error:
+            raise HTTPException(502, str(error)) from error
 
     @app.get("/healthz")
     async def health() -> dict:

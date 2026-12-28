@@ -21,6 +21,9 @@ class Upstream:
             {"speaker": "A", "text": "How was practice?"}, {"speaker": "B", "text": "Four nights."}]}
         self.stop_reason = "end_turn"
         self.note_status = 200
+        self.blocks: list[dict] = [{"type": "text", "text": NOTE}]
+        self.token: dict = {}
+        self.speech_status = 200
         app = self.app
 
         @app.post("/v2/upload")
@@ -44,19 +47,39 @@ class Upstream:
             self.deleted.append("job1")
             return {"id": "job1", "status": "completed"}
 
+        @app.get("/v2/transcript")
+        async def recent():
+            return JSONResponse({"transcripts": []}, self.speech_status)
+
+        @app.post("/v1/token")
+        async def token(request: Request):
+            self.token = {"key": request.headers["authorization"], **await request.json()}
+            if self.speech_status != 200:
+                return JSONResponse({"detail": "Invalid API key"}, self.speech_status)
+            return {"token": "short-lived", "expires_in_seconds": 60}
+
         @app.post("/v1/messages")
         async def messages(request: Request):
             self.message = await request.json()
             if self.note_status != 200:
                 return JSONResponse({"type": "error", "error": {"type": "x", "message": "secret detail"}}, self.note_status)
             usage = {"input_tokens": 1, "output_tokens": 1}
+            if not self.message.get("stream"):
+                return {"id": "m", "type": "message", "role": "assistant", "model": self.message["model"],
+                        "content": self.blocks, "stop_reason": "end_turn", "stop_sequence": None, "usage": usage}
+            parts = []
+            for index, block in enumerate(self.blocks):
+                parts.append({"type": "content_block_start", "index": index, "content_block": {"type": "text", "text": ""}})
+                parts += [{"type": "content_block_delta", "index": index, "delta": {"type": "citations_delta", "citation": c}}
+                          for c in block.get("citations", [])]
+                parts += [{"type": "content_block_delta", "index": index,
+                           "delta": {"type": "text_delta", "text": block["text"][i:i + 20]}}
+                          for i in range(0, len(block["text"]), 20)]
+                parts.append({"type": "content_block_stop", "index": index})
             events = [
                 {"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "content": [],
                  "model": self.message["model"], "stop_reason": None, "stop_sequence": None, "usage": usage}},
-                {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-                *({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": NOTE[i:i + 20]}}
-                  for i in range(0, len(NOTE), 20)),
-                {"type": "content_block_stop", "index": 0},
+                *parts,
                 {"type": "message_delta", "delta": {"stop_reason": self.stop_reason, "stop_sequence": None}, "usage": usage},
                 {"type": "message_stop"},
             ]

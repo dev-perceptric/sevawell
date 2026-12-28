@@ -111,6 +111,19 @@ for _ in $(seq 30); do
   sleep 1
 done
 [ -n "${ok:-}" ] || { docker compose -f compose.yaml logs --tail 20 sevawell; die "the app did not start"; }
+if [ -n "$(get SEVAWELL_PASSCODE)" ] && [ -n "$(get ANTHROPIC_API_KEY)$(get ASSEMBLYAI_API_KEY)" ]; then
+  say "trying the AI keys"
+  if results=$(docker compose -f compose.yaml exec -T sevawell python -m web.server.check_ai 2>/dev/null); then
+    while read -r result name message; do
+      [ -n "$result" ] || continue
+      say "$message"
+      # Forget a key that was refused, so the next run asks for it again.
+      if [ "$result" = refused ]; then put "$name" ""; say "run this again to enter that key again"; fi
+    done <<< "$results"
+  else
+    say "the AI keys could not be tried. The app itself is running"
+  fi
+fi
 late=()
 for name in "${names[@]}"; do
   ok=

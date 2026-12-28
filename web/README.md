@@ -60,6 +60,16 @@ Personal logins, encrypted storage, access records, client consent, deletion and
 backups, a signed agreement (BAA) with AssemblyAI, Anthropic and the host, an
 outside security review, and testing by clinicians.
 
+See [PLAN.md](PLAN.md) for the order we do this in, and for the AI that is built but switched off.
+
+## Checking the AI
+
+`install.sh` tries each key after it starts the app. To try them again, or to score the notes on
+made-up sessions (usually under a dollar), run these in `/docker/sevawell/web`:
+
+    sudo docker compose exec sevawell python -m web.server.check_ai
+    sudo docker compose exec sevawell python -m web.quality --run --show
+
 ## Design system
 
 The interface is built from [shadcn/ui](https://ui.shadcn.com) components, copied into

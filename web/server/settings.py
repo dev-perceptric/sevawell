@@ -5,13 +5,20 @@ from dataclasses import dataclass
 
 NOTE_MODEL = "claude-opus-5-6"
 SPEECH_MODEL = "assemblyai-stt-3-7"
+LIVE_MODEL = "assemblyai-stt-3-7-realtime"
+# Built and tested, but off until each has a screen (see web/PLAN.md).
+EXTRAS = ("check", "ask", "live")
 
 
 @dataclass(frozen=True)
 class Settings:
     anthropic_key: str = ""
     assemblyai_key: str = ""
+    claude_model: str = NOTE_MODEL
     assemblyai_url: str = "https://api.assemblyai.com"
+    assemblyai_token_url: str = "https://token.assemblyai.com"
+    assemblyai_live_url: str = "wss://streaming.assemblyai.com"
+    extras: frozenset[str] = frozenset()
     passcode: str = ""
     # With both set, the first opens the app and the second the landing page.
     app_domain: str = ""
@@ -30,14 +37,22 @@ class Settings:
     def speech_live(self) -> bool:
         return bool(self.assemblyai_key and self.passcode)
 
+    def extra_live(self, name: str) -> bool:
+        return name in self.extras and (self.speech_live if name == "live" else self.notes_live)
+
 
 def from_env() -> Settings:
     def get(name: str, default: str = "") -> str:
         return os.environ.get(name, "").strip() or default
 
+    extras = frozenset(get("SEVAWELL_EXTRAS").replace(",", " ").lower().split())
+    if unknown := extras - set(EXTRAS):
+        raise ValueError(f"SEVAWELL_EXTRAS has {', '.join(sorted(unknown))}. Choose from: {', '.join(EXTRAS)}")
     return Settings(
         anthropic_key=get("ANTHROPIC_API_KEY"),
         assemblyai_key=get("ASSEMBLYAI_API_KEY"),
+        claude_model=get("SEVAWELL_CLAUDE_MODEL", NOTE_MODEL),
+        extras=extras,
         assemblyai_url=get("ASSEMBLYAI_BASE_URL", Settings.assemblyai_url).rstrip("/"),
         passcode=get("SEVAWELL_PASSCODE"),
         app_domain=get("SEVAWELL_DOMAIN").lower(),

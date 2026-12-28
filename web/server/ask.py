@@ -1,0 +1,42 @@
+"""Answers a clinician's question from past sessions, with the words it relies on.
+
+The quotes come from Claude's citations, which are cut from the sessions sent
+rather than written by the model, so a quote cannot be made up.
+"""
+
+import anthropic
+
+from web.server.claude import SOURCES, check_finished, plain_errors
+
+SYSTEM = (
+    "You answer a clinician's question about sessions they have already held. Each document is one "
+    f"session. {SOURCES}\n\n"
+    "Answer only from the sessions and cite them. If they do not contain the answer, say so. If two "
+    "sessions disagree, give both with their dates. Copy scores exactly and do not calculate new "
+    "ones. Do not diagnose or recommend treatment. Keep the answer short."
+)
+
+
+async def ask(client: anthropic.AsyncAnthropic, model: str, sessions: list[dict], question: str) -> list[dict]:
+    """Returns the answer in parts, each with the quotes that support it."""
+    documents = [{
+        "type": "document",
+        "source": {"type": "text", "media_type": "text/plain", "data": s["text"]},
+        "title": s["title"],
+        "context": f"Session held on {s['date']}",
+        "citations": {"enabled": True},
+    } for s in sessions]
+    with plain_errors():
+        async with client.messages.stream(
+            model=model,
+            max_tokens=16000,
+            system=SYSTEM,
+            thinking={"type": "adaptive"},
+            output_config={"effort": "medium"},
+            messages=[{"role": "user", "content": [*documents, {"type": "text", "text": question}]}],
+        ) as stream:
+            message = await stream.get_final_message()
+    check_finished(message.stop_reason)
+    return [{"text": b.text, "quotes": [
+        {"session": c.document_index, "text": c.cited_text.strip()} for c in b.citations or []
+    ]} for b in message.content if b.type == "text"]

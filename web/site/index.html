@@ -3,45 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sevawell: session notes for speech therapists</title>
-<meta name="description" content="Sevawell listens to a speech therapy session and drafts the note, so you can stay with your client. You check it, change it and copy it into your records.">
-<meta property="og:title" content="Be with your client. The note can wait.">
-<meta property="og:description" content="Session notes for speech therapists, drafted from the session and checked by you.">
+<title>Sevawell: clinical notes for speech-language pathology</title>
+<meta name="description" content="Sevawell is an AI scribe for speech-language pathologists. It turns each session into a structured clinical note for you to review.">
+<meta property="og:title" content="Give every patient your full attention.">
+<meta property="og:description" content="An AI scribe for speech-language pathologists. Every session becomes a structured clinical note for you to review.">
 <meta property="og:image" content="https://sevawell.com/photos/visit-1800.webp">
 <meta name="theme-color" content="#fcfaf7">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/src/landing.css">
-<script type="module" src="/src/landing.ts"></script>
+<script type="module" src="/src/landing.tsx"></script>
 </head>
 <body>
-<p class="demo">This is a demo. Please use made-up sessions only. <a href="#privacy">See why</a></p>
+<p class="demo">Demonstration version. Please use fictional sessions only. <a href="#privacy">Learn why</a></p>
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.svg" alt="">Sevawell</a>
-  <nav aria-label="Main"><a href="#how">How it works</a><a href="#formats">Note formats</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
+  <nav aria-label="Main"><a href="#how">How it works</a><a href="#formats">Clinical formats</a><a href="#privacy">Data handling</a><a href="#questions">Questions</a></nav>
   <a class="btn warm" href="/app/">Try the demo</a>
 </div></header>
 
 <main>
 <section class="hero wrap">
-  <h1>Be with your client. <br>The note can wait.</h1>
-  <p class="lead">Sevawell listens to a speech therapy session and drafts the note. You check it, then copy it into your records.</p>
+  <h1>Give every patient <br>your full attention.</h1>
+  <p class="lead">Sevawell is an AI scribe for speech-language pathologists. It turns each session into a structured clinical note for you to review.</p>
   <div class="row"><a class="btn" href="/app/">Try the demo</a><a class="btn warm" href="#how">See how it works</a></div>
   <div class="stage">
-    <img class="photo" src="/photos/visit-1800.webp" srcset="/photos/visit-900.webp 900w, /photos/visit-1800.webp 1800w" sizes="(max-width: 1000px) 100vw, 860px" width="1800" height="1200" alt="A clinician in a white coat smiling at the person she is treating." fetchpriority="high">
-    <form class="panel visit">
-      <div class="paper">
-        <div class="view said">
-          <p><b>Clinician</b>We'll warm up with the rabbit. Watch my mouth first, then you try.</p><p><b>Maya</b>Rabbit. Red. Rocket.</p><p><b>Clinician</b>That's sixteen out of twenty. Last week it was twelve.</p><p><b>Maya</b>Is that more?</p><p><b>Clinician</b>It's four more.</p>
-        </div>
-        <div class="view note"><div class="body"><h4>Subjective</h4><p>Mum reported home practice with picture cards on four of seven nights.</p><h4>Objective</h4><p><b>Initial /r/, words:</b> 16/20. Last week: 12/20.</p><p><b>/r/, sentences:</b> 5/10, with a spoken model first.</p><p class="gap"><b>Final /r/:</b> Not targeted today.</p><h4>Plan</h4><p>Start final /r/ next week. Same cards, ten words, five nights.</p></div></div>
-        <div class="view home"><div class="body"><h4>What we worked on</h4><p>Maya practised her R sound in words like <i>rabbit</i>, <i>red</i> and <i>rocket</i>. Single words are getting strong.</p><h4>Practise at home</h4><p>Say ten words together with the same cards, five nights this week.</p><p>Then two short sentences a night. You say each one first.</p><h4>Helpful tip</h4><p>Stop if Maya gets tired.</p></div></div>
-      </div>
-      <fieldset class="switch"><legend>Made-up session, shown as</legend>
-        <label><input type="radio" name="view" value="said">Session</label><label><input type="radio" name="view" value="note" checked>Note</label><label><input type="radio" name="view" value="home">Handout</label>
-      </fieldset>
-    </form>
+    <img class="photo" src="/photos/visit-1800.webp" srcset="/photos/visit-900.webp 900w, /photos/visit-1800.webp 1800w" sizes="(max-width: 1400px) 100vw, 1360px" width="1800" height="1200" alt="A clinician in a white coat smiling at the person she is treating." fetchpriority="high">
+    <div id="showcase"></div>
   </div>
 </section>
+
+<section class="wrap say"><p><span style="--i:0">Therapy</span> <span style="--i:1">depends</span> <span style="--i:2">on</span> <span style="--i:3">watching,</span> <span style="--i:4">listening</span> <span style="--i:5">and</span> <span style="--i:6">responding</span> <span style="--i:7">in</span> <span style="--i:8">the</span> <span style="--i:9">moment.</span> <span style="--i:10">Sevawell</span> <span style="--i:11">records</span> <span style="--i:12">the</span> <span style="--i:13">clinical</span> <span style="--i:14">detail,</span> <span style="--i:15">so</span> <span style="--i:16">you</span> <span style="--i:17">can</span> <span style="--i:18">stay</span> <span style="--i:19">with</span> <span style="--i:20">the</span> <span style="--i:21">person</span> <span style="--i:22">in</span> <span style="--i:23">front</span> <span style="--i:24">of</span> <span style="--i:25">you.</span></p></section>
 
 <section class="people" aria-label="Families and clinicians">
   <div class="reel"><ul>
@@ -61,80 +52,90 @@
 </section>
 
 <section class="wrap band" id="how">
-  <h2 class="left">From the first hello to the finished note.</h2>
+  <h2 class="left">Clinical documentation, from session to record.</h2>
   <div class="cards">
     <article class="wide">
-      <div class="text"><h3>Every line comes from the session.</h3><p>The note sits beside the transcript, so you can check one against the other. If something wasn't covered, the note says so.</p><a class="btn" href="/app/">Open a sample session</a></div>
+      <div class="text"><h3>Verify every statement.</h3><p>The draft sits beside the full transcript, so you can confirm each finding before it enters the record. A section the session did not cover reads "Not documented".</p><a class="btn" href="/app/">Open a sample session</a></div>
       <div class="panel blocks">
-        <dl class="trace">
+        <dl class="trace" data-play>
           <div><dt><b>Clinician</b>That's sixteen out of twenty at the start of words, and I only showed you the mouth shape on the first few.</dt><dd><b>Initial /r/, words:</b> 16/20, mouth shape modelled on the first few items only.</dd></div>
           <div><dt><b>Clinician</b>Not yet. I planned to try that today, but we've run out of time.</dt><dd class="gap"><b>Final /r/:</b> Not targeted today.</dd></div>
         </dl>
       </div>
     </article>
     <article>
-      <img src="/photos/toys-900.webp" srcset="/photos/toys-900.webp 900w, /photos/toys-1800.webp 1800w" sizes="(max-width: 760px) 100vw, 660px" width="1800" height="1139" loading="lazy" alt="An adult helps a child thread a toy shoe at a table covered in wooden beads.">
-      <div class="text"><h3>Made for speech therapy.</h3><p>The formats ask for targets, levels, cueing and trial counts. General note takers write meeting minutes.</p></div>
+      <div class="shot"><img src="/photos/toys-900.webp" srcset="/photos/toys-900.webp 900w, /photos/toys-1800.webp 1800w" sizes="(max-width: 760px) 100vw, 660px" width="1800" height="1139" loading="lazy" alt="An adult helps a child thread a toy shoe at a table covered in wooden beads.">
+        <dl class="findings" data-play><div><dt>Target</dt><dd>Initial /r/</dd></div><div><dt>Level</dt><dd>Single words</dd></div><div><dt>Accuracy</dt><dd>16/20</dd></div><div><dt>Cueing</dt><dd>Mouth shape modelled</dd></div></dl></div>
+      <div class="text"><h3>Built around your clinical measures.</h3><p>Targets, levels, accuracy and cueing are documented the way speech-language pathologists report them.</p></div>
     </article>
     <article>
-      <img src="/photos/talk-900.webp" srcset="/photos/talk-900.webp 900w, /photos/talk-1800.webp 1800w" sizes="(max-width: 760px) 100vw, 660px" width="1800" height="1200" loading="lazy" alt="A clinician and a patient smiling as they talk.">
-      <div class="text"><h3>Keeps track of who said what.</h3><p>Clients, parents and partners all talk. Sevawell separates the speakers in a recording, and you choose who each one is.</p></div>
+      <div class="shot"><img src="/photos/talk-900.webp" srcset="/photos/talk-900.webp 900w, /photos/talk-1800.webp 1800w" sizes="(max-width: 760px) 100vw, 660px" width="1800" height="1200" loading="lazy" alt="A clinician and a patient smiling as they talk.">
+        <ul class="voices" data-play><li><i>A</i><span><b>Speaker A</b><b>Clinician</b></span></li><li><i>B</i><span><b>Speaker B</b><b>Patient</b></span></li><li><i>C</i><span><b>Speaker C</b><b>Parent or carer</b></span></li></ul></div>
+      <div class="text"><h3>Every speaker identified.</h3><p>Patients, parents and partners all contribute to a session. Sevawell separates the voices in a recording, and you confirm who each one is.</p></div>
     </article>
   </div>
 
   <ol class="steps">
-    <li><div class="figure" data-figure="stethoscope" aria-hidden="true"></div><h3>Record, upload or paste</h3><p>Use the microphone on your phone or laptop, or bring a recording or transcript.</p></li>
-    <li><div class="figure" data-figure="clipboard" aria-hidden="true"></div><h3>Get a tidy draft</h3><p>The conversation becomes a note in the format you pick. Change any word.</p></li>
-    <li><div class="figure" data-figure="folder" aria-hidden="true"></div><h3>Check it and copy it</h3><p>Paste the finished note into the records system you already use.</p></li>
+    <li><div class="figure" data-figure="stethoscope" aria-hidden="true"></div><h3>Record the session</h3><p>Use the microphone on your phone or computer, or bring an existing recording or transcript.</p></li>
+    <li><div class="figure" data-figure="clipboard" aria-hidden="true"></div><h3>Review the draft</h3><p>Sevawell structures the conversation in the clinical format you choose. Edit any word.</p></li>
+    <li><div class="figure" data-figure="folder" aria-hidden="true"></div><h3>Add it to the record</h3><p>Confirm the note is accurate, then paste it into the records system you already use.</p></li>
   </ol>
 </section>
 
 <section class="formats" id="formats"><div class="wrap">
-  <div class="intro"><h2>Five formats from one session.</h2><a class="btn warm" href="/app/">Try them in the demo</a><img src="/photos/clinician.webp" width="1100" height="917" loading="lazy" alt="A smiling clinician in a white coat, sitting in a bright clinic."></div>
+  <h2>Five clinical formats from one session.</h2>
   <dl>
-    <div><dt>Session note</dt><dd>SOAP, with each target's level, accuracy and cueing on its own line.</dd></div>
-    <div><dt>Evaluation</dt><dd>Referral, background, tests and scores, findings by area, recommendations.</dd></div>
-    <div><dt>Progress report</dt><dd>Each goal's starting level, current level and status, and what helped.</dd></div>
-    <div><dt>Clinical visit</dt><dd>A general SOAP note for appointments outside speech therapy.</dd></div>
-    <div><dt>Home practice</dt><dd>A plain-language handout for the client or family.</dd></div>
+    <div data-format="0" class=lit><dt>Session note</dt><dd>A SOAP note with the level, accuracy and cueing for each target.</dd></div>
+    <div data-format="1"><dt>Evaluation</dt><dd>Referral, history, assessments and scores, findings by area and recommendations.</dd></div>
+    <div data-format="2"><dt>Progress report</dt><dd>Starting level, current level and status for every goal.</dd></div>
+    <div data-format="3"><dt>Clinical visit</dt><dd>A general SOAP note for appointments outside speech therapy.</dd></div>
+    <div data-format="4"><dt>Home practice</dt><dd>A plain-language programme for the patient or family to follow.</dd></div>
   </dl>
+  <div class="desk"><img src="/photos/clinician.webp" width="1100" height="917" loading="lazy" alt="A smiling clinician in a white coat, sitting in a bright clinic.">
+    <div class="pages" aria-hidden="true">
+      <div data-page="0" class=top-page><b>Session note</b><p>Subjective</p><i></i><i></i><p>Objective</p><i></i><i></i><p>Assessment</p><i></i><i></i><p>Plan</p><i></i><i></i></div>
+      <div data-page="1"><b>Evaluation</b><p>Reason for referral</p><i></i><i></i><p>Background and history</p><i></i><i></i><p>Assessments completed</p><i></i><i></i><p>Findings</p><i></i><i></i><p>Clinical impressions</p><i></i><i></i><p>Recommendations</p><i></i><i></i></div>
+      <div data-page="2"><b>Progress report</b><p>Summary of services</p><i></i><i></i><p>Progress by goal</p><i></i><i></i><p>What helped</p><i></i><i></i><p>Ongoing needs</p><i></i><i></i><p>Recommendations</p><i></i><i></i></div>
+      <div data-page="3"><b>Clinical visit</b><p>Subjective</p><i></i><i></i><p>Objective</p><i></i><i></i><p>Assessment</p><i></i><i></i><p>Plan</p><i></i><i></i></div>
+      <div data-page="4"><b>Home practice</b><p>What we worked on</p><i></i><i></i><p>Practise at home</p><i></i><i></i><p>Helpful tips</p><i></i><i></i><p>Next session</p><i></i><i></i></div>
+    </div></div>
 </div></section>
 
 <section class="wrap band privacy" id="privacy">
-  <h2>Where a session goes.</h2>
-  <ol class="route">
-    <li><h3>Your browser</h3><p>Records the session and holds the note while the page is open. Close the page and it is gone.</p></li>
-    <li><h3>Our server</h3><p>Passes the recording and text along. It does not save them to a database or write them to its logs.</p></li>
-    <li><h3>AssemblyAI</h3><p>Turns speech into text. We ask it to delete the recording and transcript as soon as we have the text.</p></li>
-    <li><h3>Claude, by Anthropic</h3><p>Writes the draft from the text. Anthropic may keep that text for up to 30 days.</p></li>
+  <h2>How session data is handled.</h2>
+  <ol class="route" data-play>
+    <li><h3>Your browser</h3><p>Records the session and holds the note while the page is open. Closing the page removes both.</p></li>
+    <li><h3>Our server</h3><p>Relays the recording and text. It does not save them to a database or write them to its logs.</p></li>
+    <li><h3>AssemblyAI</h3><p>Converts speech to text. We request deletion of the recording and transcript as soon as we have the text.</p></li>
+    <li><h3>Claude, by Anthropic</h3><p>Drafts the note from the text. Anthropic may retain that text for up to 30 days.</p></li>
   </ol>
   <div class="notice">
     <div class="figure" data-figure="medkit" aria-hidden="true"></div>
-    <div><h3>Made-up sessions only, for now.</h3><p>Before Sevawell takes real patient information it needs personal logins, encrypted storage, access records, signed health-data agreements with each company above, and an outside security review. None of that is finished. Until it is, please do not record a real client.</p></div>
+    <div><h3>Not yet ready for patient information.</h3><p>Before clinical use, Sevawell needs individual logins, encrypted storage, access records, signed health-data agreements with each company above and an independent security review. None of that is complete. Until it is, please do not record a real patient.</p></div>
   </div>
 </section>
 
 <section class="wrap band faq" id="questions">
-  <h2>Questions.</h2>
+  <h2>Frequently asked questions</h2>
   <div>
-    <details open><summary>Can I use it with my clients today?</summary><p>No. Use the sample sessions, or act one out with a colleague. The list under "Where a session goes" is what has to happen first.</p></details>
-    <details><summary>Does it work with my records system?</summary><p>You copy the finished note and paste it in, so it works beside any system that accepts text. There is no direct connection.</p></details>
-    <details><summary>What if the AI gets something wrong?</summary><p>It will sometimes, for example by mixing up who spoke or mishearing a word. The transcript stays beside the draft so you can check one against the other. You are responsible for the note you sign.</p></details>
-    <details><summary>Can it tell people's voices apart?</summary><p>It separates speakers in a recording and labels them A, B and C. You choose who each one is.</p></details>
-    <details><summary>What will it cost?</summary><p>The demo is free. We have not set a price yet.</p></details>
+    <details open><summary>Can I use Sevawell with my patients today?</summary><p>Not yet. Use the sample sessions, or role-play one with a colleague. The requirements for clinical use are listed under data handling, above.</p></details>
+    <details><summary>Does it work with my records system?</summary><p>You copy the finished note and paste it in, so it works alongside any system that accepts text. There is no direct integration.</p></details>
+    <details><summary>What if the draft contains an error?</summary><p>Drafts can contain errors, such as a misheard word or a statement credited to the wrong speaker. The transcript stays beside the draft so you can compare them. The clinician remains responsible for the final note.</p></details>
+    <details><summary>How are speakers identified?</summary><p>Sevawell separates the voices in a recording and labels them A, B and C. You confirm who each one is.</p></details>
+    <details><summary>What does it cost?</summary><p>The demo is free. Pricing for clinical use has not been set.</p></details>
   </div>
 </section>
 
 <section class="wrap end">
   <img src="/photos/baby-2000.webp" srcset="/photos/baby-900.webp 900w, /photos/baby-2000.webp 2000w" sizes="(max-width: 1400px) 100vw, 1360px" width="2000" height="1596" loading="lazy" alt="">
-  <div><h2>Look up. We've got the note.</h2><div class="row"><a class="btn warm" href="/app/">Try the demo</a></div></div>
+  <div><h2>More attention for the people in your care.</h2><div class="row"><a class="btn warm" href="/app/">Try the demo</a></div></div>
 </section>
 </main>
 
 <footer><div class="wrap">
-  <nav aria-label="Footer"><a href="#how">How it works</a><a href="#formats">Note formats</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a><a href="/app/">Demo</a></nav>
+  <nav aria-label="Footer"><a href="#how">How it works</a><a href="#formats">Clinical formats</a><a href="#privacy">Data handling</a><a href="#questions">Questions</a><a href="/app/">Demo</a></nav>
   <p class="word" aria-hidden="true">Sevawell</p>
-  <p>Sevawell drafts notes for a clinician to check. It does not diagnose or give medical advice. The people in our photos are not our clients. Photos from Burst and Nappy. Built on StenoAI, open-source software under the MIT licence. <a class="link" href="/licences.txt">Licences</a></p>
+  <p>Sevawell drafts clinical documentation for review by a qualified clinician. It does not diagnose or give medical advice. The people in our photos are not patients of Sevawell or its users. Photos from Burst and Nappy. Built on StenoAI, open-source software under the MIT licence. <a class="link" href="/licences.txt">Licences</a></p>
 </div></footer>
 </body>
 </html>

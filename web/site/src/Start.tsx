@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, transcribe, unlock, type Sample, type Status, type Turn } from './api';
+import { ApiError, transcribe, unlock, type Status, type Turn } from './api';
 import type { Session } from './main';
 import { Recorder } from './Recorder';
 import { figure } from './figures/index.js';
@@ -24,10 +24,11 @@ export function readPasted(text: string): Pick<Session, 'turns' | 'speakers'> {
 }
 
 type Props = {
-  status: Status; onUnlocked: () => Promise<void>; onOpen: (session: Session) => void; onBusy: (busy: boolean) => void;
+  status: Status; onUnlocked: () => Promise<void>; onSample: (id: string) => void;
+  onOpen: (heard: Pick<Session, 'turns' | 'speakers'>) => void; onBusy: (busy: boolean) => void; onRecording: (recording: boolean) => void;
 };
 
-export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
+export function Start({ status, onUnlocked, onSample, onOpen, onBusy, onRecording }: Props) {
   const [madeUp, setMadeUp] = useState(false);
   const [pasted, setPasted] = useState('');
   const [audio, setAudio] = useState<{ blob: Blob; url: string }>();
@@ -40,9 +41,7 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url); }, [audio]);
   useEffect(() => onBusy(recording || !!audio || !!pasted), [recording, audio, pasted, onBusy]);
-
-  const openSample = (s: Sample) =>
-    onOpen({ title: `${s.title}: ${s.about.replace("R sounds", "R\u00a0sounds")}`, turns: s.turns, speakers: s.speakers, examples: s.notes });
+  useEffect(() => onRecording(recording), [recording, onRecording]);
 
   function take(blob: Blob) {
     setError('');
@@ -58,7 +57,7 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
     setError('');
     try {
       const turns = await transcribe(audio!.blob, controller.signal);
-      onOpen({ title: 'New session', turns, speakers: {} });
+      onOpen({ turns, speakers: {} });
     } catch (reason) {
       if (controller.signal.aborted) return;
       setError((reason as Error).message);
@@ -68,13 +67,13 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
   }
 
   return (
-    <div className="start">
+    <div className={recording || audio ? 'start focus' : 'start'}>
       <section className="samples">
-        <h1>Open a session.</h1>
-        <p className="lead">Start with one we made up, and see the note it becomes.</p>
+        <h1>Start a session</h1>
+        <p className="lead">Open a fictional session and see the clinical note it becomes.</p>
         <div className="cards">
           {status.samples.map((s) => (
-            <button key={s.id} disabled={recording || working} onClick={() => openSample(s)}>
+            <button key={s.id} disabled={recording || working} onClick={() => onSample(s.id)}>
               <img src={PHOTOS[s.id] ?? '/photos/chart.webp'} alt="" width="900" height="600" />
               <strong>{s.title}</strong><span>{s.about}</span>
               <q>{s.quote}</q>
@@ -85,13 +84,13 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
       </section>
 
       <section className="own">
-        <h2>Use your own.</h2>
+        <h2>Your own session</h2>
         {!anyLive && <p className="tell">Recording and pasting will work once the AI accounts are connected to this server. The two sample sessions work now.</p>}
         {!anyLive && <Drawing />}
         {anyLive && !status.unlocked && <Unlock onUnlocked={onUnlocked} />}
         {anyLive && status.unlocked && <>
           <label className="check"><input type="checkbox" checked={madeUp} disabled={recording || working} onChange={(e) => setMadeUp(e.target.checked)} />
-            <span>This session is made up. It has no real patient information in it.</span></label>
+            <span>This session is fictional. It contains no real patient information.</span></label>
 
           {!status.speech && <p className="tell">Recording is not connected yet. You can paste a transcript.</p>}
           {status.speech && (audio ? (
@@ -113,7 +112,7 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
           {error && <p className="error" role="alert">{error}</p>}
 
           {status.notes && !audio && !recording && (
-            <form className="paste" onSubmit={(e) => { e.preventDefault(); onOpen({ title: 'New session', ...readPasted(pasted) }); }}>
+            <form className="paste" onSubmit={(e) => { e.preventDefault(); onOpen(readPasted(pasted)); }}>
               <label htmlFor="pasted">Or paste a transcript</label>
               <textarea id="pasted" rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={'Clinician: How was practice this week?\nMum: We managed four nights.'} />
               <button className="btn quiet" disabled={!madeUp || !pasted.trim()}>Use this transcript</button>

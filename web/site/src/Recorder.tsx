@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Mic } from 'lucide-react';
+import { LiveRecording } from './views';
 
 const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
-export const clock = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 const problem = (error: unknown) => {
   const name = error instanceof DOMException ? error.name : '';
@@ -16,7 +16,7 @@ type Props = { disabled: boolean; onDone: (audio: Blob) => void; onActive: (acti
 export function Recorder({ disabled, onDone, onActive }: Props) {
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'paused'>('idle');
   const [seconds, setSeconds] = useState(0);
-  const [level, setLevel] = useState<number[]>(() => Array(28).fill(0));
+  const [level, setLevel] = useState<number[]>(() => Array(44).fill(0));
   const [error, setError] = useState('');
   const recorder = useRef<MediaRecorder | null>(null);
   const cleanup = useRef<() => void>(() => {});
@@ -84,27 +84,15 @@ export function Recorder({ disabled, onDone, onActive }: Props) {
 
   if (state === 'recording' || state === 'paused') {
     const paused = state === 'paused';
-    return (
-      <div className="recorder live">
-        <p role="status">{paused ? 'Paused' : 'Recording'}</p>
-        <p className="time">{clock(seconds)}</p>
-        <div className="meter" aria-hidden="true">
-          {level.map((v, i) => <i key={i} style={{ height: `${Math.max(7, Math.min(100, v * 190))}%` }} />)}
-        </div>
-        <div className="row">
-          <button className="btn" onClick={() => recorder.current?.stop()}>Finish recording</button>
-          <button className="btn quiet" onClick={() => {
-            if (paused) recorder.current?.resume(); else recorder.current?.pause();
-            setState(paused ? 'recording' : 'paused');
-          }}>{paused ? 'Resume' : 'Pause'}</button>
-        </div>
-      </div>
-    );
+    return <LiveRecording paused={paused} seconds={seconds} level={level} onFinish={() => recorder.current?.stop()} onPause={() => {
+      if (paused) recorder.current?.resume(); else recorder.current?.pause();
+      setState(paused ? 'recording' : 'paused');
+    }} />;
   }
   return (
     <div className="recorder">
       <button className="mic" disabled={disabled || state === 'starting'} onClick={start}>
-        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></svg>
+        <Mic size={34} strokeWidth={1.8} aria-hidden="true" />
         <span>{state === 'starting' ? 'Waiting for the microphone' : 'Record a session'}</span>
       </button>
       {error && <p className="error" role="alert">{error}</p>}

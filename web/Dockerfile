@@ -4,6 +4,8 @@ WORKDIR /site
 COPY web/site/package.json web/site/package-lock.json ./
 RUN npm ci
 COPY web/site ./
+# The home page plays the first sample session.
+COPY web/server/samples.json /server/samples.json
 RUN npm run build
 
 FROM python:3.13-slim

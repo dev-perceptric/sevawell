@@ -32,6 +32,10 @@ export function NoteView({ markdown }: { markdown: string }) {
       : <Tag key={i} className={/^not documented\.?$/i.test(text) ? 'missing' : undefined}>{inline(text)}</Tag>);
 }
 
+/** While a note is being written, hides the asterisks of a phrase that has not finished arriving. */
+export const settled = (text: string) =>
+  text.replace(/[^\n]*$/, (line) => (line.split('**').length % 2 ? line : line.replace(/\*\*(?!.*\*\*)/, '')));
+
 /** Plain text for pasting: most records systems show markdown marks as they are. */
 export function plain(markdown: string): string {
   const out: string[] = [];

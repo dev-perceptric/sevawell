@@ -59,3 +59,12 @@ limit are kept in memory and reset when it restarts.
 Personal logins, encrypted storage, access records, client consent, deletion and
 backups, a signed agreement (BAA) with AssemblyAI, Anthropic and the host, an
 outside security review, and testing by clinicians.
+
+## Design system
+
+The interface is built from [shadcn/ui](https://ui.shadcn.com) components, copied into
+`web/site/src/components/ui` and changed to suit Sevawell. `web/site/src/theme.css` holds
+the colours, type and corner sizes for every page. `/design/` shows all of it.
+
+Add a component from `web/site` with `npx shadcn@latest add <name>`. Say no if it offers to
+overwrite a file, because ours are changed. The new file uses our colours straight away.

@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from 'cn';
 import { ApiError, transcribe, unlock, type Status, type Turn } from './api';
 import type { Session } from './main';
 import { Recorder } from './Recorder';
 import { figure } from './figures/index.js';
+import { Busy, Problem, Tell } from './views';
 
 /** Scenes with no faces: the people in them are models, not Maya or Robert. */
 const PHOTOS: Record<string, string> = { 'maya-r-sounds': '/photos/toys-900.webp' };
@@ -66,59 +74,64 @@ export function Start({ status, onUnlocked, onSample, onOpen, onBusy, onRecordin
     }
   }
 
+  const alone = recording || !!audio;
   return (
-    <div className={recording || audio ? 'start focus' : 'start'}>
-      <section className="samples">
-        <h1>Start a session</h1>
-        <p className="lead">Open a fictional session and see the clinical note it becomes.</p>
-        <div className="cards">
+    // Nothing else to look at while a session is being recorded.
+    <div className={cn('mx-auto grid w-[min(1240px,100%-clamp(32px,6cqi,88px))] grid-cols-1 items-start justify-center gap-[clamp(28px,3cqi,52px)] py-[clamp(32px,4cqi,56px)]',
+      alone ? 'grid-cols-[minmax(0,720px)]' : 'wide:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]')}>
+      <section hidden={alone}>
+        <h1 className="text-[clamp(2.2rem,3.4vw,3rem)]">Start a session</h1>
+        <p className="mt-2.5 mb-7 text-lg text-muted-foreground">Open a fictional session and see the clinical note it becomes.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
           {status.samples.map((s) => (
-            <button key={s.id} disabled={recording || working} onClick={() => onSample(s.id)}>
-              <img src={PHOTOS[s.id] ?? '/photos/chart.webp'} alt="" width="900" height="600" />
-              <strong>{s.title}</strong><span>{s.about}</span>
-              <q>{s.quote}</q>
-              <em>Open this session</em>
+            <button key={s.id} data-act="sample" onClick={() => onSample(s.id)} className="group flex flex-col overflow-clip rounded-2xl bg-muted pb-6 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring">
+              <span className="mb-5.5 overflow-clip"><img src={PHOTOS[s.id] ?? '/photos/chart.webp'} alt="" width="900" height="600" className="aspect-[1.5] w-full object-cover transition-transform duration-500 group-hover:scale-103" /></span>
+              <strong className="px-5.5 font-display text-[1.45rem]/tight font-medium tracking-[-.02em]">{s.title}</strong><span className="mt-0.5 px-5.5 text-muted-foreground">{s.about}</span>
+              <q className="mt-4 mb-5 px-5.5 font-display">{s.quote}</q>
+              <Button asChild className="mx-5.5 mt-auto self-start group-hover:bg-primary/90"><span>Open this session</span></Button>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="own">
-        <h2>Your own session</h2>
-        {!anyLive && <p className="tell">Recording and pasting will work once the AI accounts are connected to this server. The two sample sessions work now.</p>}
-        {!anyLive && <Drawing />}
-        {anyLive && !status.unlocked && <Unlock onUnlocked={onUnlocked} />}
-        {anyLive && status.unlocked && <>
-          <label className="check"><input type="checkbox" checked={madeUp} disabled={recording || working} onChange={(e) => setMadeUp(e.target.checked)} />
-            <span>This session is fictional. It contains no real patient information.</span></label>
+      <Card>
+        <CardHeader><h2 className="text-[1.7rem]">Your own session</h2></CardHeader>
+        <CardContent className="grid gap-4.5">
+          {!anyLive && <Tell>Recording and pasting will work once the AI accounts are connected to this server. The two sample sessions work now.</Tell>}
+          {!anyLive && <Drawing />}
+          {anyLive && !status.unlocked && <Unlock onUnlocked={onUnlocked} />}
+          {anyLive && status.unlocked && <>
+            <Label className="items-start gap-3 text-base leading-snug font-normal"><Checkbox checked={madeUp} disabled={recording || working} onCheckedChange={(on) => setMadeUp(on === true)} />
+              This session is fictional. It contains no real patient information.</Label>
 
-          {!status.speech && <p className="tell">Recording is not connected yet. You can paste a transcript.</p>}
-          {status.speech && (audio ? (
-            <div className="ready">
-              <audio controls src={audio.url} aria-label="Your recording" />
-              {working
-                ? <p role="status" className="busy">Transcribing. This can take a few minutes for a long session.</p>
-                : <div className="row">
-                    <button className="btn" disabled={!madeUp} onClick={run}>{error ? 'Try again' : 'Transcribe'}</button>
-                    <button className="btn quiet" onClick={() => { setAudio(undefined); setError(''); }}>Delete recording</button>
-                  </div>}
-            </div>
-          ) : <>
-            <Recorder disabled={!madeUp} onDone={take} onActive={setRecording} />
-            {!recording && <label className={madeUp ? 'file' : 'file off'}>
-              <input type="file" accept="audio/*,video/mp4,video/webm,.m4a" disabled={!madeUp} onChange={(e) => { if (e.target.files?.[0]) take(e.target.files[0]); e.target.value = ''; }} />
-              Upload a recording</label>}
-          </>)}
-          {error && <p className="error" role="alert">{error}</p>}
+            {!status.speech && <Tell>Recording is not connected yet. You can paste a transcript.</Tell>}
+            {status.speech && (audio ? (
+              <div data-part="ready" className="grid gap-3">
+                <audio controls className="w-full" src={audio.url} aria-label="Your recording" />
+                {working
+                  ? <Busy>Transcribing. This can take a few minutes for a long session.</Busy>
+                  : <div className="flex flex-wrap gap-2.5">
+                      <Button disabled={!madeUp} onClick={run}>{error ? 'Try again' : 'Transcribe'}</Button>
+                      <Button variant="outline" onClick={() => { setAudio(undefined); setError(''); }}>Delete recording</Button>
+                    </div>}
+              </div>
+            ) : <>
+              <Recorder disabled={!madeUp} onDone={take} onActive={setRecording} />
+              {!recording && <Button asChild variant="outline"><label className={cn('relative cursor-pointer has-focus-visible:ring-[3px] has-focus-visible:ring-ring', !madeUp && 'cursor-not-allowed opacity-50')}>
+                <input type="file" className="absolute inset-0 cursor-[inherit] opacity-0" accept="audio/*,video/mp4,video/webm,.m4a" disabled={!madeUp} onChange={(e) => { if (e.target.files?.[0]) take(e.target.files[0]); e.target.value = ''; }} />
+                Upload a recording</label></Button>}
+            </>)}
+            {error && <Problem>{error}</Problem>}
 
-          {status.notes && !audio && !recording && (
-            <form className="paste" onSubmit={(e) => { e.preventDefault(); onOpen(readPasted(pasted)); }}>
-              <label htmlFor="pasted">Or paste a transcript</label>
-              <textarea id="pasted" rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={'Clinician: How was practice this week?\nMum: We managed four nights.'} />
-              <button className="btn quiet" disabled={!madeUp || !pasted.trim()}>Use this transcript</button>
-            </form>)}
-        </>}
-      </section>
+            {status.notes && !alone && (
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); onOpen(readPasted(pasted)); }}>
+                <Label htmlFor="pasted">Or paste a transcript</Label>
+                <Textarea id="pasted" value={pasted} className="max-h-80 min-h-32" onChange={(e) => setPasted(e.target.value)} placeholder={'Clinician: How was practice this week?\nMum: We managed four nights.'} />
+                <Button variant="outline" disabled={!madeUp || !pasted.trim()}>Use this transcript</Button>
+              </form>)}
+          </>}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -127,7 +140,7 @@ export function Start({ status, onUnlocked, onSample, onOpen, onBusy, onRecordin
 function Drawing() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => figure(box.current!, 'stethoscope'), []);
-  return <div className="drawing" ref={box} />;
+  return <div ref={box} className="mx-auto w-[min(100%,340px)] [--hairline-edge:#3f6257] [--hairline-hi:#10261f] [--hairline-lo:#cfd8d1] [--hairline-mid:#8ba398] [--hairline-plate:#fff] [--hairline-stroke:1.1]" />;
 }
 
 function Unlock({ onUnlocked }: { onUnlocked: () => Promise<void> }) {
@@ -141,11 +154,11 @@ function Unlock({ onUnlocked }: { onUnlocked: () => Promise<void> }) {
     setBusy(false);
   }
   return (
-    <form className="unlock" onSubmit={submit}>
-      <label htmlFor="passcode">Enter the demo passcode to record or paste a session.</label>
-      <div className="row"><input id="passcode" type="password" autoComplete="current-password" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
-        <button className="btn" disabled={!passcode || busy}>Unlock</button></div>
-      {error && <p className="error" role="alert">{error}</p>}
+    <form className="grid gap-3" onSubmit={submit}>
+      <Label htmlFor="passcode" className="leading-snug">Enter the demo passcode to record or paste a session.</Label>
+      <div className="flex gap-2.5"><Input id="passcode" type="password" autoComplete="current-password" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
+        <Button size="lg" disabled={!passcode || busy}>Unlock</Button></div>
+      {error && <Problem>{error}</Problem>}
     </form>
   );
 }

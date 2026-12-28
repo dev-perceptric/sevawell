@@ -25,11 +25,16 @@ export function parse(markdown: string): Block[] {
   return blocks;
 }
 
+const LOOK = {
+  h2: 'mt-6 mb-2 text-[1.22rem] font-semibold tracking-[-.01em] first:mt-1', h3: 'mt-3.5 mb-1 text-base',
+  p: 'mb-2', li: 'mb-2 grid grid-cols-[1.4em_minmax(0,1fr)]',
+};
+
 export function NoteView({ markdown }: { markdown: string }) {
   return parse(markdown).map(({ kind: Tag, text, depth, mark }, i) =>
     Tag === 'li'
-      ? <p key={i} className="item" style={{ marginLeft: depth * 20 }}><span>{mark}</span><span>{inline(text)}</span></p>
-      : <Tag key={i} className={/^not documented\.?$/i.test(text) ? 'missing' : undefined}>{inline(text)}</Tag>);
+      ? <p key={i} className={LOOK.li} style={{ marginLeft: depth * 20 }}><span className="text-muted-foreground">{mark}</span><span>{inline(text)}</span></p>
+      : <Tag key={i} className={/^not documented\.?$/i.test(text) ? `${LOOK.p} font-semibold text-destructive` : LOOK[Tag]}>{inline(text)}</Tag>);
 }
 
 /** While a note is being written, hides the asterisks of a phrase that has not finished arriving. */

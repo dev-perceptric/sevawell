@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { Confirm } from '@/components/confirm';
+import { Button } from '@/components/ui/button';
 import { ApiError, writeNote, type Status } from './api';
 import type { Session } from './main';
 import { plain } from './note';
-import { formatName, Heard, Paper, type Note } from './views';
+import { formatName, halves, Heard, Paper, type Note } from './views';
 
 type Props = { session: Session; status: Status; onLocked: () => void; onDelete?: () => void };
 
@@ -16,6 +18,7 @@ export function Workspace({ session, status, onLocked, onDelete }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState('');
+  const [asking, setAsking] = useState(false);
   const request = useRef<AbortController | null>(null);
 
   const live = status.notes && status.unlocked;
@@ -31,7 +34,6 @@ export function Workspace({ session, status, onLocked, onDelete }: Props) {
   const update = (change: Partial<Note>) => { if (note) setNotes((n) => ({ ...n, [format]: { ...note, ...change } })); setCopied(''); };
 
   async function write() {
-    if (note && !note.example && !confirm('Write this note again? Your changes to it will be replaced.')) return;
     const controller = new AbortController();
     request.current = controller;
     setErrors((e) => ({ ...e, [format]: '' }));
@@ -55,14 +57,14 @@ export function Workspace({ session, status, onLocked, onDelete }: Props) {
   }
 
   const empty = live ? <><p>Check the transcript, then write the {formatName(format).toLowerCase()}.</p>
-    <button className="btn" data-act="write" disabled={!transcript || !!draft} onClick={write}>Write the note</button>
+    <Button size="lg" data-act="write" disabled={!transcript || !!draft} onClick={write}>Write the note</Button>
     {draft && <p>Another note is being written. This one can start when it finishes.</p>}</>
     : <p>{session.examples
       ? <>There is no written example of this format. Open the session note or home practice, or come back when live AI is {status.notes ? 'unlocked' : 'connected'}.</>
       : 'Live AI is locked. Start a new session and enter the passcode.'}</p>;
 
   return (
-    <div className="work">
+    <div className={halves}>
       <Heard title={session.title} about={session.about} sample={!!session.examples} editable={live} turns={turns} names={names}
         ownNotes={ownNotes} onOwnNotes={setOwnNotes} onDelete={onDelete}
         onTurn={(i, text) => setTurns((all) => all.map((t, n) => (n === i ? { ...t, text } : t)))}
@@ -74,7 +76,8 @@ export function Workspace({ session, status, onLocked, onDelete }: Props) {
         onFormat={(id) => { setFormat(id); setEditing(false); setCopied(''); }}
         onStop={() => { request.current?.abort(); setDraft(undefined); }}
         onText={(text) => update({ text, checked: false })} onChecked={(checked) => update({ checked })}
-        onCopy={copy} onEditing={() => setEditing(!editing)} onWrite={write} />
+        onCopy={copy} onEditing={() => setEditing(!editing)} onWrite={() => (note && !note.example ? setAsking(true) : void write())} />
+      <Confirm open={asking} onOpen={setAsking} title="Write this note again?" text="The new draft replaces this one, including any changes you made to it." action="Write again" onConfirm={write} />
     </div>
   );
 }

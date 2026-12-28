@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic } from 'lucide-react';
-import { LiveRecording } from './views';
+import { LiveRecording, Problem } from './views';
 
 const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
@@ -90,12 +90,12 @@ export function Recorder({ disabled, onDone, onActive }: Props) {
     }} />;
   }
   return (
-    <div className="recorder">
-      <button className="mic" disabled={disabled || state === 'starting'} onClick={start}>
-        <Mic size={34} strokeWidth={1.8} aria-hidden="true" />
+    <div className="grid justify-items-center gap-3.5 rounded-xl bg-muted p-6 text-center">
+      <button data-act="record" className="group grid justify-items-center gap-3.5 rounded-xl font-display font-medium outline-none disabled:cursor-not-allowed disabled:opacity-50" disabled={disabled || state === 'starting'} onClick={start}>
+        <Mic className="box-content size-8.5 rounded-full bg-destructive p-6 text-white transition-colors group-hover:bg-destructive/90 group-focus-visible:ring-[3px] group-focus-visible:ring-ring group-focus-visible:ring-offset-3" strokeWidth={1.8} aria-hidden="true" />
         <span>{state === 'starting' ? 'Waiting for the microphone' : 'Record a session'}</span>
       </button>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
     </div>
   );
 }

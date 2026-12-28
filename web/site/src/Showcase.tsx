@@ -2,7 +2,8 @@
 import { Pause, Play } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import samples from '../../server/samples.json';
-import { FORMATS, Heard, LiveRecording, Paper, Sidebar } from './views';
+import { Button } from '@/components/ui/button';
+import { AiStatus, Busy, FORMATS, halves, Heard, LiveRecording, Paper, Shell, Sidebar } from './views';
 
 const maya = samples[0];
 const people = Object.fromEntries(Object.entries(maya.speakers)) as Record<string, string>;
@@ -64,7 +65,7 @@ export function Showcase() {
 
   useLayoutEffect(() => {
     const box = frame.current!;
-    if (aim === 'home-practice') { const tabs = box.querySelector('.tabs')!; tabs.scrollLeft = tabs.scrollWidth; }
+    if (aim === 'home-practice') { const tabs = box.querySelector('[data-part=tabs]')!; tabs.scrollLeft = tabs.scrollWidth; }
     const target = aim && box.querySelector(`[data-act="${aim}"]`);
     if (!target) return;
     const a = box.getBoundingClientRect();
@@ -73,31 +74,29 @@ export function Showcase() {
   }, [aim]);
   useLayoutEffect(() => {
     const follow = (name: string) => { const el = frame.current!.querySelector(name); if (el) el.scrollTop = el.scrollHeight; };
-    if (scene === 1) follow('.heard');
-    if (writing) follow('.sheet');
+    if (scene === 1) follow('[data-part=heard]');
+    if (writing) follow('[data-part=sheet]');
   }, [scene, heard, writing, ms]);
 
   return (
     <div className="showcase">
       <div className="window" ref={frame}>
-        <div className="sw" data-pane={pane} inert>
-          <div className="shell">
-            <Sidebar own={[]} samples={samples} active={scene === 0 ? undefined : maya.id} recording={scene === 0 && ms < 4600}
-              status={<><b>Live AI is on</b>Demonstration. Fictional sessions only.</>} />
-            <div className="main">
-              {scene === 0 ? <div className="alone">{ms < 4600
-                ? <LiveRecording seconds={1382 + ms / 1000} level={Array.from({ length: 64 }, (_, i) => loud(i + Math.floor(ms / TICK)))} />
-                : <p className="busy">Transcribing the session</p>}</div>
-              : <div className="work">
-                  <Heard title={maya.title} about={maya.about} sample editable={false} turns={maya.turns.slice(0, heard)} names={people} />
-                  <Paper formats={Object.keys(FORMATS)} format={format} notice={NOTICE} copied={copied ? 'Copied' : ''}
-                    draft={writing ? upTo(texts[format], share) : undefined}
-                    note={scene === 1 || writing ? undefined : { text: texts[format], from: '', checked }}
-                    empty={<><p>Check the transcript, then write the session note.</p><button className="btn" data-act="write">Write the note</button></>} />
-                </div>}
-            </div>
+        <Shell className="framed" data-pane={pane} inert side={
+          <Sidebar own={[]} samples={samples} active={scene === 0 ? undefined : maya.id} recording={scene === 0 && ms < 4600} status={<AiStatus>Live AI is on</AiStatus>} />
+        } main={
+          <div className="h-full overflow-hidden">
+            {scene === 0 ? <div className="grid h-full place-items-center p-6">{ms < 4600
+              ? <div className="w-[min(720px,100%)]"><LiveRecording seconds={1382 + ms / 1000} level={Array.from({ length: 64 }, (_, i) => loud(i + Math.floor(ms / TICK)))} /></div>
+              : <Busy>Transcribing the session</Busy>}</div>
+            : <div data-part="halves" className={halves}>
+                <Heard title={maya.title} about={maya.about} sample editable={false} turns={maya.turns.slice(0, heard)} names={people} />
+                <Paper formats={Object.keys(FORMATS)} format={format} notice={NOTICE} copied={copied ? 'Copied' : ''}
+                  draft={writing ? upTo(texts[format], share) : undefined}
+                  note={scene === 1 || writing ? undefined : { text: texts[format], from: '', checked }}
+                  empty={<><p>Check the transcript, then write the session note.</p><Button size="lg" data-act="write">Write the note</Button></>} />
+              </div>}
           </div>
-        </div>
+        } />
         <svg className={pressing ? 'cursor press' : 'cursor'} data-on={!!aim && playing} style={{ left: `${cursor.x}%`, top: `${cursor.y}%` }} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.2 1.8L9.6 19z" /></svg>
       </div>
       <div className="scenes">

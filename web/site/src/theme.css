@@ -1,0 +1,96 @@
+/* The design system: shadcn/ui's components (src/components/ui) in Sevawell's colours and type.
+   Change a value here and the app, the home page and /design/ all follow. */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/host-grotesk';
+@import '@fontsource-variable/inter';
+
+/* There is no dark theme yet. This keeps the components' dark styles off on computers set to dark. */
+@custom-variant dark (&:is(.dark *));
+
+/* The app's screens answer to the width of their own window, because the home page shows them small. */
+@custom-variant pair { @container sw (min-width: 761px) { @slot; } }
+@custom-variant wide { @container sw (min-width: 1081px) { @slot; } }
+@custom-variant roomy { @container sw (min-width: 1561px) { @slot; } }
+
+:root {
+  color-scheme: light;
+  --radius: .8rem;
+  --background: #fcfaf7; --foreground: #10261f;
+  --card: #fff; --card-foreground: #10261f;
+  --popover: #fff; --popover-foreground: #10261f;
+  --primary: #10261f; --primary-foreground: #fff;
+  --secondary: #f5f0ea; --secondary-foreground: #10261f;
+  --muted: #f5f0ea; --muted-foreground: #56645d;
+  --accent: #f5f0ea; --accent-foreground: #10261f;
+  --brand: #ffcaa6; --brand-strong: #ffb98c; --brand-foreground: #10261f;
+  --destructive: #ad3d29;
+  --success: #1f6b5b; --success-soft: #e3f0e9;
+  --warning: #8b3a1c; --warning-soft: #fdeee1;
+  --border: #e5ddd3; --input: #958b7d; --ring: #d2602f;
+  --sidebar: #f2ece4; --sidebar-foreground: #10261f; --sidebar-border: #e5ddd3;
+  --speaker-1: #cfe3da; --speaker-1-foreground: #17493f;
+  --speaker-2: #ffd9bd; --speaker-2-foreground: #7c3a12;
+  --speaker-3: #d5e2f3; --speaker-3-foreground: #234a78;
+  --speaker-4: #eadcf0; --speaker-4-foreground: #5b3470;
+}
+
+@theme static {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Host Grotesk Variable', system-ui, sans-serif;
+  /* One step up from Tailwind's sizes: clinicians read these screens all day. */
+  --text-xs: .84rem;
+  --text-sm: .94rem;
+  --shadow-panel: 0 1px 2px rgb(16 38 31 / .06), 0 18px 44px -18px rgb(16 38 31 / .28);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px); --radius-2xl: calc(var(--radius) + 10px);
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand); --color-brand-strong: var(--brand-strong); --color-brand-foreground: var(--brand-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success); --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning); --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-border: var(--sidebar-border);
+  --color-speaker-1: var(--speaker-1); --color-speaker-1-foreground: var(--speaker-1-foreground);
+  --color-speaker-2: var(--speaker-2); --color-speaker-2-foreground: var(--speaker-2-foreground);
+  --color-speaker-3: var(--speaker-3); --color-speaker-3-foreground: var(--speaker-3-foreground);
+  --color-speaker-4: var(--speaker-4); --color-speaker-4-foreground: var(--speaker-4-foreground);
+}
+
+@layer base {
+  * { min-width: 0; border-color: var(--border); }
+  html { scroll-padding-top: 96px; scroll-behavior: smooth; }
+  body { background: var(--background); color: var(--foreground); font: 400 1rem/1.5 var(--font-sans); overflow-x: clip; -webkit-font-smoothing: antialiased; }
+  h1, h2 { font-family: var(--font-display); font-weight: 500; text-wrap: balance; }
+  h1 { letter-spacing: -.03em; line-height: 1.08; }
+  h2 { letter-spacing: -.02em; line-height: 1.1; }
+  h3 { font: 600 1.06rem/1.3 var(--font-display); }
+  p { text-wrap: pretty; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, ::before, ::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  /* The same name and button, for the pages that are plain HTML. Keep in step with ui/button.tsx. */
+  .brand { display: inline-flex; align-items: center; gap: 9px; font: 500 1.45rem/1 var(--font-display); letter-spacing: -.02em; text-decoration: none; }
+  .brand img { width: 28px; height: 28px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 9px 19px; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); font: 500 1.0625rem/1.5 var(--font-display); text-decoration: none; transition: background .18s; }
+  .btn:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
+  .btn.warm { background: var(--brand); color: var(--brand-foreground); }
+  .btn.warm:hover { background: var(--brand-strong); }
+
+  /* A text box that is always as tall as its text. Both layers need the same box, so set it here. */
+  .grow-text { display: grid; }
+  .grow-text::after { content: attr(data-text) ' '; white-space: pre-wrap; visibility: hidden; }
+  .grow-text::after, .grow-text > textarea { grid-area: 1 / 1; padding: 1px 10px; border: 1px solid transparent; font: inherit; overflow-wrap: anywhere; }
+}

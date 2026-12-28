@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, transcribe, unlock, type Sample, type Status, type Turn } from './api';
 import type { Session } from './main';
 import { Recorder } from './Recorder';
+import { figure } from './figures/index.js';
 
+/** Scenes with no faces: the people in them are models, not Maya or Robert. */
+const PHOTOS: Record<string, string> = { 'maya-r-sounds': '/photos/toys-900.webp' };
 const MAX_BYTES = 200 * 1024 * 1024;
 
 /** "Name: words" starts a new turn; any other line continues the last one. */
@@ -67,11 +70,12 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
   return (
     <div className="start">
       <section className="samples">
-        <h1>Open a session</h1>
+        <h1>Open a session.</h1>
         <p className="lead">Start with one we made up, and see the note it becomes.</p>
         <div className="cards">
           {status.samples.map((s) => (
             <button key={s.id} disabled={recording || working} onClick={() => openSample(s)}>
+              <img src={PHOTOS[s.id] ?? '/photos/chart.webp'} alt="" width="900" height="600" />
               <strong>{s.title}</strong><span>{s.about}</span>
               <q>{s.quote}</q>
               <em>Open this session</em>
@@ -81,8 +85,9 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
       </section>
 
       <section className="own">
-        <h2>Use your own</h2>
+        <h2>Use your own.</h2>
         {!anyLive && <p className="tell">Recording and pasting will work once the AI accounts are connected to this server. The two sample sessions work now.</p>}
+        {!anyLive && <Drawing />}
         {anyLive && !status.unlocked && <Unlock onUnlocked={onUnlocked} />}
         {anyLive && status.unlocked && <>
           <label className="check"><input type="checkbox" checked={madeUp} disabled={recording || working} onChange={(e) => setMadeUp(e.target.checked)} />
@@ -117,6 +122,13 @@ export function Start({ status, onUnlocked, onOpen, onBusy }: Props) {
       </section>
     </div>
   );
+}
+
+/** Our stethoscope, listening. */
+function Drawing() {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => figure(box.current!, 'stethoscope'), []);
+  return <div className="drawing" ref={box} />;
 }
 
 function Unlock({ onUnlocked }: { onUnlocked: () => Promise<void> }) {

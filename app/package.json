@@ -3,6 +3,7 @@
   "desktopName": "sevawell.desktop",
   "version": "0.1.0",
   "description": "Private note taking for clinicians, based on StenoAI",
+  "homepage": "https://github.com/dev-perceptric/sevawell",
   "main": "main.js",
   "scripts": {
     "postinstall": "node scripts/patch-electron-dev.js",

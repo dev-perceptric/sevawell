@@ -9,6 +9,10 @@ Keep `LICENSE` and `THIRD_PARTY_NOTICES.md` in every copy you distribute.
 > **Not ready for real patient information.** This is an early version. It has had no HIPAA,
 > security or clinical review. Use made-up sessions only until that is done.
 
+## Web version
+
+`web/` holds the website, a browser demo and the server for them. See [web/README.md](web/README.md).
+
 ## Clinical notes
 
 | Template | For |

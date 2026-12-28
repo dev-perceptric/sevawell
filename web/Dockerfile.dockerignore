@@ -1,0 +1,10 @@
+*
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!src/__init__.py
+!src/templates.py
+!web
+**/node_modules
+**/dist
+**/__pycache__
+**/.env

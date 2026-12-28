@@ -19,6 +19,8 @@ The app is a thin Electron shell over a PyInstaller-bundled Python CLI. There is
 - **Swift sibling (`stenolabs/stenoai-swift`)**: the native app for macOS and iOS/iPadOS. This repository stays the only codebase for Windows and Linux. The two share no code, only `.stenomeeting` packages and the Legacy library layout that the Swift app migrates from. Both are specified in `docs/interop-contract.md`; change either only together with the Swift side.
 - **Deep links**: app registers the `stenoai://` URL scheme. Handler logic is in `app/main.js` near `SHORTCUT_PROTOCOL`. Used by macOS Shortcuts: `stenoai://record/start?name=...` and `stenoai://record/stop`.
 
+- **Web version (`web/`)**: FastAPI server + Vite/React site, separate from the desktop app. It shares only `src/templates.py`; keep that module free of other imports from `src/`. Tests: `python -m unittest discover -s web/tests -t .`. See `web/README.md`.
+
 ## Development Commands
 
 ### Backend (Python)

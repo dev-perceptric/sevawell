@@ -65,9 +65,11 @@ on:
       - main
     paths-ignore:
       - 'website/**'
+      - 'web/**'
   pull_request:
     paths-ignore:
       - 'website/**'
+      - 'web/**'
 
 permissions:
   contents: read

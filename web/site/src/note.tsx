@@ -1,0 +1,45 @@
+import type { ReactNode } from 'react';
+
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/).map((part, i) => {
+    if (part.startsWith('**') && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('*') && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
+
+type Block = { kind: 'h2' | 'h3' | 'p' | 'li'; text: string; depth: number; mark: string };
+
+export function parse(markdown: string): Block[] {
+  const blocks: Block[] = [];
+  for (const raw of markdown.split('\n')) {
+    const text = raw.trim();
+    if (!text || /^-{3,}$/.test(text)) continue;
+    const heading = /^(#{1,6})\s+(.*)/.exec(text);
+    const item = /^([-*•]|\d+[.)])\s+(.*)/.exec(text);
+    const depth = Math.min(3, Math.floor((raw.length - raw.trimStart().length) / 2));
+    if (heading) blocks.push({ kind: heading[1].length < 3 ? 'h2' : 'h3', text: heading[2], depth: 0, mark: '' });
+    else if (item) blocks.push({ kind: 'li', text: item[2], depth, mark: /\d/.test(item[1]) ? item[1] : '•' });
+    else blocks.push({ kind: 'p', text, depth: 0, mark: '' });
+  }
+  return blocks;
+}
+
+export function NoteView({ markdown }: { markdown: string }) {
+  return parse(markdown).map(({ kind: Tag, text, depth, mark }, i) =>
+    Tag === 'li'
+      ? <p key={i} className="item" style={{ marginLeft: depth * 20 }}><span>{mark}</span><span>{inline(text)}</span></p>
+      : <Tag key={i} className={/^not documented\.?$/i.test(text) ? 'missing' : undefined}>{inline(text)}</Tag>);
+}
+
+/** Plain text for pasting: most records systems show markdown marks as they are. */
+export function plain(markdown: string): string {
+  const out: string[] = [];
+  for (const { kind, text, depth, mark } of parse(markdown)) {
+    const clean = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*\s][^*]*)\*/g, '$1');
+    if (kind === 'h2' || kind === 'h3') out.push(out.length ? `\n${clean}` : clean);
+    else if (kind === 'li') out.push(`${'  '.repeat(depth)}${mark === '•' ? '-' : mark} ${clean}`);
+    else out.push(clean);
+  }
+  return out.join('\n');
+}

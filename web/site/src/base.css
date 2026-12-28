@@ -1,0 +1,27 @@
+@import '@fontsource-variable/figtree/wght.css';
+@import '@fontsource-variable/newsreader/standard.css';
+
+:root {
+  color-scheme: light;
+  --green: #0f463d; --green-deep: #0a332c; --ink: #17302b; --soft: #55695f; --line: #d5dfda;
+  --mist: #edf4f1; --apricot: #f3bd92; --coral: #b8432f; --white: #fff;
+  --display: 'Newsreader Variable', Georgia, serif;
+  --body: 'Figtree Variable', system-ui, sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 84px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--white); color: var(--ink); font: 17px/1.55 var(--body); overflow-x: clip; }
+h1, h2 { font-family: var(--display); font-weight: 400; letter-spacing: -.02em; line-height: 1.07; margin: 0; text-wrap: balance; }
+h3 { font-size: 1.12rem; line-height: 1.3; font-weight: 650; margin: 0; }
+p { margin: 0; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid #e2744f; outline-offset: 3px; border-radius: 6px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font: 500 1.5rem/1 var(--display); letter-spacing: -.02em; text-decoration: none; color: var(--green); }
+.brand img { width: 30px; height: 30px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 10px 24px; border-radius: 99px; border: 1.5px solid var(--green); background: var(--green); color: #fff; font-weight: 600; text-decoration: none; cursor: pointer; }
+.btn:hover { background: var(--green-deep); }
+.btn.quiet { background: transparent; color: var(--green); }
+.btn.quiet:hover { background: var(--mist); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

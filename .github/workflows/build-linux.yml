@@ -19,6 +19,7 @@ on:
       - main
     paths-ignore:
       - 'website/**'
+      - 'web/**'
     tags:
       - 'v*.*.*'
   # A PR that changes how the Linux bundle is built gets built before it

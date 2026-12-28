@@ -1,0 +1,60 @@
+[
+  {
+    "id": "maya-r-sounds",
+    "title": "Maya, age 7",
+    "about": "R sounds, with her mum",
+    "quote": "Rabbit. Red. Rocket.",
+    "speakers": {"A": "Clinician", "B": "Maya", "C": "Mum"},
+    "turns": [
+      {"speaker": "A", "text": "Hi Maya, come and sit down. How did the home practice go this week?"},
+      {"speaker": "C", "text": "We did the picture cards four nights out of seven. She got a bit fed up on Thursday, so we stopped early."},
+      {"speaker": "A", "text": "Four nights is great. Has anyone else noticed a change?"},
+      {"speaker": "C", "text": "Her teacher said she could understand Maya reading out loud on Monday without asking her to repeat it. That was a first."},
+      {"speaker": "B", "text": "I read the one about the rabbit."},
+      {"speaker": "A", "text": "You did! Let's warm up with the rabbit then. R at the start of words. Watch my mouth first, then you try. Rabbit."},
+      {"speaker": "B", "text": "Rabbit. Red. Rocket."},
+      {"speaker": "A", "text": "Lovely. That's sixteen out of twenty at the start of words, and I only showed you the mouth shape on the first few. Last week it was twelve out of twenty."},
+      {"speaker": "B", "text": "Is that more?"},
+      {"speaker": "A", "text": "It's four more. Now some sentences. The rabbit ran to the red rocket."},
+      {"speaker": "B", "text": "The wabbit ran to the red wocket."},
+      {"speaker": "A", "text": "Good try. In sentences you had five out of ten, and you needed me to say it first each time. So single words are getting strong, and sentences are still hard."},
+      {"speaker": "C", "text": "Should we be doing R at the end of words too, like car?"},
+      {"speaker": "A", "text": "Not yet. I planned to try that today, but we've run out of time. We'll start it next week."},
+      {"speaker": "A", "text": "For home, do the same cards, ten words, five nights this week. Then two short sentences a night, and you say each one first. Stop if she gets tired."},
+      {"speaker": "C", "text": "Okay. Same time next Tuesday?"},
+      {"speaker": "A", "text": "Same time next Tuesday. Well done, Maya."}
+    ],
+    "notes": {
+      "slp-session-note": "## Subjective\n\n- Mum reported home practice with picture cards on four of seven nights. One night was stopped early because Maya was \"a bit fed up\".\n- Mum reported that Maya's teacher understood her reading aloud on Monday without asking her to repeat it, which was \"a first\".\n\n## Objective\n\n- **Initial /r/, word level:** 16/20, with the mouth shape modelled on the first few items only. Last week: 12/20.\n- **/r/, sentence level:** 5/10, with a spoken model before each sentence.\n- **Final /r/ (e.g. \"car\"):** Not targeted today. Planned, but there was not enough time.\n\n## Assessment\n\n- Clinician stated that single words are \"getting strong\" and that sentences are \"still hard\".\n\n## Plan\n\n- Start final /r/ next week.\n- Home practice: the same cards, ten words, five nights this week, plus two short sentences a night with an adult saying each one first. Stop if Maya gets tired.\n- Next session: same time next Tuesday.",
+      "home-practice": "## What We Worked On\n\nMaya practised her R sound in words like *rabbit*, *red* and *rocket*. Single words are getting strong. Sentences are still tricky, and that is what we are building up to.\n\n## Practise at Home\n\n1. Use the same picture cards. Say ten words together, five nights this week.\n2. Then do two short sentences a night. You say each one first, and Maya says it after you.\n\n## Helpful Tips\n\n- Stop if Maya gets tired.\n- There is no need to practise R at the end of words, like *car*, yet. We will start that next week.\n\n## Next Session\n\nSame time next Tuesday."
+    }
+  },
+  {
+    "id": "robert-word-finding",
+    "title": "Robert, age 68",
+    "about": "Finding words after a stroke",
+    "quote": "Some days the word just, um, goes.",
+    "speakers": {"A": "Clinician", "B": "Robert", "C": "Ellen"},
+    "turns": [
+      {"speaker": "A", "text": "Morning Robert, morning Ellen. How has the talking been since Friday?"},
+      {"speaker": "B", "text": "Better. Some days... some days the word just, um, goes."},
+      {"speaker": "C", "text": "He rang our daughter by himself on Sunday. They talked for about ten minutes."},
+      {"speaker": "B", "text": "I got stuck on the, the thing. For the garden. Hose. But I told her what it does and she got it."},
+      {"speaker": "A", "text": "That's exactly the strategy we practised, describing it when the word won't come. Let's look at some pictures. Tell me what each one is."},
+      {"speaker": "B", "text": "Kettle. Ladder. That's a... you use it for, for paper. Cuts. Scissors."},
+      {"speaker": "A", "text": "Nice, you got yourself there. That's fourteen out of twenty with no help from me, and another four when I gave you the first sound."},
+      {"speaker": "B", "text": "And two I didn't get."},
+      {"speaker": "A", "text": "Two you didn't get, that's right. Next, tell me about making a cup of tea, all the steps."},
+      {"speaker": "B", "text": "Fill the kettle. Switch it on. Put the bag in the cup. Pour the, the water. Then milk."},
+      {"speaker": "A", "text": "All five steps, in order, and only one pause. You're describing things without me reminding you now, and that's the change I was hoping for."},
+      {"speaker": "C", "text": "He does get very tired by the evening. The words are much worse after dinner."},
+      {"speaker": "A", "text": "That's useful to know. Do the practice in the morning, then. Ten pictures a day, and describe any that won't come before you ask Ellen."},
+      {"speaker": "B", "text": "Morning. Yes. Good."},
+      {"speaker": "A", "text": "Next time I'd like to try a phone call together, maybe booking a table. We'll keep to twice a week for now. See you on Friday."}
+    ],
+    "notes": {
+      "slp-session-note": "## Subjective\n\n- Robert reported that talking is \"better\", but that on some days \"the word just goes\".\n- Ellen reported that Robert phoned their daughter by himself on Sunday and they talked for about ten minutes.\n- Robert reported getting stuck on the word \"hose\" and describing what it does until he was understood.\n- Ellen reported that he gets very tired by the evening and his words are \"much worse after dinner\".\n\n## Objective\n\n- **Picture naming, word level:** 14/20 without help. A further 4 named when given the first sound. 2 not named.\n- **Describing a task (making tea):** all five steps in order, with one pause noted by the clinician.\n\n## Assessment\n\n- Clinician stated that Robert now describes things without being reminded, and that this was the change hoped for.\n\n## Plan\n\n- Home practice: ten pictures a day, in the morning. Describe any word that will not come before asking Ellen.\n- Next session: try a phone call together, such as booking a table.\n- Continue twice a week for now. Next session on Friday.",
+      "home-practice": "## What We Worked On\n\nWe practised naming pictures and describing how to make a cup of tea. When a word would not come, you described the thing instead. You are now doing that without a reminder.\n\n## Practise at Home\n\n1. Look at ten pictures a day and say what each one is.\n2. If a word will not come, describe the thing first. What does it do? Where would you find it?\n3. After that, ask Ellen for help.\n\n## Helpful Tips\n\n- Practise in the morning. Words are harder when you are tired in the evening.\n\n## Next Session\n\nFriday. We will try a phone call together, such as booking a table."
+    }
+  }
+]

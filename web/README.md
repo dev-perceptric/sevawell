@@ -10,8 +10,13 @@ information in it.
 
 ## Put it on the shared server
 
-The server already runs Docker and Traefik. Point the web address at it first
-(an A record), then run this on the server. It asks for the web address, a
+The server already runs Docker and Traefik. Point the web address at it first.
+For a domain at Namecheap, `namecheap_dns.py` adds the A record and keeps the
+rest (it needs API access, with the address it runs from whitelisted):
+
+    python3 namecheap_dns.py app.example.com 203.0.113.5
+
+Then run this on the server. It asks for the web address, a
 passcode and the AI keys, and you can skip the last three:
 
     curl -fsSL https://raw.githubusercontent.com/dev-perceptric/sevawell/main/web/install.sh -o sevawell-install.sh

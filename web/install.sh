@@ -49,7 +49,7 @@ say "Traefik uses '$entry' and '$resolver'${network:+, on network '$network'}"
 env_file=$DIR/web/.env
 get() { [ -f "$env_file" ] && sed -n "s/^$1=//p" "$env_file" | tail -1 || true; }
 domain=${DOMAIN:-$(get SEVAWELL_DOMAIN)}
-if [ -z "$domain" ]; then read -rp "Web address for Sevawell, such as demo.example.com: " domain < "$TTY"; fi
+if [ -z "$domain" ]; then read -rp "Web address for Sevawell, such as app.example.com: " domain < "$TTY"; fi
 domain=$(printf %s "$domain" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
 [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "'$domain' is not a web address"
 other=$(docker ps -q | xargs docker inspect -f '{{.Name}} {{json .Config.Labels}}' | grep -vE '^/sevawell' | grep -F "\`$domain\`" | cut -d' ' -f1 || true)

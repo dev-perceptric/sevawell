@@ -19,7 +19,7 @@ from typing import AsyncIterator, Optional
 
 import anthropic
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -102,9 +102,30 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             raise HTTPException(429, "The demo has reached its limit for today.")
         used["count"] += 1
 
+    def moved(request: Request) -> Optional[str]:
+        """Where a page lives, if it is not at the address that was asked for."""
+        host, path = request.url.hostname, request.url.path
+        site, app_host = settings.site_domain, settings.app_domain
+        in_app = path == "/app" or path.startswith("/app/")
+        if not site or not app_host:
+            return None
+        if host == app_host and in_app:
+            return "/"
+        if host in (site, f"www.{site}") and in_app:
+            return f"https://{app_host}/"
+        if host == f"www.{site}":
+            return f"https://{site}{path}"
+        return None
+
     @app.middleware("http")
-    async def add_headers(request: Request, call_next):
-        response = await call_next(request)
+    async def route_and_add_headers(request: Request, call_next):
+        target = moved(request)
+        if target:
+            response = RedirectResponse(target)
+        else:
+            if settings.site_domain and request.url.hostname == settings.app_domain and request.url.path == "/":
+                request.scope["path"] = "/app/"
+            response = await call_next(request)
         for name, value in HEADERS.items():
             response.headers.setdefault(name, value)
         if request.url.scheme == "https":

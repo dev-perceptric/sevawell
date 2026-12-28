@@ -3,6 +3,7 @@
 import json
 import re
 import socket
+import tempfile
 import threading
 import time
 import unittest
@@ -168,6 +169,34 @@ class WebTests(unittest.TestCase):
                 self.assertIn(template, CLINICAL_TEMPLATES)
                 for score, total in re.findall(r"(\d+)/(\d+)", text):
                     self.assertIn(f"{words[score]} out of {words[total]}", said)
+
+
+class AddressTests(unittest.TestCase):
+    def test_the_landing_page_and_the_app_have_their_own_addresses(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+            (site / "app").mkdir()
+            (site / "index.html").write_text("landing")
+            (site / "app" / "index.html").write_text("the app")
+            settings = Settings(app_domain="app.example.com", site_domain="example.com")
+            with TestClient(create_app(settings, site), follow_redirects=False) as client:
+                def get(host, path="/"):
+                    return client.get(f"https://{host}{path}")
+
+                self.assertEqual(get("example.com").text, "landing")
+                self.assertEqual(get("app.example.com").text, "the app")
+                self.assertEqual(get("app.example.com", "/api/status").status_code, 200)
+                self.assertEqual(get("localhost").text, "landing")
+                self.assertEqual(get("localhost", "/app/").text, "the app")
+                for host, path, target in [
+                    ("example.com", "/app/", "https://app.example.com/"),
+                    ("www.example.com", "/app/", "https://app.example.com/"),
+                    ("www.example.com", "/", "https://example.com/"),
+                    ("app.example.com", "/app/", "/"),
+                ]:
+                    response = get(host, path)
+                    self.assertEqual((response.status_code, response.headers["location"]), (307, target))
+                    self.assertIn("Strict-Transport-Security", response.headers)
 
 
 if __name__ == "__main__":

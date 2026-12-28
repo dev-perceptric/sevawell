@@ -18,6 +18,17 @@ services:
       traefik.http.routers.sevawell.tls: "true"
       traefik.http.routers.sevawell.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
       traefik.http.routers.sevawell.service: sevawell
+      # One router each, so one bad DNS record cannot block the other certificates.
+      traefik.http.routers.sevawell-site.rule: Host(`${SEVAWELL_SITE_DOMAIN:?Set SEVAWELL_SITE_DOMAIN in web/.env}`)
+      traefik.http.routers.sevawell-site.entrypoints: ${TRAEFIK_ENTRY:-websecure}
+      traefik.http.routers.sevawell-site.tls: "true"
+      traefik.http.routers.sevawell-site.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.sevawell-site.service: sevawell
+      traefik.http.routers.sevawell-www.rule: Host(`www.${SEVAWELL_SITE_DOMAIN}`)
+      traefik.http.routers.sevawell-www.entrypoints: ${TRAEFIK_ENTRY:-websecure}
+      traefik.http.routers.sevawell-www.tls: "true"
+      traefik.http.routers.sevawell-www.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.sevawell-www.service: sevawell
       traefik.http.services.sevawell.loadbalancer.server.port: "8000"
     # Recordings wait here while they are sent on. In memory, so never on disk.
     tmpfs: /tmp:size=1g

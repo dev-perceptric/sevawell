@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Points one name at a server through the Namecheap API, keeping every other record.
+"""Points names at a server through the Namecheap API, keeping every other record.
 
-    python3 namecheap_dns.py app.example.com 203.0.113.5
+    python3 namecheap_dns.py example.com www.example.com app.example.com 203.0.113.5
 
 Namecheap has no "add a record" call: each save replaces the whole list, and it
 drops MX records unless the mail setting is sent along. So this reads the list,
@@ -87,8 +87,8 @@ def show(r: dict) -> str:
     return f"{r['Name']:<22} {r['Type']:<7} {address}"
 
 
-def plan(zone: dict, host: str, ip: str) -> tuple:
-    """Returns (records to write, records replaced)."""
+def plan(zone: dict, hosts: list, ip: str) -> tuple:
+    """Returns (records kept, records replaced, records added)."""
     for r in zone["records"]:
         # These cannot be written back as they are, so a save would change them.
         if r.get("IsActive", "true").lower() != "true":
@@ -97,12 +97,14 @@ def plan(zone: dict, host: str, ip: str) -> tuple:
             raise Stop(f"One record uses Dynamic DNS, and saving could turn that off: {show(r)}")
         if zone["mail"] not in MAIL_MODES.get(r["Type"], {zone["mail"]}):
             raise Stop(f"The mail setting ({zone['mail']}) does not match this record: {show(r)}")
-    wanted = {"Name": host, "Type": "A", "Address": ip, "TTL": "1799"}
-    clash = [r for r in zone["records"] if r["Name"].lower() == host
-             and r["Type"] in {"A", "AAAA", "ALIAS", "CNAME", "URL", "URL301", "FRAME"}]
-    if [(r["Type"], r["Address"]) for r in clash] == [("A", ip)]:
-        return zone["records"], []
-    return [r for r in zone["records"] if r not in clash] + [wanted], clash
+    replaced, added = [], []
+    for host in hosts:
+        clash = [r for r in zone["records"] if (r["Name"].lower() or "@") == host
+                 and r["Type"] in {"A", "AAAA", "ALIAS", "CNAME", "URL", "URL301", "FRAME"}]
+        if [(r["Type"], r["Address"]) for r in clash] != [("A", ip)]:
+            replaced += clash
+            added.append({"Name": host, "Type": "A", "Address": ip, "TTL": "1799"})
+    return [r for r in zone["records"] if r not in replaced], replaced, added
 
 
 def lookup(name: str, server: str) -> list:
@@ -148,24 +150,26 @@ def ask(question: str) -> str:
         return tty.readline().decode().strip()
 
 
-def run(api: Namecheap, name: str, ip: str, confirm, wait=wait_until_live) -> None:
-    domain = ".".join(name.split(".")[-2:])
-    host = name[:-len(domain) - 1] or "@"
+def run(api: Namecheap, names: list, ip: str, confirm, wait=wait_until_live) -> None:
+    domain = ".".join(names[0].split(".")[-2:])
     zone = api.read()
-    records, replaced = plan(zone, host, ip)
-    if records is zone["records"]:
-        print("The record is already there.")
+    kept, replaced, added = plan(zone, [name[:-len(domain) - 1] or "@" for name in names], ip)
+    records = kept + added
+    if not added:
+        print("Every record is already there.")
     else:
         # Readable only by the person running this.
         fd, path = tempfile.mkstemp(".json", f"{domain}-dns-{time.strftime('%Y%m%d')}-", ".")
         with os.fdopen(fd, "w") as copy:
             json.dump(zone, copy, indent=2)
         print(f"\nA copy of the current records is in {os.path.abspath(path)}\n")
-        for r in records[:-1]:
+        for r in kept:
             print("  keep   ", show(r))
         for r in replaced:
             print("  REMOVE ", show(r))
-        print("  ADD    ", show(records[-1]), "\n")
+        for r in added:
+            print("  ADD    ", show(r))
+        print()
         if confirm("Save this at Namecheap? Type yes: ").lower() not in ("yes", "y"):
             raise Stop("Nothing was changed.")
         if api.read() != zone:
@@ -178,26 +182,32 @@ def run(api: Namecheap, name: str, ip: str, confirm, wait=wait_until_live) -> No
             raise Stop("Saved, but the list came back different. Check it at Namecheap now, using the copy above.\n"
                        + "\n".join(f"  missing {show(r)}" for r in lost))
         print("Saved. Every other record is unchanged.")
-    wait(name, ip, api.nameservers())
+    servers = api.nameservers()
+    for name in names:
+        wait(name, ip, servers)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Point one name at a server, keeping every other DNS record.")
-    parser.add_argument("name")
+    parser = argparse.ArgumentParser(description="Point names at a server, keeping every other DNS record.")
+    parser.add_argument("names", nargs="+", metavar="name")
     parser.add_argument("ip")
     parser.add_argument("--client-ip", help="the address this computer has on the internet, if it is not IP")
     args = parser.parse_args()
-    name = args.name.lower().rstrip(".")
+    names = list(dict.fromkeys(name.lower().rstrip(".") for name in args.names))
+    domains = {".".join(name.split(".")[-2:]) for name in names}
     try:
-        if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}", name) or len(name.split(".")[-2]) < 4:
-            raise Stop("Use a name such as app.example.com. Two-part endings such as .co.uk are not supported.")
+        for name in names:
+            if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}", name) or len(name.split(".")[-2]) < 4:
+                raise Stop("Use a name such as app.example.com. Two-part endings such as .co.uk are not supported.")
+        if len(domains) > 1:
+            raise Stop("Use names from one domain at a time.")
         try:
             ip = str(ipaddress.IPv4Address(args.ip))
         except ValueError:
             raise Stop("The second part must be an IPv4 address.") from None
         user = os.environ.get("NAMECHEAP_API_USER") or ask("Namecheap username: ")
         key = os.environ.get("NAMECHEAP_API_KEY") or getpass.getpass("Namecheap API key (hidden): ").strip()
-        run(Namecheap(user, key, args.client_ip or ip, ".".join(name.split(".")[-2:])), name, ip, ask)
+        run(Namecheap(user, key, args.client_ip or ip, domains.pop()), names, ip, ask)
     except Stop as reason:
         text = str(reason)
         if "refused" in text and re.search(r"\bip\b|1011150", text, re.I):

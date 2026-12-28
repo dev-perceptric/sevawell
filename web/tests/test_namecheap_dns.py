@@ -81,10 +81,10 @@ class DnsTests(unittest.TestCase):
         os.chdir(folder.name)
         self.api = Namecheap("me", "topsecret", IP, "example.com", f"http://127.0.0.1:{server.server_port}")
 
-    def go(self, answer="yes") -> str:
+    def go(self, answer="yes", names=("app.example.com",)) -> str:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            run(self.api, "app.example.com", IP, answer if callable(answer) else lambda _: answer, wait=lambda *_: None)
+            run(self.api, list(names), IP, answer if callable(answer) else lambda _: answer, wait=lambda *_: None)
         return out.getvalue()
 
     def test_adds_the_record_and_keeps_the_rest_exactly(self) -> None:
@@ -101,6 +101,15 @@ class DnsTests(unittest.TestCase):
         self.assertIn("REMOVE  app", self.go())
         self.assertEqual([(r["Type"], r["Address"]) for r in self.fake.records if r["Name"] == "app"],
                          [("TXT", "keep"), ("A", IP)])
+
+    def test_moves_the_bare_domain_and_www_but_not_mail(self) -> None:
+        self.fake.records += [record("www", "CNAME", "parking.example.net."), record("app", "A", IP)]
+        names = ("example.com", "www.example.com", "app.example.com")
+        self.go(names=names)
+        self.assertEqual([(r["Name"], r["Type"]) for r in self.fake.records],
+                         [("@", "MX"), ("@", "TXT"), ("key1._domainkey", "CNAME"), ("app", "A"), ("@", "A"), ("www", "A")])
+        self.assertIn("already there", self.go(names=names))
+        self.assertEqual(self.fake.writes, 1)
 
     def test_stops_without_writing(self) -> None:
         def change_meanwhile(_):

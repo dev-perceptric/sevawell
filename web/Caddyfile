@@ -1,4 +1,4 @@
-{$SEVAWELL_DOMAIN} {
+{$SEVAWELL_DOMAIN}, {$SEVAWELL_SITE_DOMAIN}, www.{$SEVAWELL_SITE_DOMAIN} {
 	encode
 	reverse_proxy sevawell:8000 {
 		flush_interval -1

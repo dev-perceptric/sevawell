@@ -4,6 +4,7 @@ services:
     image: caddy:2
     environment:
       SEVAWELL_DOMAIN: ${SEVAWELL_DOMAIN}
+      SEVAWELL_SITE_DOMAIN: ${SEVAWELL_SITE_DOMAIN}
     ports: ["80:80", "443:443"]
     networks: [web]
     volumes:

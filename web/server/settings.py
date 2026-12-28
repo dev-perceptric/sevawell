@@ -13,6 +13,9 @@ class Settings:
     assemblyai_key: str = ""
     assemblyai_url: str = "https://api.assemblyai.com"
     passcode: str = ""
+    # With both set, the first opens the app and the second the landing page.
+    app_domain: str = ""
+    site_domain: str = ""
     daily_limit: int = 100
     max_audio_bytes: int = 200 * 1024 * 1024
     poll_seconds: float = 3.0
@@ -37,5 +40,7 @@ def from_env() -> Settings:
         assemblyai_key=get("ASSEMBLYAI_API_KEY"),
         assemblyai_url=get("ASSEMBLYAI_BASE_URL", Settings.assemblyai_url).rstrip("/"),
         passcode=get("SEVAWELL_PASSCODE"),
+        app_domain=get("SEVAWELL_DOMAIN").lower(),
+        site_domain=get("SEVAWELL_SITE_DOMAIN").lower(),
         daily_limit=int(get("SEVAWELL_DAILY_LIMIT", str(Settings.daily_limit))),
     )

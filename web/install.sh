@@ -49,16 +49,25 @@ say "Traefik uses '$entry' and '$resolver'${network:+, on network '$network'}"
 env_file=$DIR/web/.env
 get() { [ -f "$env_file" ] && sed -n "s/^$1=//p" "$env_file" | tail -1 || true; }
 domain=${DOMAIN:-$(get SEVAWELL_DOMAIN)}
-if [ -z "$domain" ]; then read -rp "Web address for Sevawell, such as app.example.com: " domain < "$TTY"; fi
+if [ -z "$domain" ]; then read -rp "Web address for the app, such as app.example.com: " domain < "$TTY"; fi
 domain=$(printf %s "$domain" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-[[ "$domain" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "'$domain' is not a web address"
-other=$(docker ps -q | xargs docker inspect -f '{{.Name}} {{json .Config.Labels}}' | grep -vE '^/sevawell' | grep -F "\`$domain\`" | cut -d' ' -f1 || true)
-[ -z "$other" ] || die "$domain is already used by $other"
+# The landing page goes one level up: app.example.com gives example.com.
+site=${SITE:-$(get SEVAWELL_SITE_DOMAIN)}; site=${site:-${domain#*.}}
+for name in "$domain" "$site"; do
+  [[ "$name" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "'$name' is not a web address. Use one such as app.example.com"
+done
+names=("$domain" "$site" "www.$site")
+for name in "${names[@]}"; do
+  other=$(docker ps -q | xargs docker inspect -f '{{.Name}} {{json .Config.Labels}}' | grep -vE '^/sevawell' | grep -F "\`$name\`" | cut -d' ' -f1 || true)
+  [ -z "$other" ] || die "$name is already used by $other"
+done
 if [ -z "${SKIP_DNS:-}" ]; then
   here=$(hostname -I | tr ' ' '\n')
-  there=$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u || true)
-  [ -n "$there" ] || die "$domain does not exist yet. At your domain company, add an A record for it with this server's address, then run this again"
-  while read -r ip; do grep -qxF "$ip" <<< "$here" || die "$domain points to $ip, not to this server. Fix its A record, then run this again"; done <<< "$there"
+  for name in "${names[@]}"; do
+    there=$(getent ahostsv4 "$name" | awk '{print $1}' | sort -u || true)
+    [ -n "$there" ] || die "$name does not exist yet. At your domain company, add an A record for it with this server's address, then run this again"
+    while read -r ip; do grep -qxF "$ip" <<< "$here" || die "$name points to $ip, not to this server. Fix its A record, then run this again"; done <<< "$there"
+  done
 fi
 
 # From here on, only $DIR and the "sevawell" containers change.
@@ -75,7 +84,8 @@ put() { # A copy is moved into place, so an interrupted run cannot leave half a 
   { grep -v "^$1=" "$env_file" || true; printf '%s=%s\n' "$1" "$2"; } > "$copy"
   mv "$copy" "$env_file"
 }
-put SEVAWELL_DOMAIN "$domain"; put TRAEFIK_ENTRY "$entry"; put TRAEFIK_RESOLVER "$resolver"
+put SEVAWELL_DOMAIN "$domain"; put SEVAWELL_SITE_DOMAIN "$site"
+put TRAEFIK_ENTRY "$entry"; put TRAEFIK_RESOLVER "$resolver"
 put EDGE_NETWORK "${network:-sevawell-web}"; put EDGE_EXTERNAL "$([ -n "$network" ] && echo true || echo false)"
 
 ask_secret() {
@@ -101,8 +111,17 @@ for _ in $(seq 30); do
   sleep 1
 done
 [ -n "${ok:-}" ] || { docker compose -f compose.yaml logs --tail 20 sevawell; die "the app did not start"; }
-for _ in $(seq 30); do
-  if curl -fsS -m 5 -o /dev/null "https://$domain/healthz" 2>/dev/null; then say "live at https://$domain"; exit 0; fi
-  sleep 2
+late=()
+for name in "${names[@]}"; do
+  ok=
+  for _ in $(seq 30); do
+    # The second try goes straight to Traefik, in case DNS here is out of date.
+    for how in "" "--resolve $name:443:127.0.0.1"; do
+      # shellcheck disable=SC2086
+      if curl -fsS -m 5 $how -o /dev/null "https://$name/healthz" 2>/dev/null; then ok=1; break 2; fi
+    done
+    sleep 2
+  done
+  if [ -n "$ok" ]; then say "live at https://$name"; else late+=("$name"); fi
 done
-say "the app is running, but https://$domain does not answer yet. The certificate can take a few minutes. If it still fails, check Traefik's log"
+[ ${#late[@]} = 0 ] || say "running, but not answering over HTTPS yet: ${late[*]}. A certificate can take a few minutes. If it still fails, check Traefik's log"

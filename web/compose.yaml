@@ -8,6 +8,7 @@ services:
     build:
       context: ..
       dockerfile: web/Dockerfile
+      args: { SEVAWELL_VERSION: "${SEVAWELL_VERSION:-}" }
     env_file: .env
     networks: [web]
     labels:

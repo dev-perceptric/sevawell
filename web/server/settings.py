@@ -24,6 +24,7 @@ class Settings:
     app_domain: str = ""
     site_domain: str = ""
     daily_limit: int = 100
+    version: str = ""
     max_audio_bytes: int = 200 * 1024 * 1024
     poll_seconds: float = 3.0
 
@@ -51,6 +52,7 @@ def from_env() -> Settings:
     return Settings(
         anthropic_key=get("ANTHROPIC_API_KEY"),
         assemblyai_key=get("ASSEMBLYAI_API_KEY"),
+        version=get("SEVAWELL_VERSION"),
         claude_model=get("SEVAWELL_CLAUDE_MODEL", NOTE_MODEL),
         extras=extras,
         assemblyai_url=get("ASSEMBLYAI_BASE_URL", Settings.assemblyai_url).rstrip("/"),

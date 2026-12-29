@@ -3,6 +3,7 @@
 #   sudo bash install.sh
 # Everything goes in /docker/sevawell. Other apps and Traefik are only read.
 # Safe to run again: it keeps the settings and asks only for what is missing.
+# Afterwards new versions go live by themselves (auto-update.sh). AUTO=off stops that.
 set -euo pipefail
 umask 022
 DIR=${DIR:-/docker/sevawell}
@@ -70,7 +71,9 @@ if [ -z "${SKIP_DNS:-}" ]; then
   done
 fi
 
-# From here on, only $DIR and the "sevawell" containers change.
+# From here on, only $DIR, the "sevawell" containers and the update timer change.
+exec 9> /run/lock/sevawell.lock
+flock 9 # Wait for an automatic update to finish.
 if [ -d "$DIR/.git" ]; then
   git -C "$DIR" fetch -q --depth 1 origin "$REF"
   git -C "$DIR" checkout -q --detach FETCH_HEAD || die "files in $DIR were edited by hand"
@@ -95,6 +98,7 @@ ask_secret() {
   [[ "$value" =~ ^[A-Za-z0-9._~+/=-]*$ ]] || die "use only letters, numbers and . _ ~ + / = - . Run this again"
   [ -z "$value" ] || put "$1" "$value"
 }
+had_key=$(get ANTHROPIC_API_KEY)
 ask_secret SEVAWELL_PASSCODE "Demo passcode, your choice"
 if [ -n "$(get SEVAWELL_PASSCODE)" ]; then
   ask_secret ANTHROPIC_API_KEY "Anthropic key"
@@ -105,7 +109,7 @@ fi
 
 cd "$DIR/web"
 say "building; this takes a few minutes the first time"
-docker compose -f compose.yaml up -d --build --quiet-pull
+SEVAWELL_VERSION=$(git rev-parse --short=8 HEAD) docker compose -f compose.yaml up -d --build --quiet-pull
 for _ in $(seq 30); do
   if docker compose -f compose.yaml exec -T sevawell python -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8000/healthz")' 2>/dev/null; then ok=1; break; fi
   sleep 1
@@ -117,12 +121,46 @@ if [ -n "$(get SEVAWELL_PASSCODE)" ] && [ -n "$(get ANTHROPIC_API_KEY)$(get ASSE
     while read -r result name message; do
       [ -n "$result" ] || continue
       say "$message"
+      if [ "$result $name" = "ok ANTHROPIC_API_KEY" ]; then notes_work=1; fi
       # Forget a key that was refused, so the next run asks for it again.
       if [ "$result" = refused ]; then put "$name" ""; say "run this again to enter that key again"; fi
     done <<< "$results"
   else
     say "the AI keys could not be tried. The app itself is running"
   fi
+fi
+unit=/etc/systemd/system/sevawell-update
+if [ "${AUTO:-on}" = on ] && [ "$REF" = main ] && command -v systemctl >/dev/null; then
+  install -m 755 auto-update.sh /usr/local/sbin/sevawell-update
+  cat > $unit.service <<UNIT
+[Unit]
+Description=Put the newest tested version of Sevawell live
+Wants=network-online.target
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+Environment=DIR=$DIR HOME=/root
+ExecStart=/usr/local/sbin/sevawell-update
+TimeoutStartSec=20min
+Nice=10
+UNIT
+  cat > $unit.timer <<UNIT
+[Unit]
+Description=Look for a new version of Sevawell
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable -q sevawell-update.timer
+  systemctl restart sevawell-update.timer
+  systemctl start --no-block sevawell-update.service
+  say "automatic updates are on. You do not need to run this again for new versions"
+elif [ -e $unit.timer ]; then
+  systemctl disable -q --now sevawell-update.timer
+  say "automatic updates are off"
 fi
 late=()
 for name in "${names[@]}"; do
@@ -138,3 +176,7 @@ for name in "${names[@]}"; do
   if [ -n "$ok" ]; then say "live at https://$name"; else late+=("$name"); fi
 done
 [ ${#late[@]} = 0 ] || say "running, but not answering over HTTPS yet: ${late[*]}. A certificate can take a few minutes. If it still fails, check Traefik's log"
+if [ -n "${notes_work:-}" ] && [ -z "$had_key" ]; then
+  read -rp "Test the notes on made-up sessions now? Usually under a dollar (y/N): " answer < "$TTY"
+  if [[ "$answer" == [yY]* ]]; then docker compose -f compose.yaml exec -T sevawell python -m web.quality --run --show || true; fi
+fi

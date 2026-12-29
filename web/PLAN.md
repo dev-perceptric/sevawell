@@ -25,6 +25,7 @@ account is connected, so neither has been tried for real.
 ### 2. Accounts and saved sessions
 
 - Personal logins with a second step, password reset, and automatic sign-out.
+- Sign-ins that survive an update, now that updates go live by themselves.
 - A database for clients, sessions, transcripts and notes. Each clinician sees only their own.
 - Encrypted storage and daily backups that we have practised restoring.
 - A record of who opened, changed or deleted what. Deleting really deletes.

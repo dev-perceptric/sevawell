@@ -23,12 +23,29 @@ passcode and the AI keys, and you can skip the last three:
     curl -fsSL https://raw.githubusercontent.com/dev-perceptric/sevawell/main/web/install.sh -o sevawell-install.sh
     sudo bash sevawell-install.sh
 
-It uses `/docker/sevawell` and containers named `sevawell`, and only reads the
-rest. Run it again to update, or to add keys you skipped. To change a setting,
+It uses `/docker/sevawell`, containers named `sevawell` and a timer named
+`sevawell-update`, and only reads the rest. Run it again to add keys you skipped. To change a setting,
 edit `/docker/sevawell/web/.env` and run it again. To stop the site:
 `cd /docker/sevawell/web && sudo docker compose down`.
 
 A shared server is fine for the demo. Real patient information needs its own.
+
+## Updates go live by themselves
+
+Every two minutes the server looks at `main`. When there is a new version of the website and its
+`web` tests have passed, it builds it and puts it live. If the new version does not start, the old
+one comes back. The server fetches from GitHub, so GitHub holds no key to the server.
+
+**So merging to `main` changes the live site.** Whoever can push to `main` can change what the app
+does, including with sessions people type in, so keep that list short. A push cannot change what the
+container may do on the server: after a change to `compose.yaml`, updates wait until someone runs
+`install.sh` by hand.
+
+- Which version is live: `https://app.example.com/healthz`
+- What the updater did: `sudo journalctl -u sevawell-update --since today`
+- Stop automatic updates: `sudo AUTO=off bash sevawell-install.sh`
+
+An update signs everyone out and stops a transcription that is running.
 
 ## Put it on an empty server
 

@@ -307,7 +307,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     @app.get("/healthz")
     async def health() -> dict:
-        return {"ok": True}
+        return {"ok": True, "version": settings.version}
 
     @app.exception_handler(404)
     async def missing(request: Request, _error) -> Response:

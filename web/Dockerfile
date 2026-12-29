@@ -19,6 +19,8 @@ COPY web/__init__.py web/
 COPY web/server web/server
 COPY web/quality web/quality
 COPY --from=site /site/dist web/site/dist
+ARG SEVAWELL_VERSION=
+ENV SEVAWELL_VERSION=$SEVAWELL_VERSION
 USER nobody
 EXPOSE 8000
 # One worker on purpose: the sign-in key and the daily limit live in its memory.

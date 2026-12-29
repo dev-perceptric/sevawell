@@ -111,6 +111,7 @@ class AutoUpdateTests(unittest.TestCase):
             self.assertIn("is running again", self.update())
             self.assertEqual(self.now(), (self.first, "one"))
             self.assertEqual(self.update(), "")
+        self.assertEqual((self.fake / "removed").read_text(), "broken\nunbuildable\n")
         fixed = self.push(page="fixed")
         self.update()
         self.assertEqual(self.now(), (fixed, "fixed"))

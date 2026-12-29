@@ -68,7 +68,9 @@ if compose build -q && compose up -d --no-build && healthy; then
 fi
 skip "$short did not start, so going back to ${old:0:8}"
 git checkout -q --detach "$old"
+broken=$(image sevawell-web:latest)
 if [ -n "$current" ]; then docker tag "$current" sevawell-web:latest; fi
 compose up -d --no-build
+if [ -n "$current" ] && [ "$broken" != "$current" ]; then docker image rm "$broken" >/dev/null 2>&1 || true; fi
 healthy && say "${old:0:8} is running again" || say "${old:0:8} did not start either"
 exit 1

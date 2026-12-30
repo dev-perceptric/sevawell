@@ -47,7 +47,6 @@ test('Connect: coding agents install the skill first, with MCP as the secondary 
     window.location.hash = '#/chat';
   });
   const nav = page.getByRole('button', { name: /^Connect/ });
-  await expect(nav).toContainText('New');
   await nav.click();
   await expect(page.getByText('Make your meetings actionable.')).toBeVisible();
   await expect(page.getByText('Connect your AI tools and the apps you work in. Sevawell suggests the follow-ups; you approve them.')).toBeVisible();

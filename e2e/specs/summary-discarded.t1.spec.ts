@@ -41,7 +41,7 @@ test('the processing screen drops the cut-off text and stays busy', async ({ lau
   });
   await expect(page.getByText('Half a sent')).toHaveCount(0);
   await page.waitForTimeout(200);
-  await expect(page.getByText('LATE')).toHaveCount(0);
+  await expect(page.getByText(/LATE/)).toHaveCount(0);
   await expect(page.getByTestId('processing-stage-label')).toHaveAttribute('data-stage', 'summarizing');
 });
 

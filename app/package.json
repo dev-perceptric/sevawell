@@ -12,6 +12,7 @@
     "start:restore": "../dev/scripts/empty-state.sh --restore --quit-app && npm start",
     "dev:renderer": "vite",
     "build:renderer": "vite build",
+    "build:web": "vite build --config vite.web.config.ts",
     "build:mcp": "node scripts/build-steno-mcp.mjs",
     "typecheck:renderer": "tsc -p renderer/tsconfig.json --noEmit",
     "lint:renderer": "eslint --config renderer/eslint.config.mjs renderer/src",
@@ -86,6 +87,8 @@
     "vitest": "^2.1.9"
   },
   "dependencies": {
+    "@fontsource-variable/host-grotesk": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.1",
     "@modelcontextprotocol/client": "^2.1.0",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-popover": "^1.1.15",

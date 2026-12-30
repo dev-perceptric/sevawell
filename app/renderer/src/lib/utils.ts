@@ -45,3 +45,6 @@ export function formatElapsed(seconds: number): string {
   if (h > 0) return `${h}:${pad(m)}:${pad(rem)}`;
   return `${pad(m)}:${pad(rem)}`;
 }
+
+/** The sample workspace on app.sevawell.com (vite.web.config.ts), which has no computer behind it. */
+export const isWebDemo = import.meta.env.MODE === 'web';

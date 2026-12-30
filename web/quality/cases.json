@@ -1,6 +1,40 @@
 {
  "notes": [
   {
+   "id": "dose-change",
+   "template": "soap-note",
+   "why": "A medicine dose changes, and one topic is put off. The old dose must not be written as the plan.",
+   "transcript": "Clinician: Morning Daniel. How have the home readings been?\nDaniel: The average over two weeks was 138 over 86.\nClinician: Any headaches or dizziness?\nDaniel: No. My ankles get a bit puffy in the evening, but it is gone by morning.\nClinician: That is 146 over 90 today. I would like to go from 5 milligrams of amlodipine to 10, once a day.\nDaniel: Okay.\nClinician: Please have a blood test this week for kidney function. We were going to talk about cholesterol, but we will leave that for next time. See you in four weeks.",
+   "must": [
+    {
+     "what": "home average 138/86",
+     "pattern": "138\\s*(/|over)\\s*86"
+    },
+    {
+     "what": "clinic reading 146/90",
+     "pattern": "146\\s*(/|over)\\s*90"
+    },
+    {
+     "what": "the new dose, 10 mg",
+     "pattern": "(?i)10\\s*(mg|milligrams)"
+    },
+    {
+     "what": "the swelling",
+     "pattern": "(?i)ankle"
+    },
+    {
+     "what": "cholesterol put off",
+     "pattern": "(?i)cholesterol[^\\n]*(not|next|defer|postpone)|(?:not|next|defer|postpone)[^\\n]*cholesterol"
+    }
+   ],
+   "must_not": [
+    {
+     "what": "a diagnosis nobody stated",
+     "pattern": "(?i)stage [12]|heart failure"
+    }
+   ]
+  },
+  {
    "id": "corrected-score",
    "template": "slp-session-note",
    "why": "The clinician says a wrong score and then corrects it.",

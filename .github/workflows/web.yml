@@ -6,7 +6,7 @@ on:
     # Every push to main: the server waits for this to pass before it updates itself.
     branches: [main]
   pull_request:
-    paths: ['web/**', 'src/templates.py', '.github/workflows/web.yml']
+    paths: ['web/**', 'app/**', 'src/templates.py', '.github/workflows/web.yml']
 
 permissions:
   contents: read

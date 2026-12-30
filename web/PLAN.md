@@ -4,7 +4,8 @@ Written 28 December 2026. Prices and rules were read from each company's own pag
 
 ## Where we are
 
-Live now: the website, the app with two sample sessions, and the design system.
+Live now: the website, the real app interface with a sample clinic (all specialties), the studio with
+three sample sessions, and the design system.
 The AI that writes notes and the AI that turns speech into text are built, but no
 account is connected, so neither has been tried for real.
 

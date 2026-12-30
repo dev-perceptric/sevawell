@@ -1,5 +1,6 @@
 User-agent: *
 Disallow: /app/
+Disallow: /studio/
 Disallow: /api/
 
 Sitemap: https://sevawell.com/sitemap.xml

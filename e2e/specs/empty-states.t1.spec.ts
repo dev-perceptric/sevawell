@@ -26,7 +26,7 @@ test('Home with no notes welcomes you with one primary action and ways to start'
   }
 
   // Each way to start leads somewhere real.
-  await page.getByTestId('home-start-cookbooks').getByRole('button', { name: 'Browse cookbooks' }).click();
+  await page.getByTestId('home-start-cookbooks').getByRole('button', { name: 'Browse templates' }).click();
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/cookbooks');
 });
 

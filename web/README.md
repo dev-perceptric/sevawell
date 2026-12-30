@@ -1,10 +1,15 @@
 # Sevawell web
 
-The website, the web app and the server behind them. It can record, upload or
-paste a session, transcribe it (AssemblyAI) and draft the note (Claude), using
-the same clinical templates as the desktop app (`src/templates.py`).
+The website and the server behind it, with two apps:
 
-**This is a demo for made-up sessions.** It has no personal accounts, database,
+- **The demo**, at `app.example.com`: the desktop app's own interface (`app/renderer`), built for the
+  browser by `app/vite.web.config.ts`. `app/web` stands in for the desktop side and holds a sample
+  clinic. It calls no AI, and nothing is sent or saved.
+- **The studio**, at `/studio/`: a small page that uses real AI, behind a passcode. It can record,
+  upload or paste a session, transcribe it (AssemblyAI) and draft the note (Claude), using the same
+  clinical templates as the desktop app (`src/templates.py`).
+
+**Both are for made-up sessions.** They have no personal accounts, database,
 access records or signed health-data agreements. Do not put real patient
 information in it.
 
@@ -57,6 +62,8 @@ With ports 80 and 443 free, copy `.env.example` to `.env`, fill it in, then:
 
     pip install -r web/requirements.txt
     (cd web/site && npm ci && npm run build)
+    (cd app && npm ci --ignore-scripts && npm run build:web)
+    cp -r app/renderer/dist-web/. web/site/dist/
     uvicorn --factory web.server.app:create_app        # http://127.0.0.1:8000
     python -m unittest discover -s web/tests -t .      # needs no keys
 

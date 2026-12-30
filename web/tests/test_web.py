@@ -173,7 +173,8 @@ class WebTests(ServerCase):
             for template, text in sample["notes"].items():
                 self.assertIn(template, CLINICAL_TEMPLATES)
                 for score, total in re.findall(r"(\d+)/(\d+)", text):
-                    self.assertIn(f"{words[score]} out of {words[total]}", said)
+                    spoken = f"{words[score]} out of {words[total]}" if score in words else f"{score} over {total}"
+                    self.assertIn(spoken, said)
 
 
 class LaterAiTests(ServerCase):

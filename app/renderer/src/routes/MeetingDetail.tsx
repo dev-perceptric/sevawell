@@ -2248,7 +2248,7 @@ function NoteViewToggle({
               </PopoverTrigger>
             </div>
           </PopoverAnchor>
-          <PopoverContent align="start" className="w-56 p-1" data-testid="note-view-menu">
+          <PopoverContent align="start" className="max-h-[var(--radix-popover-content-available-height)] w-56 overflow-y-auto p-1" data-testid="note-view-menu">
             <ViewMenuItem
               selected={summaryActive && activeReportId === null}
               onClick={() => selectView(null)}

@@ -20,7 +20,7 @@ import re
 STANDARD_TEMPLATE_ID = "standard"
 # Written for every new recording, beside the Standard note, until the user picks
 # another default.
-DEFAULT_TEMPLATE_ID = "slp-session-note"
+DEFAULT_TEMPLATE_ID = "soap-note"
 
 MAX_NAME_LEN = 200
 MAX_PROMPT_LEN = 8000
@@ -66,6 +66,51 @@ def _clinical(tid: str, name: str, icon: str, prompt: str) -> dict:
 
 CLINICAL_TEMPLATES = {t["id"]: t for t in (
     _clinical(
+        "soap-note", "Visit Note (SOAP)", "stethoscope",
+        "Write a clinical visit note in SOAP format, in concise clinical language. Use these "
+        "exact headings:\n\n"
+        "## Subjective\nThe presenting concern, history and symptoms the patient or caregiver "
+        "reported.\n\n"
+        "## Objective\nExamination findings, measurements and results stated aloud.\n\n"
+        "## Assessment\nThe clinician's stated impression.\n\n"
+        "## Plan\nTreatment, instructions, referrals and follow-up as stated.",
+    ),
+    _clinical(
+        "initial-assessment", "Initial Assessment", "clipboard",
+        "Write an initial assessment for a new patient or client, in concise clinical language. "
+        "Use these exact headings:\n\n"
+        "## Reason for Visit\n## History\nThe current problem, past history, medication, allergies, "
+        "and family and social history, as reported.\n\n"
+        "## Findings\nExamination, tests and measures, with results as stated.\n\n"
+        "## Clinical Impression\nOnly impressions the clinician stated.\n\n"
+        "## Goals and Plan\nGoals, treatment, frequency and follow-up as stated.",
+    ),
+    _clinical(
+        "progress-note", "Progress Note", "trending-up",
+        "Write a progress note for an ongoing course of care, in concise clinical language. Use "
+        "these exact headings:\n\n"
+        "## Since Last Visit\nWhat the patient or caregiver reported.\n\n"
+        "## Today's Session\nWhat was done, and the response to it as stated.\n\n"
+        "## Progress Toward Goals\nEach goal and its status, only as stated.\n\n"
+        "## Plan\nNext steps, home tasks and follow-up as stated.",
+    ),
+    _clinical(
+        "referral-letter", "Referral Letter", "mail",
+        "Write a referral letter from the clinician to a colleague, in a courteous, concise "
+        "clinical style. Do not make up names, addresses or dates. Use these exact headings:\n\n"
+        "## Reason for Referral\n## Relevant History\n## Findings\nResults as stated.\n\n"
+        "## Current Treatment\n## Request\nWhat the clinician is asking the colleague to do.",
+    ),
+    _clinical(
+        "patient-instructions", "Patient Instructions", "home",
+        "Write short take-home instructions for the patient or family. Use warm, plain language "
+        "and short sentences, and avoid clinical jargon. Use these exact headings:\n\n"
+        "## What We Talked About\n## What to Do at Home\nNumbered steps, with how often and how long "
+        "if stated.\n\n"
+        "## When to Get Help\nOnly warning signs the clinician mentioned.\n\n"
+        "## Next Visit",
+    ),
+    _clinical(
         "slp-session-note", "Speech Therapy Session (SOAP)", "clipboard-list",
         "Write a speech-language therapy session note in SOAP format, in concise clinical "
         "language. Use these exact headings:\n\n"
@@ -100,17 +145,7 @@ CLINICAL_TEMPLATES = {t["id"]: t for t in (
         "## Ongoing Needs\n## Recommendations",
     ),
     _clinical(
-        "soap-note", "Clinical Visit (SOAP)", "stethoscope",
-        "Write a clinical visit note in SOAP format, in concise clinical language. Use these "
-        "exact headings:\n\n"
-        "## Subjective\nThe presenting concern, history and symptoms the patient or caregiver "
-        "reported.\n\n"
-        "## Objective\nExamination findings, measurements and results stated aloud.\n\n"
-        "## Assessment\nThe clinician's stated impression.\n\n"
-        "## Plan\nTreatment, instructions, referrals and follow-up as stated.",
-    ),
-    _clinical(
-        "home-practice", "Home Practice Handout", "home",
+        "home-practice", "Speech Therapy Home Practice", "home",
         "Write a short handout for the client or family about what to practise at home. Use warm, "
         "plain language and short sentences, and avoid clinical jargon. Use these exact "
         "headings:\n\n"

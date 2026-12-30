@@ -4,6 +4,10 @@
 !src/__init__.py
 !src/templates.py
 !web
+!app
+app/assets
+app/build
+app/steno-mcp
 **/node_modules
 **/dist
 **/__pycache__

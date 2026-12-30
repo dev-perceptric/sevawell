@@ -12,7 +12,7 @@ test('Recipes: create one on Cookbooks, run it, and pick it from / in chat', asy
   test.setTimeout(90_000);
   const { page } = await launchApp({ mockIpc: true, releaseHighlightsSeen: true });
   await page.evaluate(() => { window.location.hash = '#/chat'; });
-  await page.getByRole('button', { name: /^Cookbooks/ }).click();
+  await page.getByRole('button', { name: /^Templates/ }).click();
   // The intro carousel's second slide explains recipes and opens the tab.
   await page.getByRole('button', { name: 'Show “What\'s a recipe?”' }).click();
   const slide = page.getByRole('region', { name: "What's a recipe?" });
@@ -33,7 +33,7 @@ test('Recipes: create one on Cookbooks, run it, and pick it from / in chat', asy
   expect(order.indexOf('Built-in')).toBeLessThan(order.indexOf('My recipes'));
   // Create offers a cookbook or a recipe.
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: /^New cookbook/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^New template/ })).toBeVisible();
   await page.getByRole('menuitem', { name: /^New recipe/ }).click();
   const dialog = page.getByRole('dialog', { name: 'New recipe' });
   await dialog.getByLabel('Name').fill('Standup digest');

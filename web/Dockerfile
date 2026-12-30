@@ -4,9 +4,15 @@ WORKDIR /site
 COPY web/site/package.json web/site/package-lock.json ./
 RUN npm ci
 COPY web/site ./
-# The home page plays the first sample session.
-COPY web/server/samples.json /server/samples.json
 RUN npm run build
+
+# The app itself, from app/, built for the browser with a sample clinic inside.
+FROM node:22-slim AS app
+WORKDIR /app
+COPY app/package.json app/package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY app ./
+RUN npm run build:web
 
 FROM python:3.13-slim
 WORKDIR /srv
@@ -19,6 +25,7 @@ COPY web/__init__.py web/
 COPY web/server web/server
 COPY web/quality web/quality
 COPY --from=site /site/dist web/site/dist
+COPY --from=app /app/renderer/dist-web web/site/dist
 ARG SEVAWELL_VERSION=
 ENV SEVAWELL_VERSION=$SEVAWELL_VERSION
 USER nobody

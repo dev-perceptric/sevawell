@@ -135,7 +135,7 @@ class DefaultTemplateReportTests(unittest.TestCase):
             mp.write_text("---\n---\n\n## Summary\nx\n", encoding="utf-8")
             out = simple_recorder.generate_default_template_report(
                 mp, "T: hi", None, "en", 1, c, _FakeSummarizer(["## Plan\nrest"]))
-            self.assertEqual(out["template_id"], "slp-session-note")
+            self.assertEqual(out["template_id"], "soap-note")
             self.assertTrue(out["content"].endswith(CLINICAL_REVIEW_NOTICE))
 
     def test_noop_when_default_is_standard(self):

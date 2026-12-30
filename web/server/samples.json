@@ -1,28 +1,143 @@
 [
   {
+    "id": "daniel-blood-pressure",
+    "title": "Daniel R.",
+    "about": "Blood pressure review",
+    "quote": "I have been walking too.",
+    "speakers": {
+      "A": "Clinician",
+      "B": "Daniel"
+    },
+    "turns": [
+      {
+        "speaker": "A",
+        "text": "Morning Daniel. How have the home readings been?"
+      },
+      {
+        "speaker": "B",
+        "text": "Better. I wrote them all down. The average over the two weeks was 138 over 86."
+      },
+      {
+        "speaker": "A",
+        "text": "That is a real improvement. Any headaches, dizziness or chest pain?"
+      },
+      {
+        "speaker": "B",
+        "text": "No, none of that. My ankles get a bit puffy in the evening, but it is gone by morning."
+      },
+      {
+        "speaker": "A",
+        "text": "Thank you, that is useful. It can happen with amlodipine. Let me check you now. That is 146 over 90 today."
+      },
+      {
+        "speaker": "B",
+        "text": "Higher than at home, then."
+      },
+      {
+        "speaker": "A",
+        "text": "A little, and still above where I want it. I would like to go from 5 milligrams of amlodipine to 10, once a day."
+      },
+      {
+        "speaker": "B",
+        "text": "Okay. Is it the same time of day?"
+      },
+      {
+        "speaker": "A",
+        "text": "Same time. If the swelling gets worse or does not settle overnight, call us. And please have a blood test this week, for kidney function and electrolytes."
+      },
+      {
+        "speaker": "B",
+        "text": "I have been walking too. Half an hour, most days."
+      },
+      {
+        "speaker": "A",
+        "text": "Keep that up. We were going to talk about cholesterol, but we will leave that for next time. See you in four weeks, and bring your readings."
+      }
+    ],
+    "notes": {
+      "soap-note": "## Subjective\n\n- Home blood pressure readings average **138/86** over two weeks.\n- No headaches, dizziness or chest pain.\n- Mild ankle swelling in the evenings, gone by morning.\n- Walking for half an hour on most days.\n\n## Objective\n\n- Blood pressure in clinic today: **146/90**.\n\n## Assessment\n\n- Improved, but still above target.\n- Clinician noted that ankle swelling can happen with amlodipine.\n\n## Plan\n\n- Increase amlodipine from 5 mg to 10 mg, once a day, same time.\n- Blood test this week for kidney function and electrolytes.\n- Call if the swelling gets worse or does not settle overnight.\n- Cholesterol was not discussed today. Planned for next visit.\n- Review in four weeks with home readings.",
+      "patient-instructions": "## What We Talked About\n\nYour blood pressure is coming down, and your walking is helping. It is still a little higher than we want, so we are changing your tablet.\n\n## What to Do at Home\n\n1. Take **10 mg of amlodipine** once a day, at the same time as before.\n2. Have your blood test this week.\n3. Keep writing down your blood pressure readings.\n4. Keep walking for half an hour on most days.\n\n## When to Get Help\n\nCall us if your ankle swelling gets worse, or if it has not gone by the morning.\n\n## Next Visit\n\nIn four weeks. Please bring your readings."
+    }
+  },
+  {
     "id": "maya-r-sounds",
     "title": "Maya, age 7",
     "about": "R sounds, with her mum",
     "quote": "Rabbit. Red. Rocket.",
-    "speakers": {"A": "Clinician", "B": "Maya", "C": "Mum"},
+    "speakers": {
+      "A": "Clinician",
+      "B": "Maya",
+      "C": "Mum"
+    },
     "turns": [
-      {"speaker": "A", "text": "Hi Maya, come and sit down. How did the home practice go this week?"},
-      {"speaker": "C", "text": "We did the picture cards four nights out of seven. She got a bit fed up on Thursday, so we stopped early."},
-      {"speaker": "A", "text": "Four nights is great. Has anyone else noticed a change?"},
-      {"speaker": "C", "text": "Her teacher said she could understand Maya reading out loud on Monday without asking her to repeat it. That was a first."},
-      {"speaker": "B", "text": "I read the one about the rabbit."},
-      {"speaker": "A", "text": "You did! Let's warm up with the rabbit then. R at the start of words. Watch my mouth first, then you try. Rabbit."},
-      {"speaker": "B", "text": "Rabbit. Red. Rocket."},
-      {"speaker": "A", "text": "Lovely. That's sixteen out of twenty at the start of words, and I only showed you the mouth shape on the first few. Last week it was twelve out of twenty."},
-      {"speaker": "B", "text": "Is that more?"},
-      {"speaker": "A", "text": "It's four more. Now some sentences. The rabbit ran to the red rocket."},
-      {"speaker": "B", "text": "The wabbit ran to the red wocket."},
-      {"speaker": "A", "text": "Good try. In sentences you had five out of ten, and you needed me to say it first each time. So single words are getting strong, and sentences are still hard."},
-      {"speaker": "C", "text": "Should we be doing R at the end of words too, like car?"},
-      {"speaker": "A", "text": "Not yet. I planned to try that today, but we've run out of time. We'll start it next week."},
-      {"speaker": "A", "text": "For home, do the same cards, ten words, five nights this week. Then two short sentences a night, and you say each one first. Stop if she gets tired."},
-      {"speaker": "C", "text": "Okay. Same time next Tuesday?"},
-      {"speaker": "A", "text": "Same time next Tuesday. Well done, Maya."}
+      {
+        "speaker": "A",
+        "text": "Hi Maya, come and sit down. How did the home practice go this week?"
+      },
+      {
+        "speaker": "C",
+        "text": "We did the picture cards four nights out of seven. She got a bit fed up on Thursday, so we stopped early."
+      },
+      {
+        "speaker": "A",
+        "text": "Four nights is great. Has anyone else noticed a change?"
+      },
+      {
+        "speaker": "C",
+        "text": "Her teacher said she could understand Maya reading out loud on Monday without asking her to repeat it. That was a first."
+      },
+      {
+        "speaker": "B",
+        "text": "I read the one about the rabbit."
+      },
+      {
+        "speaker": "A",
+        "text": "You did! Let's warm up with the rabbit then. R at the start of words. Watch my mouth first, then you try. Rabbit."
+      },
+      {
+        "speaker": "B",
+        "text": "Rabbit. Red. Rocket."
+      },
+      {
+        "speaker": "A",
+        "text": "Lovely. That's sixteen out of twenty at the start of words, and I only showed you the mouth shape on the first few. Last week it was twelve out of twenty."
+      },
+      {
+        "speaker": "B",
+        "text": "Is that more?"
+      },
+      {
+        "speaker": "A",
+        "text": "It's four more. Now some sentences. The rabbit ran to the red rocket."
+      },
+      {
+        "speaker": "B",
+        "text": "The wabbit ran to the red wocket."
+      },
+      {
+        "speaker": "A",
+        "text": "Good try. In sentences you had five out of ten, and you needed me to say it first each time. So single words are getting strong, and sentences are still hard."
+      },
+      {
+        "speaker": "C",
+        "text": "Should we be doing R at the end of words too, like car?"
+      },
+      {
+        "speaker": "A",
+        "text": "Not yet. I planned to try that today, but we've run out of time. We'll start it next week."
+      },
+      {
+        "speaker": "A",
+        "text": "For home, do the same cards, ten words, five nights this week. Then two short sentences a night, and you say each one first. Stop if she gets tired."
+      },
+      {
+        "speaker": "C",
+        "text": "Okay. Same time next Tuesday?"
+      },
+      {
+        "speaker": "A",
+        "text": "Same time next Tuesday. Well done, Maya."
+      }
     ],
     "notes": {
       "slp-session-note": "## Subjective\n\n- Mum reported home practice with picture cards on four of seven nights. One night was stopped early because Maya was \"a bit fed up\".\n- Mum reported that Maya's teacher understood her reading aloud on Monday without asking her to repeat it, which was \"a first\".\n\n## Objective\n\n- **Initial /r/, word level:** 16/20, with the mouth shape modelled on the first few items only. Last week: 12/20.\n- **/r/, sentence level:** 5/10, with a spoken model before each sentence.\n- **Final /r/ (e.g. \"car\"):** Not targeted today. Planned, but there was not enough time.\n\n## Assessment\n\n- Clinician stated that single words are \"getting strong\" and that sentences are \"still hard\".\n\n## Plan\n\n- Start final /r/ next week.\n- Home practice: the same cards, ten words, five nights this week, plus two short sentences a night with an adult saying each one first. Stop if Maya gets tired.\n- Next session: same time next Tuesday.",
@@ -34,23 +149,72 @@
     "title": "Robert, age 68",
     "about": "Finding words after a stroke",
     "quote": "Some days the word just, um, goes.",
-    "speakers": {"A": "Clinician", "B": "Robert", "C": "Ellen"},
+    "speakers": {
+      "A": "Clinician",
+      "B": "Robert",
+      "C": "Ellen"
+    },
     "turns": [
-      {"speaker": "A", "text": "Morning Robert, morning Ellen. How has the talking been since Friday?"},
-      {"speaker": "B", "text": "Better. Some days... some days the word just, um, goes."},
-      {"speaker": "C", "text": "He rang our daughter by himself on Sunday. They talked for about ten minutes."},
-      {"speaker": "B", "text": "I got stuck on the, the thing. For the garden. Hose. But I told her what it does and she got it."},
-      {"speaker": "A", "text": "That's exactly the strategy we practised, describing it when the word won't come. Let's look at some pictures. Tell me what each one is."},
-      {"speaker": "B", "text": "Kettle. Ladder. That's a... you use it for, for paper. Cuts. Scissors."},
-      {"speaker": "A", "text": "Nice, you got yourself there. That's fourteen out of twenty with no help from me, and another four when I gave you the first sound."},
-      {"speaker": "B", "text": "And two I didn't get."},
-      {"speaker": "A", "text": "Two you didn't get, that's right. Next, tell me about making a cup of tea, all the steps."},
-      {"speaker": "B", "text": "Fill the kettle. Switch it on. Put the bag in the cup. Pour the, the water. Then milk."},
-      {"speaker": "A", "text": "All five steps, in order, and only one pause. You're describing things without me reminding you now, and that's the change I was hoping for."},
-      {"speaker": "C", "text": "He does get very tired by the evening. The words are much worse after dinner."},
-      {"speaker": "A", "text": "That's useful to know. Do the practice in the morning, then. Ten pictures a day, and describe any that won't come before you ask Ellen."},
-      {"speaker": "B", "text": "Morning. Yes. Good."},
-      {"speaker": "A", "text": "Next time I'd like to try a phone call together, maybe booking a table. We'll keep to twice a week for now. See you on Friday."}
+      {
+        "speaker": "A",
+        "text": "Morning Robert, morning Ellen. How has the talking been since Friday?"
+      },
+      {
+        "speaker": "B",
+        "text": "Better. Some days... some days the word just, um, goes."
+      },
+      {
+        "speaker": "C",
+        "text": "He rang our daughter by himself on Sunday. They talked for about ten minutes."
+      },
+      {
+        "speaker": "B",
+        "text": "I got stuck on the, the thing. For the garden. Hose. But I told her what it does and she got it."
+      },
+      {
+        "speaker": "A",
+        "text": "That's exactly the strategy we practised, describing it when the word won't come. Let's look at some pictures. Tell me what each one is."
+      },
+      {
+        "speaker": "B",
+        "text": "Kettle. Ladder. That's a... you use it for, for paper. Cuts. Scissors."
+      },
+      {
+        "speaker": "A",
+        "text": "Nice, you got yourself there. That's fourteen out of twenty with no help from me, and another four when I gave you the first sound."
+      },
+      {
+        "speaker": "B",
+        "text": "And two I didn't get."
+      },
+      {
+        "speaker": "A",
+        "text": "Two you didn't get, that's right. Next, tell me about making a cup of tea, all the steps."
+      },
+      {
+        "speaker": "B",
+        "text": "Fill the kettle. Switch it on. Put the bag in the cup. Pour the, the water. Then milk."
+      },
+      {
+        "speaker": "A",
+        "text": "All five steps, in order, and only one pause. You're describing things without me reminding you now, and that's the change I was hoping for."
+      },
+      {
+        "speaker": "C",
+        "text": "He does get very tired by the evening. The words are much worse after dinner."
+      },
+      {
+        "speaker": "A",
+        "text": "That's useful to know. Do the practice in the morning, then. Ten pictures a day, and describe any that won't come before you ask Ellen."
+      },
+      {
+        "speaker": "B",
+        "text": "Morning. Yes. Good."
+      },
+      {
+        "speaker": "A",
+        "text": "Next time I'd like to try a phone call together, maybe booking a table. We'll keep to twice a week for now. See you on Friday."
+      }
     ],
     "notes": {
       "slp-session-note": "## Subjective\n\n- Robert reported that talking is \"better\", but that on some days \"the word just goes\".\n- Ellen reported that Robert phoned their daughter by himself on Sunday and they talked for about ten minutes.\n- Robert reported getting stuck on the word \"hose\" and describing what it does until he was understood.\n- Ellen reported that he gets very tired by the evening and his words are \"much worse after dinner\".\n\n## Objective\n\n- **Picture naming, word level:** 14/20 without help. A further 4 named when given the first sound. 2 not named.\n- **Describing a task (making tea):** all five steps in order, with one pause noted by the clinician.\n\n## Assessment\n\n- Clinician stated that Robert now describes things without being reminded, and that this was the change hoped for.\n\n## Plan\n\n- Home practice: ten pictures a day, in the morning. Describe any word that will not come before asking Ellen.\n- Next session: try a phone call together, such as booking a table.\n- Continue twice a week for now. Next session on Friday.",

@@ -433,7 +433,7 @@ const SegmentRows = React.memo(function SegmentRows({
               className={cn(
                 'max-w-[78%] rounded-2xl px-3 py-1.5 text-sm leading-[1.5]',
                 isYou
-                  ? 'bg-green-100 text-green-950 rounded-br-md dark:bg-green-900/40 dark:text-green-100'
+                  ? 'bg-[color:var(--success-bg)] text-[color:var(--fg-1)] rounded-br-md'
                   : 'bg-neutral-200/80 text-neutral-900 rounded-bl-md dark:bg-neutral-700/60 dark:text-neutral-100'
               )}
             >

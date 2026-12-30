@@ -1,6 +1,6 @@
 import * as React from 'react';
 import {
-  ChefHat,
+  LayoutTemplate,
   ChevronDown,
   Cable,
   Globe,
@@ -15,13 +15,14 @@ import {
   Settings as SettingsIcon,
 } from 'lucide-react';
 import { navigate, rememberNonSettingsRoute, toggleSettings } from '@/lib/router';
-import { cn, isWindows, shortcut } from '@/lib/utils';
+import { cn, isWebDemo, isWindows, shortcut } from '@/lib/utils';
 import { ipc } from '@/lib/ipc';
 import { LucideIcon, IconPicker } from '@/components/IconPicker';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { useUpdateFolderIcon } from '@/hooks/useFolders';
 import { useOrgLogout, useOrgSession, useSharedNotesGate } from '@/hooks/useOrg';
 import { useCommandPalette } from '@/components/CommandPalette';
+import { SevawellMark } from '@/components/SevawellMark';
 import { t } from '@/i18n';
 
 export interface SidebarMeeting {
@@ -320,18 +321,10 @@ export function Sidebar({
             className="inline-flex h-[22px] w-[22px] items-center justify-center"
             style={{ color: 'var(--fg-1)' }}
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 450 450"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="12"
-            >
-              <path d="M209.447 166.845C216.663 178.772 218.44 193.966 219.417 213.035C219.422 213.129 219.42 213.225 219.412 213.319C214.789 263.829 206.174 314.234 212.902 339.223C216.552 352.776 220.264 365.163 222.752 376.169C223.295 378.571 226.99 378.494 227.504 376.086C230.284 363.077 235.173 350.435 238.631 339.223C244.283 320.903 234.784 262.669 231.647 213.178C232.645 196.737 231.398 182.538 241.126 166.845M198.971 149.906C168.786 114.986 141.601 89.6233 93.21 90.3707C44.8194 91.1182 56.9695 115.86 74.0034 131.971C91.0372 148.081 141.627 159.331 184.18 158.423C165.298 159.389 201.563 157.91 131.124 159.87C60.7551 161.828 59.9172 224.098 127.681 209.733C127.81 209.705 127.945 209.663 128.065 209.611C168.511 192.126 188.231 177.43 218.676 143.678M231.647 125.494C278.527 72.0571 171.372 66.055 217.429 124.498C240.809 154.72 227.634 146.076 285.026 191.257C342.419 236.437 456.639 176.062 271.806 158.873C290.471 159.304 302.167 161.07 317.703 157.628C434.433 128.215 403.63 47.4569 282.532 121.508C268.291 131.274 261.97 137.712 252.35 150.155" />
-            </svg>
+            <SevawellMark />
           </span>
           <span
-            className="text-[18px] font-normal"
+            className="text-[18px] font-medium"
             style={{ fontFamily: 'var(--font-serif)', letterSpacing: '-0.02em', color: 'var(--fg-1)' }}
           >
             Sevawell
@@ -419,7 +412,7 @@ export function Sidebar({
             <span className="flex-1 truncate">{t('sidebar.chat')}</span>
           </button>
 
-          <button
+          {!isWebDemo && <button
             type="button"
             className={cn('sb-row', currentRoute === '/connect' && 'active')}
             aria-current={currentRoute === '/connect' ? 'page' : undefined}
@@ -427,13 +420,7 @@ export function Sidebar({
           >
             <Cable className="size-[14px]" />
             <span className="flex-1 truncate">{t('sidebar.connect')}</span>
-            <span
-              className="rounded-full px-1.5 py-px text-[10.5px] font-medium leading-[1.4]"
-              style={{ background: 'var(--surface-sunken)', color: 'var(--fg-2)' }}
-            >
-              {t('sidebar.new')}
-            </span>
-          </button>
+          </button>}
 
           <button
             type="button"
@@ -441,14 +428,8 @@ export function Sidebar({
             aria-current={isCookbooksActive ? 'page' : undefined}
             onClick={() => navigate('/cookbooks')}
           >
-            <ChefHat className="size-[14px]" />
+            <LayoutTemplate className="size-[14px]" />
             <span className="flex-1 truncate">{t('sidebar.cookbooks')}</span>
-            <span
-              className="rounded-full px-1.5 py-px text-[10.5px] font-medium leading-[1.4]"
-              style={{ background: 'var(--surface-sunken)', color: 'var(--fg-2)' }}
-            >
-              {t('sidebar.new')}
-            </span>
           </button>
 
           {sharedNotes.enabled && (
@@ -572,6 +553,9 @@ export function Sidebar({
             CTA, but ONLY for users who've previously connected to an org —
             personal users who have never signed in don't see clutter for a
             feature they don't use. */}
+        {isWebDemo ? (
+          <p className="px-4 pb-4 pt-2 text-[12px] leading-[1.45]" style={{ color: 'var(--fg-2)' }}>{t('sidebar.webDemo')}</p>
+        ) : (
         <div className="flex items-center justify-between gap-2 px-3 py-2">
           {orgSignedIn ? (
             <ProfileChip
@@ -639,6 +623,7 @@ export function Sidebar({
           </Tooltip>
           </div>
         </div>
+        )}
 
         {iconPicker && (
           <IconPicker

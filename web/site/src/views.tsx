@@ -23,11 +23,15 @@ export type Note = { text: string; from: string; checked: boolean; example?: boo
 export type Entry = { id: string; title: string; about: string };
 
 export const FORMATS: Record<string, { name: string; icon: typeof FileText }> = {
-  'slp-session-note': { name: 'Session note', icon: FileText },
-  'slp-evaluation': { name: 'Evaluation', icon: ListChecks },
-  'slp-progress-report': { name: 'Progress report', icon: TrendingUp },
-  'soap-note': { name: 'Clinical visit', icon: Stethoscope },
-  'home-practice': { name: 'Home practice', icon: House },
+  'soap-note': { name: 'Visit note', icon: Stethoscope },
+  'initial-assessment': { name: 'Initial assessment', icon: ListChecks },
+  'progress-note': { name: 'Progress note', icon: TrendingUp },
+  'referral-letter': { name: 'Referral letter', icon: FileText },
+  'patient-instructions': { name: 'Patient instructions', icon: House },
+  'slp-session-note': { name: 'Speech therapy session', icon: FileText },
+  'slp-evaluation': { name: 'Speech therapy evaluation', icon: ListChecks },
+  'slp-progress-report': { name: 'Speech therapy progress', icon: TrendingUp },
+  'home-practice': { name: 'Speech home practice', icon: House },
 };
 export const formatName = (id: string) => FORMATS[id]?.name ?? 'Note';
 const ROLES = ['Clinician', 'Patient', 'Parent or carer', 'Partner', 'Teacher', 'Other'];

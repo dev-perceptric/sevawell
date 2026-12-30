@@ -1,5 +1,6 @@
 import { type CalendarEvent } from '@/lib/ipc';
 import { t } from '@/i18n';
+import { isWebDemo } from '@/lib/utils';
 import { DEFAULT_RECORD_ACCELERATOR, formatAccelerator } from '@/lib/accelerator';
 
 // Pure copy logic for the Home hero. Extracted from Home.tsx so the
@@ -102,7 +103,7 @@ export function heroHeadline(s: HeroState): string {
 export function heroSubtitle(s: HeroState): string {
   const recordShortcut = s.hotkeyLabel ?? DEFAULT_SHORTCUT;
   // Idle/upcoming fallback hint — drops the shortcut clause when the shortcut is off.
-  const idleHint = s.hotkeyEnabled
+  const idleHint = isWebDemo ? t('home.hero.webDemo') : s.hotkeyEnabled
     ? t('home.hero.recordingHint', { shortcut: recordShortcut })
     : t('home.hero.recordingHintNoHotkey');
   if (s.status === 'recording') {

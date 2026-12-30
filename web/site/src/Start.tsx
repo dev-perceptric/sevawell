@@ -13,7 +13,7 @@ import { figure } from './figures/index.js';
 import { Busy, Problem, Tell } from './views';
 
 /** Scenes with no faces: the people in them are models, not Maya or Robert. */
-const PHOTOS: Record<string, string> = { 'maya-r-sounds': '/photos/toys-900.webp' };
+const PHOTOS: Record<string, string> = { 'daniel-blood-pressure': '/photos/talk-900.webp', 'maya-r-sounds': '/photos/toys-900.webp' };
 const MAX_BYTES = 200 * 1024 * 1024;
 
 /** "Name: words" starts a new turn; any other line continues the last one. */
@@ -97,7 +97,7 @@ export function Start({ status, onUnlocked, onSample, onOpen, onBusy, onRecordin
       <Card>
         <CardHeader><h2 className="text-[1.7rem]">Your own session</h2></CardHeader>
         <CardContent className="grid gap-4.5">
-          {!anyLive && <Tell>Recording and pasting will work once the AI accounts are connected to this server. The two sample sessions work now.</Tell>}
+          {!anyLive && <Tell>Recording and pasting will work once the AI accounts are connected to this server. The sample sessions work now.</Tell>}
           {!anyLive && <Drawing />}
           {anyLive && !status.unlocked && <Unlock onUnlocked={onUnlocked} />}
           {anyLive && status.unlocked && <>

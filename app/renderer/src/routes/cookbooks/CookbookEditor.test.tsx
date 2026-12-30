@@ -66,7 +66,7 @@ describe('CookbookEditor delete failure', () => {
     renderTab();
 
     // Open the confirm dialog for the custom cookbook.
-    const del = await screen.findByRole('button', { name: 'Delete cookbook My Custom' });
+    const del = await screen.findByRole('button', { name: 'Delete template My Custom' });
     fireEvent.click(del);
     const confirm = await screen.findByRole('button', { name: 'Delete' });
 
@@ -77,7 +77,7 @@ describe('CookbookEditor delete failure', () => {
     await screen.findByText(/backend exploded/i);
     // ...and the dialog stays open (its title is still present; getByText
     // throws if absent).
-    expect(screen.getByText('Delete cookbook "My Custom"?')).toBeTruthy();
+    expect(screen.getByText('Delete template "My Custom"?')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
 
     // Let any microtasks settle, then assert nothing escaped unhandled.

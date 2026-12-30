@@ -11,22 +11,24 @@ Keep `LICENSE` and `THIRD_PARTY_NOTICES.md` in every copy you distribute.
 
 ## Web version
 
-`web/` holds the website, a browser demo and the server for them. See [web/README.md](web/README.md).
+`web/` holds the website and its server. The demo at app.sevawell.com is this repository's own app
+interface (`app/renderer`) built for the browser, with a sample clinic from `app/web`. See [web/README.md](web/README.md).
 
 ## Clinical notes
 
 | Template | For |
 | --- | --- |
-| Speech Therapy Session (SOAP), the default | A therapy session: targets, cueing, accuracy, plan |
-| Speech Therapy Evaluation | An assessment and its findings |
-| Speech Therapy Progress Report | Progress against each goal |
-| Clinical Visit (SOAP) | Any other visit |
-| Home Practice Handout | A plain-language sheet for families |
+| Visit Note (SOAP), the default | Any visit |
+| Initial Assessment | A new patient: history, findings, goals |
+| Progress Note | What changed, and where each goal stands |
+| Referral Letter | A letter to a colleague |
+| Patient Instructions | A plain-language sheet for the patient or family |
+| Speech Therapy: Session, Evaluation, Progress Report, Home Practice | The same, with targets, cueing and accuracy |
 
 Each template tells the AI not to invent scores, diagnoses or codes, and to write "Not documented"
 where nothing was said. The app adds a reminder to check the draft at the end of each one. An AI can
 still get things wrong, so a clinician must review every note. The templates are in `src/templates.py`, and users can
-edit them in the app under Cookbooks.
+edit them in the app under Templates (called cookbooks in the code).
 
 ## What differs from StenoAI
 
@@ -44,7 +46,7 @@ edit them in the app under Cookbooks.
 - [ ] HIPAA and security review, including encryption of stored notes, access control and audit logs
 - [ ] Decide whether to remove cloud AI, connected apps and the organisation sign-in
 - [ ] Clinicians review the templates against real note requirements
-- [ ] Replace the StenoAI dragonfly icons and pictures (`app/build`, `app/assets`, `brand`)
+- [ ] Replace the StenoAI dragonfly in the installers and tray (`app/build`, `app/assets`, `brand`)
 - [ ] Replace the help links, which still open StenoAI's documentation, and the `website` and `docs` folders
 - [ ] Point the Connect page's agent skill at this repository; it still installs StenoAI's, which looks in
       StenoAI's folder

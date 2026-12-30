@@ -22,6 +22,7 @@ app/build/*
 !app/build/rpm-after-remove.tpl
 develop-eggs/
 dist/
+dist-web/
 downloads/
 eggs/
 .eggs/

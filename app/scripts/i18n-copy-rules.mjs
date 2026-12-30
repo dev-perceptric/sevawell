@@ -127,7 +127,7 @@ export const NON_COPY_PATTERNS = [
   // Symbol-, punctuation- and number-only text: separators, counters, glyphs.
   /^[^\p{L}]+$/u,
   // Product and vendor names are not translated.
-  /^(Steno|stenoai|Ollama|Whisper|Parakeet|OpenAI|Anthropic|Obsidian|macOS|Windows|GitHub|Zapier|Discord)$/,
+  /^(Sevawell|Steno|stenoai|Ollama|Whisper|Parakeet|OpenAI|Anthropic|Obsidian|macOS|Windows|GitHub|Zapier|Discord)$/,
 ];
 
 /** True when `text` is a string a translator would need to see. */

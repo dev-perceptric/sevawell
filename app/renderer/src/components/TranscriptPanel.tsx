@@ -155,7 +155,7 @@ function TranscriptRow({ segment, highlight }: { segment: Segment; highlight: st
           // Granola-style: olive/sage green for self, neutral grey for
           // others. Light/dark variants keep contrast in either theme.
           isYou
-            ? 'bg-green-100 text-green-950 rounded-br-md dark:bg-green-900/40 dark:text-green-100'
+            ? 'bg-[color:var(--success-bg)] text-[color:var(--fg-1)] rounded-br-md'
             : 'bg-neutral-200/80 text-neutral-900 rounded-bl-md dark:bg-neutral-700/60 dark:text-neutral-100',
         )}
       >

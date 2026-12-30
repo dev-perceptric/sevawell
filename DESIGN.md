@@ -240,6 +240,14 @@ components:
     animation: "record-pulse — expanding ring, ~1.5s, the ONLY persistent color motion"
 ---
 
+> **Current look (Sevawell).** The live tokens are in `app/renderer/src/globals.css`
+> and win wherever this older guide differs. In light mode the page is plain white
+> (`--paper-0: #FFFFFF`) and the sidebar keeps the warm `--paper-1: #F5F0EA`.
+> Headings use bold Inter (Host Grotesk is kept for the wordmark), corners are
+> 6 to 12px, notes sit in a table with thin row lines, a note's details are a
+> property list, and each space's own colour appears as a small tag (`.space-tag`).
+
+
 ## Overview
 
 Steno is a desktop meeting-notes app (Electron shell + Python backend). Its

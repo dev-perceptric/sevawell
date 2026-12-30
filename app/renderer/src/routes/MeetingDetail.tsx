@@ -25,6 +25,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { LucideIcon } from '@/components/IconPicker';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SelectPrimitive from '@radix-ui/react-select';
@@ -1565,6 +1566,7 @@ function DetailContent({
           </p>
         )}
 
+        <PageIcon folderId={(meeting.folders ?? info.folders)?.[0]} />
         <h1
           data-testid="meeting-detail-title"
           key={titleKey}
@@ -1673,37 +1675,36 @@ function DetailContent({
           )}
         </h1>
 
-        <div className="flex flex-wrap gap-1.5">
-          {date && <ChipV2 icon={<CalendarIcon className="size-[11px]" />}>{date}</ChipV2>}
-          {duration && <ChipV2 icon={<Clock className="size-[11px]" />}>{duration}</ChipV2>}
-          <FolderPicker
-            summaryFile={summaryFile}
-            assignedFolderIds={meeting.folders ?? meeting.session_info.folders ?? []}
-          />
+        <dl className="mv-props">
+          {date && <Property icon={CalendarIcon} label={t('meeting.property.date')}>{date}</Property>}
+          {duration && <Property icon={Clock} label={t('meeting.property.length')}>{duration}</Property>}
+          <Property icon={FolderIcon} label={t('meeting.property.space')} plain>
+            <FolderPicker
+              summaryFile={summaryFile}
+              assignedFolderIds={meeting.folders ?? meeting.session_info.folders ?? []}
+            />
+          </Property>
           {participants.length > 0 && (
-            <ChipV2 icon={<Users className="size-[11px]" />}>
-              {participants.length === 1
-                ? t('meeting.participantCount.one', { count: participants.length })
-                : t('meeting.participantCount.other', { count: participants.length })}
-            </ChipV2>
+            <Property icon={Users} label={t('meeting.property.people')}>{participants.join(', ')}</Property>
           )}
-          {/* Quiet, non-alarming backup status for org users — a calm
-              metadata chip (not a red alert) that a user can click to retry.
-              The failure is also written to the diagnostic log for support. */}
-          {orgSession.data?.signedIn && backupFailed && (
-            <ChipV2
-              icon={<CloudOff className="size-[11px]" />}
-              onClick={() => void onShareToOrg()}
-              title={
-                backupError
-                  ? t('meeting.backup.failedTooltip', { error: backupError })
-                  : t('meeting.backup.notBackedUpTooltip')
-              }
-            >
-              {isSharing ? t('meeting.backingUp') : t('meeting.notBackedUp')}
-            </ChipV2>
-          )}
-        </div>
+        </dl>
+
+        {/* Quiet, non-alarming backup status for org users — a calm
+            metadata chip (not a red alert) that a user can click to retry.
+            The failure is also written to the diagnostic log for support. */}
+        {orgSession.data?.signedIn && backupFailed && (
+          <ChipV2
+            icon={<CloudOff className="size-[11px]" />}
+            onClick={() => void onShareToOrg()}
+            title={
+              backupError
+                ? t('meeting.backup.failedTooltip', { error: backupError })
+                : t('meeting.backup.notBackedUpTooltip')
+            }
+          >
+            {isSharing ? t('meeting.backingUp') : t('meeting.notBackedUp')}
+          </ChipV2>
+        )}
 
         {titleError && (
           <p className="text-sm" style={{ color: 'var(--danger)' }}>
@@ -2183,7 +2184,7 @@ function NoteViewToggle({
       <div
         role="tablist"
         aria-label={t('meeting.noteViewAria')}
-        className="inline-flex items-stretch overflow-hidden rounded-full"
+        className="inline-flex items-stretch overflow-hidden rounded-md"
         style={{ border: '1px solid var(--border-subtle)', opacity: disabled ? 0.5 : 1 }}
       >
         {/* Left — My notes */}
@@ -2539,6 +2540,39 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
     >
       {children}
     </h2>
+  );
+}
+
+/** The page's icon: its space's own, or a plain page. */
+function PageIcon({ folderId }: { folderId?: string }) {
+  const folder = useFolders().data?.find((f) => f.id === folderId);
+  return (
+    <div aria-hidden="true" style={{ color: folder?.color ?? 'var(--fg-muted)' }}>
+      <LucideIcon name={folder?.icon ?? 'file-text'} size={44} />
+    </div>
+  );
+}
+
+function Property({
+  icon: Icon,
+  label,
+  plain,
+  children,
+}: {
+  icon: React.ComponentType;
+  label: string;
+  /** The value is a control that brings its own padding. */
+  plain?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mv-prop">
+      <dt>
+        <Icon />
+        {label}
+      </dt>
+      <dd className={plain ? undefined : 'mv-prop-text'}>{children}</dd>
+    </div>
   );
 }
 
@@ -2928,8 +2962,12 @@ function FolderPicker({
     <div className="space-y-1">
       <Select value={localFolderId ?? FOLDER_NONE} onValueChange={handleValueChange}>
         <SelectPrimitive.Trigger asChild>
-          <button type="button" className="mv-chip">
-            {currentFolderLabel}
+          <button type="button" className="inline-flex max-w-full rounded-md px-2 py-1 text-left hover:bg-[color:var(--surface-hover)]">
+            {currentFolder ? (
+              <span className="space-tag" style={{ '--tag': currentFolder.color } as React.CSSProperties}>{currentFolder.name}</span>
+            ) : (
+              <span style={{ color: 'var(--fg-2)' }}>{currentFolderLabel}</span>
+            )}
           </button>
         </SelectPrimitive.Trigger>
         <SelectContent align="start">

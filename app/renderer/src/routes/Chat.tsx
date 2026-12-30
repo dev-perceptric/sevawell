@@ -398,7 +398,7 @@ export function Chat() {
                       setInput(BUILTIN_RECIPES[0].prompt);
                       inputRef.current?.focus();
                     }}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] transition-colors hover:bg-[color:var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-primary)]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3.5 text-[13px] transition-colors hover:bg-[color:var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-primary)]"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-raised)', color: 'var(--fg-1)' }}
                   >
                     <Sparkles aria-hidden className="size-[13px]" style={{ color: 'var(--fg-2)' }} />

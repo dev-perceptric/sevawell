@@ -324,7 +324,7 @@ function Toolbar({
           }}
           placeholder={t('cookbooks.search')}
           aria-label={t('cookbooks.search')}
-          className="h-8 w-[210px] rounded-full pl-8 pr-7 text-[13px] [&::-webkit-search-cancel-button]:hidden"
+          className="h-8 w-[210px] rounded-md pl-8 pr-7 text-[13px] [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
@@ -344,7 +344,7 @@ function Toolbar({
       <Select value={category} onValueChange={(v) => onCategory(v as CookbookCategory | 'all')}>
         <SelectTrigger
           aria-label={t('cookbooks.filter')}
-          className="h-8 w-auto min-w-[150px] gap-2 rounded-full px-3 text-[13px]"
+          className="h-8 w-auto min-w-[150px] gap-2 rounded-md px-3 text-[13px]"
         >
           <ListFilter aria-hidden="true" className="size-3.5" style={{ color: 'var(--fg-2)' }} />
           <SelectValue />
@@ -359,7 +359,7 @@ function Toolbar({
         </SelectContent>
       </Select>
       <div
-        className="inline-flex h-8 items-center rounded-full p-0.5"
+        className="inline-flex h-8 items-center rounded-md p-0.5"
         style={{ border: '1px solid hsl(var(--border))' }}
       >
         {VIEWS.map((v) => {
@@ -373,7 +373,7 @@ function Toolbar({
               aria-pressed={active}
               aria-label={v === 'grid' ? t('cookbooks.view.grid') : t('cookbooks.view.list')}
               className={cn(
-                'inline-flex h-full w-8 items-center justify-center rounded-full transition-colors',
+                'inline-flex h-full w-8 items-center justify-center rounded transition-colors',
                 FOCUS_RING,
                 active
                   ? 'bg-[color:var(--surface-active)] text-[color:var(--fg-1)]'
@@ -399,7 +399,7 @@ function CreateMenu({ onCookbook, onRecipe }: { onCookbook: () => void; onRecipe
   return (
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
       <PopoverTrigger asChild>
-        <Button className={cn('h-9 rounded-full pl-4 pr-3.5', FOCUS_RING)} aria-haspopup="menu">
+        <Button className={cn('h-9 rounded-md pl-4 pr-3.5', FOCUS_RING)} aria-haspopup="menu">
           {t('cookbooks.create')}
           <Plus />
         </Button>
@@ -458,7 +458,7 @@ function IntroCard({
       title: t('cookbooks.intro.title'),
       body: t('cookbooks.intro.body'),
       action: (
-        <Button size="sm" onClick={onLearnMore} className={cn('rounded-full px-4', FOCUS_RING)}>
+        <Button size="sm" onClick={onLearnMore} className={cn('rounded-md px-4', FOCUS_RING)}>
           {t('cookbooks.intro.learnMore')}
           <ArrowUpRight />
         </Button>
@@ -470,7 +470,7 @@ function IntroCard({
       title: t('cookbooks.intro.recipeTitle'),
       body: t('cookbooks.intro.recipeBody'),
       action: (
-        <Button size="sm" onClick={onShowRecipes} className={cn('rounded-full px-4', FOCUS_RING)}>
+        <Button size="sm" onClick={onShowRecipes} className={cn('rounded-md px-4', FOCUS_RING)}>
           {t('cookbooks.intro.seeRecipes')}
           <ChevronRight />
         </Button>
@@ -524,7 +524,7 @@ function IntroCard({
               </p>
               <div className="mt-6 flex items-center gap-2">
                 {slide.action}
-                <Button size="sm" variant="ghost" onClick={onDismiss} className={cn('rounded-full px-4', FOCUS_RING)}>
+                <Button size="sm" variant="ghost" onClick={onDismiss} className={cn('rounded-md px-4', FOCUS_RING)}>
                   {t('cookbooks.intro.dismiss')}
                 </Button>
               </div>
@@ -742,7 +742,7 @@ function RowArrow({ dir, disabled, onClick }: { dir: 1 | -1; disabled: boolean; 
       disabled={disabled}
       aria-label={dir === 1 ? t('cookbooks.featured.next') : t('cookbooks.featured.prev')}
       className={cn(
-        'inline-flex size-8 items-center justify-center rounded-full transition-colors hover:bg-[color:var(--surface-hover)] disabled:opacity-35 disabled:hover:bg-transparent',
+        'inline-flex size-8 items-center justify-center rounded-md transition-colors hover:bg-[color:var(--surface-hover)] disabled:opacity-35 disabled:hover:bg-transparent',
         FOCUS_RING,
       )}
       style={{ border: '1px solid hsl(var(--border))', color: 'var(--fg-1)' }}
@@ -1090,7 +1090,7 @@ function EmptyMine({ onCreate }: { onCreate: () => void }) {
       <p className="mt-1 max-w-[380px] text-[13px]" style={{ color: 'var(--fg-2)' }}>
         {t('cookbooks.empty.mineHint')}
       </p>
-      <Button size="sm" onClick={onCreate} className={cn('mt-5 rounded-full px-4', FOCUS_RING)}>
+      <Button size="sm" onClick={onCreate} className={cn('mt-5 rounded-md px-4', FOCUS_RING)}>
         {t('cookbooks.create')}
         <Plus />
       </Button>

@@ -1,5 +1,7 @@
-import { AudioLines, Folder as FolderIcon, Loader2 } from 'lucide-react';
-import type { Meeting } from '@/lib/ipc';
+import type { CSSProperties } from 'react';
+import { t } from '@/i18n';
+import { AudioLines, FileText, Loader2 } from 'lucide-react';
+import type { Folder, Meeting } from '@/lib/ipc';
 import { navigate } from '@/lib/router';
 import { useMeetingsList } from '@/lib/meetingsListContext';
 import { stripReasoning } from '@/lib/markdown';
@@ -7,10 +9,23 @@ import { isLiveRowFile } from '@/lib/liveMeetingRow';
 
 interface PreviousRowProps {
   meeting: Meeting;
-  folderName?: string;
+  folder?: Folder;
 }
 
-export function PreviousRow({ meeting, folderName }: PreviousRowProps) {
+/** The column names above a run of PreviousRows. */
+export function NotesHead() {
+  return (
+    <div className="notes-cols notes-head" aria-hidden="true">
+      <span>{t('notesTable.name')}</span>
+      <span>{t('meeting.property.space')}</span>
+      <span className="notes-wide">{t('meeting.property.people')}</span>
+      <span className="notes-wide">{t('meeting.property.length')}</span>
+      <span className="text-right">{t('notesTable.time')}</span>
+    </div>
+  );
+}
+
+export function PreviousRow({ meeting, folder }: PreviousRowProps) {
   const info = meeting.session_info;
   const when = formatTime(info.processed_at ?? info.updated_at);
   const duration = formatDuration(info.duration_seconds);
@@ -36,7 +51,7 @@ export function PreviousRow({ meeting, folderName }: PreviousRowProps) {
 
   return (
     <div
-      className="group relative flex cursor-pointer items-center justify-between py-[10px] -mx-3 px-3 rounded-lg transition-colors hover:bg-[color:var(--surface-hover)]"
+      className="notes-cols notes-row"
       data-testid="previous-row"
       data-recording={isLive ? 'true' : undefined}
       data-processing={isProcessing ? 'true' : undefined}
@@ -57,68 +72,20 @@ export function PreviousRow({ meeting, folderName }: PreviousRowProps) {
         }
       }}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        {/* Letter avatar — the note title's first initial, native-macOS-style.
-            Still paper+ink with no per-note colour: notes are told apart by
-            title + preview, not an arbitrary hash colour (which read as
-            meaningful and collided with the reserved status hues). */}
-        <div
-          aria-hidden="true"
-          className="flex size-9 flex-shrink-0 items-center justify-center rounded-lg text-[15px] font-medium"
-          style={{ background: 'var(--surface-sunken)', color: 'var(--fg-2)' }}
-        >
-          {title.charAt(0).toUpperCase()}
-        </div>
-        
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <div
-              className="truncate text-[13.5px] font-medium tracking-[-0.005em]"
-              style={{ color: 'var(--fg-1)' }}
-            >
-              {title}
-            </div>
-            {isLive && <LiveBadge />}
-            {isProcessing && <ProcessingBadge />}
-          </div>
-          
-          {(folderName || participants > 0 || showPreview) && (
-            <div
-              className="flex items-center gap-1.5 truncate text-[12px] font-medium"
-              style={{ color: 'var(--fg-muted)' }}
-            >
-              {folderName && (
-                <>
-                  <span className="flex items-center gap-1">
-                    <FolderIcon className="size-3" />
-                    {folderName}
-                  </span>
-                  {(participants > 0 || showPreview) && <span className="opacity-40">·</span>}
-                </>
-              )}
-              {participants > 0 && (
-                <>
-                  <span>
-                    {participants} {participants === 1 ? 'person' : 'people'}
-                  </span>
-                  {showPreview && <span className="opacity-40">·</span>}
-                </>
-              )}
-              {showPreview && (
-                <span className="truncate">{preview}</span>
-              )}
-            </div>
-          )}
-        </div>
+      <div className="flex min-w-0 items-center gap-2">
+        <FileText aria-hidden="true" className="size-4 flex-shrink-0" style={{ color: 'var(--fg-muted)' }} />
+        <span className="truncate font-medium" title={showPreview ? preview : undefined}>{title}</span>
+        {isLive && <LiveBadge />}
+        {isProcessing && <ProcessingBadge />}
       </div>
-      
-      <div
-        className="flex flex-col items-end gap-1.5 pl-4 text-[12.5px] tabular-nums"
-        style={{ color: 'var(--fg-2)' }}
-      >
-        {/* "Now" only for the synthetic live row. A note being reprocessed is
-            flagged is_processing too, but it was recorded when it was. */}
-        <span>{isLiveRowFile(info.summary_file) ? 'Now' : (when ?? '')}</span>
+      <div className="min-w-0">
+        {folder && (
+          <span className="space-tag align-middle" style={{ '--tag': folder.color } as CSSProperties}>{folder.name}</span>
+        )}
+      </div>
+      <span className="notes-meta notes-wide">{participants > 0 ? participants : ''}</span>
+      <span className="notes-meta notes-wide flex items-center gap-1">
+        {duration}
         {/* Original audio still on disk. Shown only when present, never as a
             crossed-out "missing" marker: keep_recordings defaults off, so
             absence is the normal case and flagging it on most rows would be
@@ -127,21 +94,19 @@ export function PreviousRow({ meeting, folderName }: PreviousRowProps) {
             speaker review — the actions that silently disappear once the
             audio is gone. Sits beside the duration because both describe
             the recording rather than the note. */}
-        {(duration || (!isSynthetic && meeting.has_audio)) && (
-          <span className="flex items-center gap-1 text-[11.5px] opacity-70">
-            {!isSynthetic && meeting.has_audio && (
-              <AudioLines
-                className="size-3"
-                aria-label="Original audio still available"
-                data-testid="previous-row-has-audio"
-              >
-                <title>Original audio still available</title>
-              </AudioLines>
-            )}
-            {duration}
-          </span>
+        {!isSynthetic && meeting.has_audio && (
+          <AudioLines
+            className="size-3"
+            aria-label="Original audio still available"
+            data-testid="previous-row-has-audio"
+          >
+            <title>Original audio still available</title>
+          </AudioLines>
         )}
-      </div>
+      </span>
+      {/* "Now" only for the synthetic live row. A note being reprocessed is
+          flagged is_processing too, but it was recorded when it was. */}
+      <span className="notes-meta text-right">{isLiveRowFile(info.summary_file) ? 'Now' : (when ?? '')}</span>
     </div>
   );
 }

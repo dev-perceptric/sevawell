@@ -95,7 +95,7 @@ export function AppShell({
                notes column. */
             style={{ scrollbarGutter: 'stable' }}
           >
-            <div className="mx-auto w-full max-w-[720px] px-10 pb-36 pt-7">
+            <div className="mx-auto w-full max-w-[840px] px-5 sm:px-10 pb-36 pt-7">
               {children}
             </div>
           </div>
@@ -114,7 +114,7 @@ export function AppShell({
               className="mv-dock-inner"
               /* Match the notes column: same max-width and side padding so the
                  composer pill is centered to the notes content. */
-              style={{ maxWidth: 720, width: '100%', margin: '0 auto', padding: '0 40px' }}
+              style={{ maxWidth: 840, width: '100%', margin: '0 auto', padding: '0 clamp(20px, 4vw, 40px)' }}
             >
               {askBarSlot}
             </div>

@@ -3,7 +3,7 @@ import { Calendar, ChevronLeft, ChevronRight, RefreshCw, Search, X } from 'lucid
 import { cn } from '@/lib/utils';
 import { MeetingsShell } from '@/components/MeetingsShell';
 import { UpcomingCard } from '@/components/home/UpcomingCard';
-import { PreviousRow } from '@/components/home/PreviousRow';
+import { NotesHead, PreviousRow } from '@/components/home/PreviousRow';
 import { Button } from '@/components/ui/button';
 import { WelcomeEmpty } from '@/components/home/WelcomeEmpty';
 import { ShortcutKeys } from '@/components/ShortcutKeys';
@@ -17,7 +17,7 @@ import {
 import { useFolders } from '@/hooks/useFolders';
 import { useRecordHotkeySetting } from '@/hooks/useSettings';
 import { DEFAULT_RECORD_ACCELERATOR, formatAccelerator } from '@/lib/accelerator';
-import { ipc, type CalendarEvent, type Meeting } from '@/lib/ipc';
+import { ipc, type CalendarEvent, type Folder, type Meeting } from '@/lib/ipc';
 import { pickInProgressEvent } from '@/lib/calendar';
 import { heroHeadline, heroSubtitle } from '@/lib/hero';
 import { searchNotes } from '@/lib/noteSearch';
@@ -56,11 +56,10 @@ export function Home({ mode }: HomeProps) {
     navigate('/recording');
   };
 
-  const folderName = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const f of folders.data ?? []) map.set(f.id, f.name);
-    return map;
-  }, [folders.data]);
+  const foldersById = React.useMemo(
+    () => new Map((folders.data ?? []).map((f) => [f.id, f])),
+    [folders.data],
+  );
 
   // 60-second tick so the upcoming filter below re-evaluates and
   // events whose end time has passed roll off the list without
@@ -739,10 +738,12 @@ export function Home({ mode }: HomeProps) {
                 </Button>
               </div>
             ) : (
-              groups.map((g) => (
+              <div className="notes-table">
+              <NotesHead />
+              {groups.map((g) => (
                 <div key={g.label}>
                   <div
-                    className="pb-2 pt-4 text-[11.5px] font-medium tracking-[0.02em]"
+                    className="px-2 pb-1.5 pt-5 text-[13px] font-medium"
                     style={{ color: 'var(--fg-2)' }}
                   >
                     {g.label}
@@ -752,12 +753,13 @@ export function Home({ mode }: HomeProps) {
                       <PreviousRow
                         key={m.session_info.summary_file}
                         meeting={m}
-                        folderName={firstFolderName(m, folderName)}
+                        folder={firstFolder(m, foldersById)}
                       />
                     ))}
                   </div>
                 </div>
-              ))
+              ))}
+              </div>
             )}
           </section>
         </>
@@ -776,13 +778,12 @@ interface SectionHeadProps {
 function SectionHead({ title, count, action, isSerif }: SectionHeadProps) {
   return (
     <div
-      className="mb-3.5 flex items-baseline justify-between pb-2.5"
-      style={{ borderBottom: '1px solid var(--border-subtle)' }}
+      className="mb-2.5 flex items-baseline justify-between"
     >
       <div className="flex items-baseline gap-2.5">
         <h2
           className={cn(
-            isSerif ? "text-[22px]" : "text-sm font-medium tracking-[-0.005em]"
+            isSerif ? "text-[22px]" : "text-base font-semibold tracking-[-0.01em]"
           )}
           style={{ color: 'var(--fg-1)', fontFamily: isSerif ? 'var(--font-serif)' : 'var(--font-sans)' }}
         >
@@ -838,13 +839,10 @@ function AllDayInline({ events, expanded, onToggle }: AllDayInlineProps) {
   );
 }
 
-function firstFolderName(
-  m: Meeting,
-  folderName: Map<string, string>,
-): string | undefined {
+function firstFolder(m: Meeting, foldersById: Map<string, Folder>): Folder | undefined {
   const id = m.folders?.[0] ?? m.session_info.folders?.[0];
   if (!id) return undefined;
-  return folderName.get(id);
+  return foldersById.get(id);
 }
 
 interface Group {

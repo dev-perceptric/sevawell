@@ -296,7 +296,7 @@ export function ChatConversation({ sessionId }: ChatConversationProps) {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="ml-1 inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[13px] transition-colors hover:bg-[color:var(--surface-hover)]"
+                  className="ml-1 inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-[13px] transition-colors hover:bg-[color:var(--surface-hover)]"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     color: 'var(--fg-1)',

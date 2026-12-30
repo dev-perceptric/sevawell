@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { MeetingsShell } from '@/components/MeetingsShell';
-import { PreviousRow } from '@/components/home/PreviousRow';
+import { NotesHead, PreviousRow } from '@/components/home/PreviousRow';
 import { useMeetings } from '@/hooks/useMeetings';
 import { useFolders, useUpdateFolderIcon } from '@/hooks/useFolders';
 import { LucideIcon, IconPicker } from '@/components/IconPicker';
@@ -82,7 +82,7 @@ export function FolderDetail({ folderId }: FolderDetailProps) {
           </div>
 
           <section>
-            <div className="mb-3.5 flex items-baseline justify-between pb-2.5">
+            <div className="mb-2.5 flex items-baseline justify-between">
               <div className="flex items-baseline gap-2.5">
                 <h2
                   className="text-sm font-medium tracking-[-0.005em]"
@@ -134,11 +134,13 @@ export function FolderDetail({ folderId }: FolderDetailProps) {
                 </Button>
               </div>
             ) : (
-              <div>
+              <div className="notes-table">
+                <NotesHead />
                 {filtered.map((m) => (
                   <PreviousRow
                     key={m.session_info.summary_file}
                     meeting={m}
+                    folder={folder}
                   />
                 ))}
               </div>

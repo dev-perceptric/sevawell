@@ -40,7 +40,7 @@ function Design() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{COLOURS.map(([name, key, use]) => <div key={key}>
           <div className="h-20 rounded-xl border" style={{ background: `var(--${key})` }} /><p className="mt-2 font-display font-medium">{name}</p><p className="text-sm text-muted-foreground">{use}</p></div>)}</div>
       </Part>
-      <Part name="Type" about="Host Grotesk for headings and buttons. Inter for everything that is read.">
+      <Part name="Type" about="Commissioner for headings. Hanken Grotesk for everything that is read.">
         <p className="font-display text-5xl font-medium tracking-[-.03em]">Give every patient your full attention.</p>
         <p className="font-display text-2xl font-medium tracking-[-.02em]">Clinical documentation, from session to record</p>
         <p>Mum reported home practice with picture cards on four of seven nights.</p>

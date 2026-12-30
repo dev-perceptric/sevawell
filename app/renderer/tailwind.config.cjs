@@ -16,8 +16,8 @@ module.exports = {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'Segoe UI', 'sans-serif'],
-        serif: ['Ovo', 'Georgia', 'serif'],
+        sans: ['Hanken Grotesk Variable', '-apple-system', 'Segoe UI', 'sans-serif'],
+        serif: ['Commissioner Variable', 'Hanken Grotesk Variable', 'sans-serif'],
         mono: ['JetBrains Mono', 'SF Mono', 'Menlo', 'monospace'],
       },
       colors: {

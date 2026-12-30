@@ -37,7 +37,7 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 /* Each line of a sample session, and what the note made of it. */
 .fields { list-style: none; margin: clamp(36px, 4.4vw, 64px) 0 0; padding: 0; }
 .fields li { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.15fr) minmax(0, 1.15fr); gap: 20px clamp(28px, 4vw, 64px); align-items: center; padding: clamp(22px, 2.4vw, 34px) 0; border-top: 1px solid var(--border); }
-.fields h3 { font: 500 clamp(1.5rem, 2.3vw, 2.1rem)/1.15 var(--font-display); letter-spacing: -.02em; }
+.fields h3 { font: 400 clamp(1.5rem, 2.3vw, 2.1rem)/1.15 var(--font-display); letter-spacing: -.035em; }
 .fields blockquote { margin: 0; font-size: 1.1rem; line-height: 1.45; color: var(--muted-foreground); }
 .fields blockquote::before { content: '“'; }
 .fields blockquote::after { content: '”'; }
@@ -49,7 +49,7 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 .tour article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: clamp(28px, 5vw, 80px); align-items: center; margin-top: clamp(64px, 8vw, 120px); }
 .tour article:nth-of-type(even) { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
 .tour article:nth-of-type(even) img { order: -1; }
-.tour article h3, .notice h3 { font: 500 clamp(1.6rem, 2.4vw, 2.2rem)/1.16 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+.tour article h3, .notice h3 { font: 400 clamp(1.6rem, 2.4vw, 2.2rem)/1.16 var(--font-display); letter-spacing: -.035em; text-wrap: balance; }
 .tour article p { margin-top: 14px; color: var(--muted-foreground); font-size: 1.1rem; }
 
 .steps { list-style: none; margin: clamp(36px, 4vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 64px); }

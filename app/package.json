@@ -87,8 +87,8 @@
     "vitest": "^2.1.9"
   },
   "dependencies": {
-    "@fontsource-variable/host-grotesk": "^6.0.0",
-    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/commissioner": "^6.0.2",
+    "@fontsource-variable/hanken-grotesk": "^6.0.2",
     "@modelcontextprotocol/client": "^2.1.0",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-popover": "^1.1.15",

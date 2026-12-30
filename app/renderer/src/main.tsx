@@ -1,8 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
-import '@fontsource-variable/host-grotesk';
-import '@fontsource-variable/inter';
+import '@fontsource-variable/commissioner';
+import '@fontsource-variable/hanken-grotesk';
 import './globals.css';
 import { App } from './App';
 import { isMac, isWindows } from './lib/utils';

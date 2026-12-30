@@ -325,7 +325,7 @@ export function Sidebar({
           </span>
           <span
             className="text-[18px] font-medium"
-            style={{ fontFamily: 'var(--font-brand)', letterSpacing: '-0.02em', color: 'var(--fg-1)' }}
+            style={{ fontFamily: 'var(--font-serif)', letterSpacing: '-0.02em', color: 'var(--fg-1)' }}
           >
             Sevawell
           </span>

@@ -7,7 +7,7 @@ Nappy's photos are CC0 (https://nappy.co/license).
 
 | File in `public/photos` | Name on Burst |
 | --- | --- |
-| `visit`, `blur-visit` | smiling-dentist |
+| `blur-visit` | smiling-dentist |
 | `talk` | dentist-and-patient |
 | `clinician` | healthcare-professional |
 | `doctor` | a-doctor-smiles-while-holding-her-clipboard |

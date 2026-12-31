@@ -20,30 +20,60 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 .hero { padding-top: clamp(28px, 2.6vw, 40px); text-align: center; display: grid; justify-items: center; }
 .hero h1 { font-size: clamp(2.45rem, 5vw, 4.6rem); }
 .hero .lead { font-size: clamp(1.1rem, 1.5vw, 1.3rem); color: var(--muted-foreground); max-width: 37em; margin: 14px 0 20px; }
-.hero > :is(h1, .lead, .row) { animation: rise .8s cubic-bezier(.2, .7, .2, 1) backwards; }
-.hero > .lead { animation-delay: .1s; }
-.hero > .row { animation-delay: .18s; }
-.stage { width: 100%; margin-top: clamp(26px, 2.2vw, 34px); display: grid; text-align: left; }
-.stage .photo { grid-area: 1 / 1; width: 100%; height: clamp(420px, 46vw, 640px); object-fit: cover; object-position: 50% 38%; border-radius: 30px; display: block; }
-.screen { grid-area: 1 / 1; position: relative; width: min(1120px, 100% - clamp(20px, 6vw, 112px)); margin: clamp(190px, 18.5vw, 270px) auto 0; }
-:is(picture, article) img { display: block; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 0 0 1px rgb(16 38 31 / .1), 0 40px 90px -34px rgb(16 38 31 / .42); }
-.tabs { margin: 26px auto 0; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 5px; background: var(--muted); border-radius: 15px; }
-.tabs button { border: 0; background: none; cursor: pointer; min-height: 44px; padding: 8px 18px; border-radius: 11px; font: 500 1rem/1.2 var(--font-display); color: var(--muted-foreground); }
-.tabs button:hover { color: var(--foreground); }
-.tabs [aria-selected=true], .tabs [aria-selected=true]:hover { background: var(--foreground); color: #fff; }
-.says { color: var(--muted-foreground); margin-top: 14px; }
+/* The headline leads, the rest follow closer and closer behind, and the app fades in where it stands. */
+.hero > :is(h1, .lead, .row, .player) { --rise: 14px; animation: rise .6s var(--ease-out) backwards; }
+.hero > .lead { --rise: 9px; animation-delay: .08s; }
+.hero > .row { --rise: 6px; animation-delay: .14s; }
+.hero > .player { --rise: 0; animation-delay: .1s; }
+:is(.screen picture, .formats picture, article) img { display: block; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 0 0 1px rgb(16 38 31 / .1), 0 40px 90px -34px rgb(16 38 31 / .42); }
+
+/* The tour: a recording of the real app, with a button for each step. src/landing.tsx plays it. */
+.player { width: min(1200px, 100%); margin-top: clamp(28px, 2.8vw, 44px); text-align: left; }
+.screen { position: relative; }
+.screen video { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 16px; }
+.toggle { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 44px; padding: 6px 16px 6px 12px; border: 0; border-radius: var(--radius); background: var(--muted); color: var(--foreground); font: 500 1rem/1.2 var(--font-display); transition: transform 160ms var(--ease-out); }
+.toggle[hidden] { display: none; }
+.toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.toggle .play { fill: currentColor; stroke-width: 1.4; }
+.toggle.playing .play, .toggle:not(.playing) .pause { display: none; }
+.toggle span { min-width: 2.9em; text-align: left; }
+.chapters { list-style: none; margin: 26px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(8px, 1.8vw, 26px); }
+.chapters button { display: grid; align-content: start; width: 100%; height: 100%; padding: 0 0 8px; border: 0; background: none; text-align: left; color: var(--muted-foreground); transition: color 200ms ease; }
+.chapters i { display: block; height: 4px; border-radius: 4px; background: var(--border); overflow: clip; }
+.chapters u { display: block; height: 100%; border-radius: inherit; background: var(--success); transform: translateX(-101%); }
+.chapters b { display: block; margin-top: 14px; font: 500 1.16rem/1.3 var(--font-display); letter-spacing: -.01em; }
+.chapters span { display: block; margin-top: 3px; font-size: .97rem; line-height: 1.42; }
+.chapters [aria-current] { color: var(--foreground); }
+@media (hover: hover) and (pointer: fine) { .chapters button:hover { color: var(--foreground); } }
+
+.says { display: flex; align-items: center; justify-content: center; gap: 10px 18px; margin-top: 22px; color: var(--muted-foreground); }
 
 .intro { margin-top: 18px; font-size: 1.15rem; color: var(--muted-foreground); max-width: 38em; }
-/* Each line of a sample session, and what the note made of it. */
-.fields { list-style: none; margin: clamp(36px, 4.4vw, 64px) 0 0; padding: 0; }
-.fields li { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.15fr) minmax(0, 1.15fr); gap: 20px clamp(28px, 4vw, 64px); align-items: center; padding: clamp(22px, 2.4vw, 34px) 0; border-top: 1px solid var(--border); }
-.fields h3 { font: 400 clamp(1.5rem, 2.3vw, 2.1rem)/1.15 var(--font-display); letter-spacing: -.035em; }
-.fields blockquote { margin: 0; font-size: 1.1rem; line-height: 1.45; color: var(--muted-foreground); }
-.fields blockquote::before { content: '“'; }
-.fields blockquote::after { content: '”'; }
-.fields div { background: #fff; border-radius: 16px; padding: 16px 20px 18px; box-shadow: var(--shadow-panel); }
-.fields b { font: 600 .92rem/1.3 var(--font-display); color: var(--success); }
-.fields p { margin-top: 4px; line-height: 1.42; }
+/* A panel for each kind of care, in the colour its space has in the app. */
+.care, .around ul { list-style: none; margin: clamp(36px, 4.4vw, 64px) 0 0; padding: 0; display: grid; gap: clamp(16px, 1.7vw, 24px); }
+.care { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.care li, .around li { display: flex; flex-direction: column; border-radius: 26px; padding: clamp(24px, 2.8vw, 40px); padding-bottom: 0; overflow: clip; }
+.care h3, .around h3 { font: 400 clamp(1.5rem, 2.1vw, 1.95rem)/1.16 var(--font-display); letter-spacing: -.035em; }
+.care h3 + p, .around h3 + p { margin-top: 8px; font-size: 1.06rem; color: color-mix(in oklab, var(--foreground) 76%, transparent); max-width: 30em; }
+.primary { background: #dcece6; }
+.physio { background: #fae3d8; }
+.mental { background: #e7e2f4; }
+.speech { background: #dce7f5; }
+.care img, .around img { display: block; height: auto; }
+.pair { display: grid; margin-top: 26px; }
+.said { margin-left: auto; width: 82%; border-radius: 14px; box-shadow: var(--shadow-panel); }
+.wrote { width: 92%; margin-top: 18px; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 1px rgb(16 38 31 / .07); }
+
+.around { padding-top: 0; }
+.around ul { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.around li { background: var(--muted); }
+.around img { margin-top: 28px; box-shadow: var(--shadow-panel); object-fit: cover; object-position: 0 0; }
+.day, .pdf { grid-column: span 7; }
+.own, .find { grid-column: span 5; }
+.day img { width: calc(100% + 60px); max-width: none; flex: 1 0 430px; height: 430px; border-radius: 14px 0 0; }
+.own img { width: 86%; margin-inline: auto; border-radius: 14px 14px 0 0; }
+.find img { width: 100%; margin-bottom: 40px; border-radius: 14px; }
+.pdf img { width: 82%; height: 310px; margin-inline: auto; border-radius: 6px 6px 0 0; }
 
 .tour { padding-top: 0; }
 .tour article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: clamp(28px, 5vw, 80px); align-items: center; margin-top: clamp(64px, 8vw, 120px); }
@@ -84,8 +114,7 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 .faq a { text-decoration: underline; text-underline-offset: 3px; }
 .faq details p { padding: 0 40px 24px 0; color: var(--muted-foreground); max-width: 42em; }
 
-@media (prefers-reduced-motion: reduce) { .hero > :is(h1, .lead, .row) { animation: none; } }
-@keyframes rise { from { opacity: 0; transform: translateY(26px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } }
 
 .end { position: relative; border-radius: 34px; overflow: clip; display: grid; margin-bottom: clamp(40px, 5vw, 72px); }
 .end img { grid-area: 1 / 1; width: 100%; height: clamp(520px, 52vw, 700px); object-fit: cover; object-position: 50% 12%; }
@@ -104,21 +133,29 @@ footer p:last-child { max-width: 62em; }
   .top .wrap { grid-template-columns: 1fr auto; }
   .tour article, .tour article:nth-of-type(even), .formats .wrap, .faq { grid-template-columns: minmax(0, 1fr); }
   .tour article:nth-of-type(even) img { order: 0; }
-  .fields li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fields h3 { grid-column: 1 / -1; }
+  .care { grid-template-columns: minmax(0, 1fr); }
+  .around li { grid-column: 1 / -1; }
   .formats picture { width: 100%; }
 }
 @media (max-width: 700px) {
-  .stage .photo, .notice, .end { border-radius: 22px; }
+  .notice, .end { border-radius: 22px; }
   .hero br { display: none; }
-  .stage .photo { height: 380px; object-position: 34% 0; }
-  .screen { width: min(320px, 100% - 40px); margin-top: 250px; }
-  picture { max-width: 340px; margin-inline: auto; }
-  .formats picture { width: 100%; }
-  picture img { border-radius: 26px; }
-  .tabs button { padding: 8px 12px; }
-  .fields li, .places, .steps, .notice { grid-template-columns: minmax(0, 1fr); }
-  .fields li { gap: 12px; }
+  .screen { width: min(340px, 100%); margin-inline: auto; }
+  .screen video { border-radius: 26px; }
+  .chapters { margin-top: 20px; }
+  .chapters b { margin-top: 10px; font-size: .97rem; }
+  .chapters button { min-height: 44px; }
+  .chapters span { display: none; }
+  .care li, .around li { border-radius: 20px; }
+  .said, .wrote { width: 100%; }
+  .says { flex-direction: column; align-items: flex-start; }
+  .around img { height: auto; }
+  .day img { width: 560px; flex: none; }
+  .own img { width: 100%; }
+  .pdf img { width: 100%; }
+  .screen picture, .formats picture { max-width: 340px; margin-inline: auto; }
+  .screen img, .formats picture img { border-radius: 26px; }
+  .places, .steps, .notice { grid-template-columns: minmax(0, 1fr); }
   .steps { gap: 28px; }
   .steps li { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: 18px; }
   .steps .figure { grid-row: 1 / 3; margin: 0; }

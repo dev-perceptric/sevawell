@@ -7,7 +7,7 @@
 <meta name="description" content="Sevawell turns a visit into a structured clinical note for you to review. For primary care, physiotherapy, mental health, speech therapy and more.">
 <meta property="og:title" content="Give every patient your full attention.">
 <meta property="og:description" content="An AI scribe for every kind of clinician. Each visit becomes a structured note for you to review.">
-<meta property="og:image" content="https://sevawell.com/photos/visit-1800.webp">
+<meta property="og:image" content="https://sevawell.com/app-shots/share.jpg">
 <meta name="theme-color" content="#fcfaf7">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/src/landing.css">
@@ -26,27 +26,53 @@
   <h1>Give every patient <br>your full attention.</h1>
   <p class="lead">Sevawell is an AI scribe for clinicians. It listens to the visit and drafts a structured note, so you can look at the person in front of you and check the paperwork afterwards.</p>
   <div class="row"><a class="btn" href="/app/">Open the demo</a><a class="btn warm" href="#how">See how it works</a></div>
-  <div class="stage">
-    <img class="photo" src="/photos/visit-1800.webp" srcset="/photos/visit-900.webp 900w, /photos/visit-1800.webp 1800w" sizes="(max-width: 1400px) 100vw, 1360px" width="1800" height="1200" alt="A clinician in a white coat smiling at the person she is treating." fetchpriority="high">
+  <div class="player" id="tour">
     <div class="screen">
-      <div role="tabpanel" id="view-note" aria-labelledby="tab-note"><picture><source media="(max-width: 700px)" srcset="/app-shots/note-phone.webp" width="780" height="1400"><img src="/app-shots/note-1120.webp" srcset="/app-shots/note-1120.webp 1120w, /app-shots/note-2240.webp 2240w" sizes="(max-width: 1300px) 92vw, 1120px" width="2240" height="1400" alt="A visit note in Sevawell, with subjective, objective, assessment and plan sections for a blood pressure review."></picture></div>
-      <div role="tabpanel" id="view-transcript" aria-labelledby="tab-transcript" hidden><picture><source media="(max-width: 700px)" srcset="/app-shots/transcript-phone.webp" width="780" height="1400"><img src="/app-shots/transcript-1120.webp" srcset="/app-shots/transcript-1120.webp 1120w, /app-shots/transcript-2240.webp 2240w" sizes="(max-width: 1300px) 92vw, 1120px" width="2240" height="1400" alt="The same visit with its transcript open over the note, showing who said what and when." loading="lazy"></picture></div>
-      <div role="tabpanel" id="view-family" aria-labelledby="tab-family" hidden><picture><source media="(max-width: 700px)" srcset="/app-shots/family-phone.webp" width="780" height="1400"><img src="/app-shots/family-1120.webp" srcset="/app-shots/family-1120.webp 1120w, /app-shots/family-2240.webp 2240w" sizes="(max-width: 1300px) 92vw, 1120px" width="2240" height="1400" alt="The same visit written as plain-language instructions for the patient to take home." loading="lazy"></picture></div>
-      <div role="tabpanel" id="view-ask" aria-labelledby="tab-ask" hidden><picture><source media="(max-width: 700px)" srcset="/app-shots/ask-phone.webp" width="780" height="1400"><img src="/app-shots/ask-1120.webp" srcset="/app-shots/ask-1120.webp 1120w, /app-shots/ask-2240.webp 2240w" sizes="(max-width: 1300px) 92vw, 1120px" width="2240" height="1400" alt="A chat in Sevawell answering a question about a patient’s knee from the session notes." loading="lazy"></picture></div>
+      <picture><source media="(max-width: 700px)" srcset="/tour/phone.webp" width="780" height="1440"><img src="/tour/desktop.webp" width="2240" height="1400" alt="Sevawell’s home screen, with a list of recent sessions and a New note button." fetchpriority="high"></picture>
     </div>
+    <ol class="chapters">
+      <li><button type="button" data-step="listen"><i aria-hidden="true"><u></u></i><b>Listen</b><span>Press New note and talk. The words appear as you go.</span></button></li>
+      <li><button type="button" data-step="note"><i aria-hidden="true"><u></u></i><b>Note</b><span>When you stop, Sevawell drafts the note for you to check.</span></button></li>
+      <li><button type="button" data-step="patient"><i aria-hidden="true"><u></u></i><b>Patient</b><span>The same visit becomes plain steps to take home.</span></button></li>
+      <li><button type="button" data-step="share"><i aria-hidden="true"><u></u></i><b>Share</b><span>Copy the note into your records, or save it as a PDF.</span></button></li>
+      <li><button type="button" data-step="ask"><i aria-hidden="true"><u></u></i><b>Ask</b><span>Ask a question, and it answers from your own notes.</span></button></li>
+    </ol>
+    <div class="says"><button type="button" class="toggle" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14M16 5v14"/><path class="play" d="M8 5l11 7-11 7z"/></svg><span>Pause</span></button><p>This is the real app, recorded with a made-up visit. Everyone you see in it is made up too.</p></div>
   </div>
-  <div class="tabs" role="tablist" aria-label="Screens from the app"><button type="button" role="tab" id="tab-note" aria-controls="view-note" aria-selected="true">The note</button><button type="button" role="tab" id="tab-transcript" aria-controls="view-transcript" aria-selected="false" tabindex=-1>The transcript</button><button type="button" role="tab" id="tab-family" aria-controls="view-family" aria-selected="false" tabindex=-1>For the patient</button><button type="button" role="tab" id="tab-ask" aria-controls="view-ask" aria-selected="false" tabindex=-1>Ask a question</button></div>
-  <p class="says">These are real screens from Sevawell. Daniel and the other patients are made up.</p>
 </section>
 
 <section class="wrap band" id="fields">
   <h2>One app for many kinds of care.</h2>
-  <p class="intro">A blood pressure review and a therapy session need different notes. Here’s what was said in four sample sessions, and the line each one became.</p>
-  <ul class="fields">
-    <li><h3>Primary care</h3><blockquote>I would like to go from 5 milligrams of amlodipine to 10, once a day.</blockquote><div><b>Plan</b><p>Increase amlodipine from 5 mg to 10 mg, once a day, same time.</p></div></li>
-    <li><h3>Physiotherapy</h3><blockquote>That is 118 degrees. Two weeks ago it was 104.</blockquote><div><b>Today’s session</b><p>Knee bend: 118°. Two weeks ago: 104°.</p></div></li>
-    <li><h3>Mental health</h3><blockquote>I used the thought record three times, and it did slow things down.</blockquote><div><b>Since last visit</b><p>Used the thought record three times and said it “did slow things down”.</p></div></li>
-    <li><h3>Speech therapy</h3><blockquote>That is sixteen out of twenty. Last week it was twelve.</blockquote><div><b>Objective</b><p>R at the start of words: 16/20. Last week: 12/20.</p></div></li>
+  <p class="intro">A blood pressure review and a therapy session need different notes. Here are four sample sessions in the app, each with what was said on top and the note it became below.</p>
+  <ul class="care">
+    <li class="primary">
+      <h3>Primary care</h3><p>Daniel’s dose goes up, and the change lands in his plan.</p>
+      <div class="pair">
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/primary-phone-said.webp" width="580" height="624"><img class="said" src="/app-shots/primary-said.webp" width="1020" height="624" alt="The transcript, where the clinician says they would like to go from 5 milligrams of amlodipine to 10, once a day." loading="lazy"></picture>
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/primary-phone-note.webp" width="760" height="1320"><img class="wrote" src="/app-shots/primary-note.webp" width="1200" height="1080" alt="Daniel’s visit note. The plan says: increase amlodipine from 5 mg to 10 mg, once a day, same time." loading="lazy"></picture>
+      </div>
+    </li>
+    <li class="physio">
+      <h3>Physiotherapy</h3><p>Amara’s knee is measured out loud, next to last time’s number.</p>
+      <div class="pair">
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/physio-phone-said.webp" width="580" height="624"><img class="said" src="/app-shots/physio-said.webp" width="1020" height="624" alt="The transcript, where the clinician says the bend is 118 degrees and was 104 two weeks ago." loading="lazy"></picture>
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/physio-phone-note.webp" width="760" height="1320"><img class="wrote" src="/app-shots/physio-note.webp" width="1200" height="1080" alt="Amara’s progress note. Today’s session says: knee bend 118°, two weeks ago 104°." loading="lazy"></picture>
+      </div>
+    </li>
+    <li class="mental">
+      <h3>Mental health</h3><p>Priya’s own words are kept, inside quotation marks.</p>
+      <div class="pair">
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/mental-phone-said.webp" width="580" height="624"><img class="said" src="/app-shots/mental-said.webp" width="1020" height="624" alt="The transcript, where Priya says she used the thought record three times, and it did slow things down." loading="lazy"></picture>
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/mental-phone-note.webp" width="760" height="1320"><img class="wrote" src="/app-shots/mental-note.webp" width="1200" height="1080" alt="Priya’s progress note, which says she used the thought record three times and said it “did slow things down”." loading="lazy"></picture>
+      </div>
+    </li>
+    <li class="speech">
+      <h3>Speech therapy</h3><p>Maya’s scores are written down, and gaps say “Not documented.”</p>
+      <div class="pair">
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/speech-phone-said.webp" width="580" height="624"><img class="said" src="/app-shots/speech-said.webp" width="1020" height="624" alt="The transcript, where the clinician says Maya scored sixteen out of twenty, up from twelve last week." loading="lazy"></picture>
+        <picture><source media="(max-width: 700px)" srcset="/app-shots/speech-phone-note.webp" width="760" height="1320"><img class="wrote" src="/app-shots/speech-note.webp" width="1200" height="1080" alt="Maya’s speech therapy note. The objective says: R at the start of words 16/20, last week 12/20." loading="lazy"></picture>
+      </div>
+    </li>
   </ul>
 </section>
 
@@ -59,7 +85,7 @@
   </ol>
   <article>
     <div><h3>Check any line against what was said.</h3><p>AI can mishear a word or a number, so the full transcript stays one click away from the note. If something never came up in the visit, the note says “Not documented” and leaves the gap for you.</p></div>
-    <img src="/app-shots/transcript-close.webp" width="1320" height="876" alt="The transcript panel open over a visit note, with the clinician’s and patient’s words in separate bubbles." loading="lazy">
+    <img src="/app-shots/transcript-close.webp" width="1280" height="722" alt="The transcript panel open over a visit note, with the clinician’s and patient’s words in separate bubbles." loading="lazy">
   </article>
   <article>
     <div><h3>Send people home with clear next steps.</h3><p>One visit can become more than one document. The same conversation can give you a clinical note for the record and plain-language instructions for the patient, so they don’t have to remember it all.</p></div>
@@ -69,6 +95,16 @@
     <div><h3>Ask instead of searching.</h3><p>Before a follow-up, try asking how someone was doing last time. Sevawell answers from your own session notes, which saves you opening each one.</p></div>
     <img src="/app-shots/ask-close.webp" width="1320" height="565" alt="A question about Amara’s knee, answered with her knee bend, pain score and exercise days." loading="lazy">
   </article>
+</section>
+
+<section class="wrap band around" id="around">
+  <h2>And everything around the note.</h2>
+  <ul>
+    <li class="day"><h3>See your day in one place.</h3><p>Every session is on the home screen with its space, length and time, so you can pick up where you left off.</p><img src="/app-shots/day.webp" width="2000" height="1280" alt="The home screen, listing sessions from today and earlier in the week." loading="lazy"></li>
+    <li class="own"><h3>Jot things down as you talk.</h3><p>Your own notes sit above the live transcript, which is handy for anything you’d rather not say out loud.</p><img src="/app-shots/own-notes.webp" width="1200" height="1400" alt="A visit being recorded, with two typed notes above the live transcript." loading="lazy"></li>
+    <li class="find"><h3>Find any session.</h3><p>Try one word you remember. Search looks for it in the name and summary of every session.</p><img src="/app-shots/search.webp" width="1240" height="402" alt="A search for the word week, with the sessions that mention it." loading="lazy"></li>
+    <li class="pdf"><h3>Hand over a clean copy.</h3><p>Any note can be saved as a PDF, so it’s ready to print or attach.</p><img src="/app-shots/pdf.webp" width="1224" height="1584" alt="Daniel’s visit note as a printed page." loading="lazy"></li>
+  </ul>
 </section>
 
 <section class="formats" id="formats"><div class="wrap">

@@ -1,0 +1,16 @@
+{
+  "desktop": {
+    "listen": 0,
+    "note": 13.09,
+    "patient": 18.96,
+    "share": 26.26,
+    "ask": 30.13
+  },
+  "phone": {
+    "listen": 0,
+    "note": 11.76,
+    "patient": 17.54,
+    "share": 24.64,
+    "ask": 28.24
+  }
+}

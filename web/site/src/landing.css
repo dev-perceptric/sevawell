@@ -84,11 +84,11 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 
 /* One visit, start to finish. It plays once when it comes into view; without the script it is all there. */
 .flow { position: relative; margin-top: clamp(36px, 4vw, 56px); padding: clamp(24px, 3.4vw, 52px); border-radius: 26px; background: #dcece6; }
-.flow ol { --gap: clamp(44px, 4.6vw, 68px); list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--gap); }
-.flow li { position: relative; display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+.flow ol { counter-reset: step; --gap: clamp(44px, 4.6vw, 68px); list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--gap); }
+.flow li { counter-increment: step; position: relative; display: grid; grid-row: span 3; grid-template-rows: subgrid; }
 .scene { min-height: 380px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .flow h3 { margin-top: 26px; font: 400 clamp(1.35rem, 1.8vw, 1.65rem)/1.2 var(--font-display); letter-spacing: -.03em; }
-.flow h3::before { content: counter(list-item) '. '; color: var(--success); }
+.flow h3::before { content: counter(step) '. '; color: var(--success); }
 .flow h3 + p { margin-top: 8px; color: color-mix(in oklab, var(--foreground) 76%, transparent); }
 .talk p { max-width: 88%; align-self: flex-start; padding: 9px 14px; border-radius: 17px 17px 17px 4px; background: #fff; font-size: .98rem; line-height: 1.4; }
 .talk .you { align-self: flex-end; border-radius: 17px 17px 4px 17px; background: var(--success); color: #fff; }

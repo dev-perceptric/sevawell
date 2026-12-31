@@ -279,7 +279,7 @@ test('README demo tour', async ({ launchApp }) => {
   await d.pause(1100);
 
   mark('chat');
-  // 4. Chat: the dragonfly, "/" recipes filtered by typing, then a charted answer.
+  // 4. Chat: the mark, "/" recipes filtered by typing, then a charted answer.
   await d.click(page.getByRole('button', { name: 'Chat', exact: true }).first());
   const input = page.getByRole('textbox', { name: 'Ask about your notes' });
   await expect(input).toBeVisible();

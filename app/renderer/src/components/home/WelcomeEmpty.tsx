@@ -33,7 +33,7 @@ export interface WelcomeCalendar {
 /**
  * Home with no notes yet: a welcome card in the Cookbooks style (serif
  * headline, the one primary action, the quick-start keys, the consent line;
- * the dragonfly on an ink cover) and a row of ways to start, each an action
+ * the mark on an ink cover) and a row of ways to start, each an action
  * that already exists elsewhere in the app.
  */
 export function WelcomeEmpty({
@@ -242,7 +242,7 @@ const FANNED: { id: string; category: CookbookCategory; rot: number; x: number; 
   { id: 'home-welcome-b', category: 'everyday', rot: 10, x: 58, y: 12 },
 ];
 
-/** The dragonfly on a paper card, fanned over two covers on an ink plate. */
+/** The mark on a paper card, fanned over two covers on an ink plate. */
 function WelcomeArt() {
   return (
     <div aria-hidden="true" className="relative order-1 h-[210px] overflow-hidden md:order-2 md:h-auto md:min-h-[260px]">

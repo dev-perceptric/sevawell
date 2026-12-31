@@ -1,10 +1,10 @@
 import { test, expect } from '../fixtures/electron';
 
 /**
- * T1 — the Chat page's dragonfly mascot: shown under the greeting, flapping
+ * T1 — the Chat page's mascot: shown under the greeting, flapping
  * (float animation) while idle, and settled while the user types.
  */
-test('the dragonfly sits under the greeting and settles while typing', async ({ launchApp }, testInfo) => {
+test('the mark sits under the greeting and settles while typing', async ({ launchApp }, testInfo) => {
   const { page } = await launchApp({ mockIpc: true });
   await page.evaluate(() => { window.location.hash = '#/chat'; });
   const mascot = page.getByTestId('chat-mascot').locator('.steno-mascot');

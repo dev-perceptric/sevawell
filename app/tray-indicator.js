@@ -28,7 +28,7 @@ function formatTrayElapsed(totalSeconds) {
 }
 
 // The title shown beside the tray icon. Empty when nothing is recording, so
-// the idle menu bar is just the dragonfly.
+// the idle menu bar is just the mark.
 function buildTrayRecordingTitle({ recording, paused, elapsedSeconds }) {
   if (!recording) return '';
   const time = formatTrayElapsed(elapsedSeconds);

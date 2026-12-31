@@ -318,7 +318,7 @@ export function Sidebar({
         <div className="flex items-center gap-[9px] px-4 pb-2.5 pt-3.5">
           <span
             aria-hidden="true"
-            className="inline-flex h-[22px] w-[22px] items-center justify-center"
+            className="inline-flex h-6 w-6 items-center justify-center"
             style={{ color: 'var(--fg-1)' }}
           >
             <SevawellMark />

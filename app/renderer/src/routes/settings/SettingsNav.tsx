@@ -173,7 +173,7 @@ export function SettingsNav({ activeTab, onSelect, onBack, version }: SettingsNa
       </div>
 
       {/* Nav-rail header — back-to-app control + "Settings" label, playing
-          the same role the Brand row (dragonfly + "Steno") plays in the main
+          the same role the Brand row (mark + "Sevawell") plays in the main
           Sidebar. Lives here instead of the content header so the content
           header is just the active tab's own title. */}
       <div className="flex items-center gap-2 px-2 pb-2.5 pt-1">

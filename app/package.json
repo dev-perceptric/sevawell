@@ -178,7 +178,7 @@
       }
     ],
     "mac": {
-      "icon": "build/icon-dragonfly.icns",
+      "icon": "build/icon.icns",
       "category": "public.app-category.productivity",
       "minimumSystemVersion": "14.4.0",
       "target": [

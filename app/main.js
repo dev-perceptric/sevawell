@@ -2592,7 +2592,7 @@ function getTrayIconPath(recording) {
 let trayShowsRecordingIcon = false;
 
 // macOS shows the recording state as a small red dot + timer in the tray title
-// (see syncTrayRecordingIndicator), so the icon stays the plain dragonfly
+// (see syncTrayRecordingIndicator), so the icon stays the plain mark
 // there. Windows and Linux have no tray title and use the dotted icon.
 function wantsRecordingIcon(recording) {
   return recording && process.platform !== 'darwin';
@@ -3205,7 +3205,7 @@ if (!gotSingleInstanceLock) {
     // already get this icon via electron-builder's `mac.icon` setting.
     if (!app.isPackaged && process.platform === 'darwin' && app.dock) {
       try {
-        app.dock.setIcon(path.join(__dirname, 'build', 'icon-dragonfly.icns'));
+        app.dock.setIcon(path.join(__dirname, 'build', 'icon.icns'));
       } catch (e) {
         console.error('Failed to set dev dock icon:', e.message);
       }

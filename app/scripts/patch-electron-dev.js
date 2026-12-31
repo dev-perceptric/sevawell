@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Rebrands the Electron.app bundle that npm pulls into node_modules so dev
-// runs show "Sevawell Dev" with the dragonfly icon in the dock, Cmd+Tab, and
+// runs show "Sevawell Dev" with the Sevawell icon in the dock, Cmd+Tab, and
 // menu bar instead of the default "Electron" + atom logo. Runs as a
 // postinstall hook so a fresh `npm install` always re-applies the patch.
 
@@ -9,8 +9,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const APP_NAME = 'Sevawell Dev';
-const ICON_SOURCE = path.join(__dirname, '..', 'build', 'icon-dragonfly.icns');
-const ICON_FILENAME = 'icon-dragonfly.icns';
+const ICON_SOURCE = path.join(__dirname, '..', 'build', 'icon.icns');
+const ICON_FILENAME = 'icon.icns';
 
 const electronAppDir = path.join(
   __dirname,

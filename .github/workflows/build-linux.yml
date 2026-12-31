@@ -341,7 +341,7 @@ jobs:
                 exit 1
               fi
               chmod 755 "$SANDBOX"
-              rpm -V stenoai
+              rpm -V sevawell
               test -x /opt/Sevawell/sevawell
               test "$(cat /opt/Sevawell/resources/package-type)" = rpm
               test -x "$(readlink -f /usr/bin/stenoai)"
@@ -366,7 +366,7 @@ jobs:
               # the command must survive that.
               dnf reinstall -y "/packages/$1"
               test -x "$(readlink -f /usr/bin/stenoai)"
-              dnf remove -y stenoai
+              dnf remove -y sevawell
               test ! -e /opt/Sevawell
               test ! -L /usr/bin/stenoai
             ' bash "$(basename "$RPM")"

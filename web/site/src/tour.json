@@ -2,15 +2,15 @@
   "desktop": {
     "listen": 0,
     "note": 13.15,
-    "patient": 19.08,
-    "share": 26.36,
-    "ask": 30.21
+    "patient": 19.01,
+    "share": 26.31,
+    "ask": 30.15
   },
   "phone": {
     "listen": 0,
-    "note": 11.71,
-    "patient": 17.48,
+    "note": 11.74,
+    "patient": 17.49,
     "share": 24.59,
-    "ask": 28.17
+    "ask": 28.15
   }
 }

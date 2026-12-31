@@ -20,6 +20,14 @@ const CARE = {
   speech: ['Maya, age 7', 'That is sixteen out of twenty'],
 };
 
+/** The notes that are printed, by the name of their picture. */
+const PAPERS = {
+  pdf: 'Daniel R., blood',
+  'paper-assessment': 'George M., new patient',
+  'paper-progress': 'Priya S., therapy',
+  'paper-referral': 'Helen T., shoulder',
+};
+
 /** A time zone where it is about ten in the morning, so the clock in the app fits a clinic's day. */
 const morning = () => {
   const ahead = 10 - new Date().getUTCHours();
@@ -100,9 +108,9 @@ const morning = () => {
       await page.waitForTimeout(6500);
       await keep(page, 'own-notes');
     },
-    async () => {
+    ...Object.entries(PAPERS).map(([name, who]) => async () => {
       const page = await open(1000, 900);
-      await page.getByText('Daniel R., blood').first().click();
+      await page.getByText(who).first().click();
       await page.waitForTimeout(900);
       await page.evaluate(() => {
         const append = document.body.append.bind(document.body);
@@ -119,11 +127,11 @@ const morning = () => {
       await print.route('**/__pdf', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html>${html}` }));
       await print.goto(`${base}/__pdf`);
       await print.waitForTimeout(700);
-      const pdf = path.join(dir, 'note.pdf');
+      const pdf = path.join(dir, `${name}.pdf`);
       await print.pdf({ path: pdf, preferCSSPageSize: true, printBackground: true });
-      execFileSync('pdftoppm', ['-png', '-r', '144', '-f', '1', '-l', '1', '-singlefile', pdf, path.join(dir, 'pdf')]);
-      webp(path.join(dir, 'pdf.png'), 'pdf');
-    },
+      execFileSync('pdftoppm', ['-png', '-r', '144', '-f', '1', '-l', '1', '-singlefile', pdf, path.join(dir, name)]);
+      webp(path.join(dir, `${name}.png`), name);
+    }),
   ];
   // The picture people see when the page is shared.
   rest.push(async () => {

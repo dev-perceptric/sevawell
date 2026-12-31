@@ -1,0 +1,262 @@
+"""Accounts and saved notes, in one SQLite file on the server.
+
+Every note is encrypted before it is written, with a key that lives in .env and
+not beside the file, so a copy of the file alone shows nobody's notes. Each row
+is tied to its owner: a row moved to another account no longer opens.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Optional
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+SESSION_SECONDS = 12 * 60 * 60
+IDLE_SECONDS = 60 * 60
+KINDS = ("note", "doc")
+MAX_RECORDS = 20_000
+_ID = re.compile(r"[A-Za-z0-9_.-]{1,100}")
+# The list of notes shows titles and summaries, so it leaves the long parts out.
+_LONG = ("transcript", "diarised_text", "reports")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  password TEXT NOT NULL, accepted REAL NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created REAL NOT NULL, seen REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS records (
+  user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, id TEXT NOT NULL,
+  version INTEGER NOT NULL, updated REAL NOT NULL, body BLOB NOT NULL, PRIMARY KEY (user, kind, id));
+CREATE TABLE IF NOT EXISTS access (
+  at REAL NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, record TEXT NOT NULL, address TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS access_by_user ON access (user, at);
+"""
+
+
+class StoreError(Exception):
+    """The saved data cannot be opened. The message is for whoever runs the server."""
+
+
+class Conflict(Exception):
+    """The record was changed somewhere else first."""
+
+
+# Each hash needs 32 MB of memory for a moment, so only a few run at once.
+_hashing = threading.BoundedSemaphore(3)
+
+
+def hash_password(password: str, salt: Optional[bytes] = None) -> str:
+    salt = salt or secrets.token_bytes(16)
+    with _hashing:
+        digest = hashlib.scrypt(password.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=32)
+    return f"{salt.hex()}${digest.hex()}"
+
+
+def password_matches(password: str, saved: str) -> bool:
+    return hmac.compare_digest(hash_password(password, bytes.fromhex(saved.partition("$")[0])), saved)
+
+
+_NOBODY = hash_password(secrets.token_hex(16))
+
+
+def clean_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Store:
+    def __init__(self, folder: str, key: str) -> None:
+        try:
+            raw = base64.b64decode(key, validate=True)
+        except ValueError:
+            raw = b""
+        if len(raw) != 32:
+            raise StoreError("SEVAWELL_DATA_KEY must be 32 bytes in base64. install.sh makes one.")
+        self._cipher = AESGCM(raw)
+        self._lock = threading.RLock()
+        path = Path(folder) / "sevawell.db"
+        try:
+            self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+            path.chmod(0o600)
+            # secure_delete writes zeros over what is deleted.
+            self._db.executescript(
+                "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000;" + SCHEMA)
+        except (sqlite3.Error, OSError) as error:
+            raise StoreError(f"{path} cannot be opened: {error}") from error
+        self._check_key()
+
+    def close(self) -> None:
+        self._db.close()
+
+    def _check_key(self) -> None:
+        with self._lock:
+            row = self._db.execute("SELECT value FROM meta WHERE name='key'").fetchone()
+            if not row:
+                self._db.execute("INSERT INTO meta VALUES ('key', ?)", (self._seal("key", {"ok": True}),))
+                return
+        try:
+            self._open("key", row[0])
+        except InvalidTag as error:
+            raise StoreError(
+                "SEVAWELL_DATA_KEY is not the key these notes were saved with. Put the old key back in web/.env.") from error
+
+    def _seal(self, place: str, body: dict) -> bytes:
+        nonce = secrets.token_bytes(12)
+        return nonce + self._cipher.encrypt(nonce, json.dumps(body, ensure_ascii=False).encode(), place.encode())
+
+    def _open(self, place: str, sealed: bytes) -> dict:
+        return json.loads(self._cipher.decrypt(sealed[:12], sealed[12:], place.encode()))
+
+    def _run(self, sql: str, values: tuple = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._db.execute(sql, values).fetchall()
+
+    def note_access(self, user: str, action: str, record: str = "", address: str = "") -> None:
+        self._run("INSERT INTO access VALUES (?, ?, ?, ?, ?)", (time.time(), user, action, record, address))
+
+    def recent_access(self, user: str, limit: int = 200) -> list[dict]:
+        rows = self._run("SELECT at, action, record, address FROM access WHERE user=? ORDER BY at DESC LIMIT ?", (user, limit))
+        return [dict(zip(("at", "action", "record", "address"), row)) for row in rows]
+
+    # Accounts
+
+    def create_user(self, email: str, name: str, password: str) -> Optional[str]:
+        """The new account's id, or None if the email already has one."""
+        user, now = secrets.token_hex(12), time.time()
+        saved = hash_password(password)
+        try:
+            self._run("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)", (user, clean_email(email), name.strip(), saved, now, now))
+        except sqlite3.IntegrityError:
+            return None
+        return user
+
+    def find_user(self, email: str, password: str) -> Optional[str]:
+        rows = self._run("SELECT id, password FROM users WHERE email=?", (clean_email(email),))
+        # An unknown email takes as long as a wrong password, so neither gives the other away.
+        matches = password_matches(password, rows[0][1] if rows else _NOBODY)
+        return rows[0][0] if rows and matches else None
+
+    def check_password(self, user: str, password: str) -> bool:
+        rows = self._run("SELECT password FROM users WHERE id=?", (user,))
+        return bool(rows) and password_matches(password, rows[0][0])
+
+    def set_password(self, user: str, password: str) -> None:
+        """Also signs the account out everywhere."""
+        saved = hash_password(password)
+        with self._lock:
+            self._run("UPDATE users SET password=? WHERE id=?", (saved, user))
+            self._run("DELETE FROM sessions WHERE user=?", (user,))
+
+    def delete_user(self, user: str) -> None:
+        with self._lock:
+            self._run("DELETE FROM users WHERE id=?", (user,))
+            self._run("DELETE FROM access WHERE user=?", (user,))
+            # Without this, deleted notes would wait in the write-ahead file.
+            self._run("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    # Signed-in browsers. Only a hash of each token is kept.
+
+    def start_session(self, user: str) -> str:
+        token, now = secrets.token_urlsafe(32), time.time()
+        with self._lock:
+            self._run("DELETE FROM sessions WHERE created < ? OR seen < ?", (now - SESSION_SECONDS, now - IDLE_SECONDS))
+            self._run("INSERT INTO sessions VALUES (?, ?, ?, ?)", (_token_hash(token), user, now, now))
+        return token
+
+    def session_user(self, token: str) -> Optional[dict]:
+        if not token:
+            return None
+        now, hashed = time.time(), _token_hash(token)
+        rows = self._run(
+            "SELECT u.id, u.email, u.name, s.seen FROM sessions s JOIN users u ON u.id = s.user "
+            "WHERE s.token=? AND s.created >= ? AND s.seen >= ?", (hashed, now - SESSION_SECONDS, now - IDLE_SECONDS))
+        if not rows:
+            return None
+        if now - rows[0][3] > 30:
+            self._run("UPDATE sessions SET seen=? WHERE token=?", (now, hashed))
+        return dict(zip(("id", "email", "name"), rows[0]))
+
+    def end_session(self, token: str) -> None:
+        self._run("DELETE FROM sessions WHERE token=?", (_token_hash(token),))
+
+    # Records
+
+    @staticmethod
+    def valid(kind: str, record: str) -> bool:
+        return kind in KINDS and bool(_ID.fullmatch(record))
+
+    def list_records(self, user: str, kind: str, full: bool = False) -> list[dict]:
+        found = []
+        for record, version, body in self._run("SELECT id, version, body FROM records WHERE user=? AND kind=? ORDER BY updated DESC", (user, kind)):
+            opened = self._open(f"{user}/{kind}/{record}", body)
+            if not full:
+                opened = {k: v for k, v in opened.items() if k not in _LONG}
+            found.append({"id": record, "version": version, "body": opened})
+        return found
+
+    def read_record(self, user: str, kind: str, record: str) -> Optional[dict]:
+        rows = self._run("SELECT version, body FROM records WHERE user=? AND kind=? AND id=?", (user, kind, record))
+        return {"id": record, "version": rows[0][0], "body": self._open(f"{user}/{kind}/{record}", rows[0][1])} if rows else None
+
+    def write_record(self, user: str, kind: str, record: str, version: int, body: dict) -> int:
+        """Saves over `version` (0 for a new record) and returns the new version."""
+        sealed, now = self._seal(f"{user}/{kind}/{record}", body), time.time()
+        with self._lock:
+            if version:
+                saved = self._run("UPDATE records SET version=version+1, updated=?, body=? "
+                                  "WHERE user=? AND kind=? AND id=? AND version=? RETURNING version",
+                                  (now, sealed, user, kind, record, version))
+                if not saved:
+                    raise Conflict
+                return saved[0][0]
+            if self._run("SELECT count(*) FROM records WHERE user=?", (user,))[0][0] >= MAX_RECORDS:
+                raise ValueError("This account is full.")
+            try:
+                self._run("INSERT INTO records VALUES (?, ?, ?, 1, ?, ?)", (user, kind, record, now, sealed))
+            except sqlite3.IntegrityError as error:
+                raise Conflict from error
+            return 1
+
+    def delete_record(self, user: str, kind: str, record: str) -> bool:
+        with self._lock:
+            gone = self._run("DELETE FROM records WHERE user=? AND kind=? AND id=? RETURNING id", (user, kind, record))
+            self._run("PRAGMA wal_checkpoint(TRUNCATE)")
+        return bool(gone)
+
+
+def main(arguments: list[str]) -> int:
+    """python -m web.server.store reset-password EMAIL, for somebody who forgot theirs."""
+    if len(arguments) != 2 or arguments[0] != "reset-password":
+        print("Usage: python -m web.server.store reset-password EMAIL")
+        return 2
+    store = Store(os.environ.get("SEVAWELL_DATA_DIR", ""), os.environ.get("SEVAWELL_DATA_KEY", ""))
+    rows = store._run("SELECT id FROM users WHERE email=?", (clean_email(arguments[1]),))
+    if not rows:
+        print("No account has that email.")
+        return 1
+    password = secrets.token_urlsafe(12)
+    store.set_password(rows[0][0], password)
+    store.note_access(rows[0][0], "password reset on the server")
+    print(f"New password: {password}\nSign in with it, then choose your own under Account.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

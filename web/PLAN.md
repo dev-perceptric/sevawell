@@ -4,10 +4,9 @@ Written 28 December 2026. Prices and rules were read from each company's own pag
 
 ## Where we are
 
-Live now: the website, the real app interface with a sample clinic (all specialties), the studio with
-three sample sessions, and the design system.
-The AI that writes notes and the AI that turns speech into text are built, but no
-account is connected, so neither has been tried for real.
+Built: the website, the app with accounts, recording, live words, transcripts, notes, chat and saved
+notes, the demo with a sample clinic, the studio with three sample sessions, and the design system.
+The AI has been tested with a stand-in only, until the first real keys are added.
 
 **Rule for every step: made-up sessions only until step 4 is finished.**
 
@@ -25,19 +24,18 @@ account is connected, so neither has been tried for real.
 
 ### 2. Accounts and saved sessions
 
-- Personal logins with a second step, password reset, and automatic sign-out.
-- Sign-ins that survive an update, now that updates go live by themselves.
-- A database for clients, sessions, transcripts and notes. Each clinician sees only their own.
-- Encrypted storage and daily backups that we have practised restoring.
-- A record of who opened, changed or deleted what. Deleting really deletes.
-- Recordings are deleted once the transcript is ready.
+- Built: personal logins, password reset by the owner, automatic sign-out, and sign-ins that survive an update.
+- Built: saved notes, transcripts and chats. Each clinician sees only their own.
+- Built: encrypted storage, a record of who opened, changed or deleted what, and real deletion.
+- Built: recordings are never saved, and are deleted at AssemblyAI once the transcript is ready.
+- To do: a second sign-in step, and password reset by email.
+- To do: daily backups that we have practised restoring.
 - **Done when:** two test clinicians can work for a week and neither can see the other's sessions.
 
 ### 3. The daily tools clinicians expect
 
-- PDF export and printing.
-- Their own note formats.
-- Search, and a page for each client with past sessions and goals.
+- Built: PDF export, their own note formats, and search.
+- A page for each client with past sessions and goals.
 - Notes signed and locked, with later changes added as an amendment.
 - **Done when:** a clinician can do a full day of paperwork without leaving Sevawell.
 
@@ -61,8 +59,7 @@ The biggest step. The paperwork can start during step 2, because it involves oth
 
 Built in the order the pilot asks for. My guess at that order:
 
-- Ask across past sessions, such as "how has Maya's R sound changed since March?"
-- Live transcript while recording.
+- Built: questions across past sessions, and live words while recording.
 - Recording both sides of a video call, for remote therapy.
 
 ### 6. Sell it
@@ -79,8 +76,8 @@ Built in the order the pilot asks for. My guess at that order:
 | Speech to text, with speakers | AssemblyAI 3.7, medical mode | Built, needs a key | $0.29 for 45 minutes |
 | Write the note | Claude Opus 5.6 | Built, needs a key | About $0.10 a note |
 | Check the note against the session | Claude Opus 5.6 | Ready, off, needs a screen (step 1) | About $0.10 a note |
-| Answer questions, with real quotes | Claude Opus 5.6 | Ready, off, needs saved sessions (steps 2 and 5) | About $0.40 for 10 sessions |
-| Live transcript | AssemblyAI 3.7 Realtime, medical mode | Ready, off, needs a screen (step 5) | $0.43 for 45 minutes |
+| Answer questions, with real quotes | Claude Opus 5.6 | Built, needs a key | About $0.40 for 10 sessions |
+| Live transcript | AssemblyAI 3.7 Realtime, medical mode | Built, needs a key | $0.43 for 45 minutes |
 
 A 45-minute session costs about $0.40 today, or $0.50 with the checker. "Ready" means it is
 built and tested with a stand-in. None of it has met the real AI yet.

@@ -16,6 +16,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    include: ['renderer/src/**/*.test.{ts,tsx}'],
+    include: ['renderer/src/**/*.test.{ts,tsx}', 'web/**/*.test.js'],
   },
 });

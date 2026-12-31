@@ -1,9 +1,9 @@
-"""Sevawell web demo: the landing page, the app, and the API behind it.
+"""Sevawell on the web: the landing page, the app, and the API behind it.
 
-Nothing a person records, uploads or types is written to a database or a log.
-Audio is held in an unnamed temporary file while it is sent on; notes live only
-in the browser tab. There are no accounts yet, so this must not be used with
-real patient information.
+Nothing a person records or types is ever logged. Audio is held in an unnamed
+temporary file while it is sent on, and is never saved. The notes of people with
+an account are saved encrypted (store.py). The studio and the demo save nothing.
+Sevawell must not be used with real patient information yet (web/PLAN.md).
 """
 
 import asyncio
@@ -15,7 +15,8 @@ import tempfile
 import time
 from collections import deque
 from pathlib import Path
-from typing import AsyncIterator, Awaitable, Optional
+from urllib.parse import urlsplit
+from typing import AsyncIterator, Awaitable, BinaryIO, Literal, Optional
 
 import anthropic
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -23,19 +24,24 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from src.templates import CLINICAL_REVIEW_NOTICE, CLINICAL_TEMPLATES
+from src.templates import CLINICAL_REVIEW_NOTICE, CLINICAL_TEMPLATES, MAX_PROMPT_LEN
 from web.server import settings as config
+from web.server.accounts import accounts, signed_in
 from web.server.ask import ask
 from web.server.claude import ClaudeError
 from web.server.live import open_live
 from web.server.notes import write_note
+from web.server.overview import write_overview
 from web.server.review import check_note
 from web.server.speech import SpeechError, transcribe
+from web.server.store import Store
 
 log = logging.getLogger("sevawell")
 DIST = Path(__file__).resolve().parent.parent / "site" / "dist"
 SAMPLES = json.loads((Path(__file__).parent / "samples.json").read_text("utf-8"))
 COOKIE = "sevawell_demo"
+MAX_PART = 4 * 1024 * 1024
+UPLOAD_SECONDS = 15 * 60
 COOKIE_SECONDS = 12 * 60 * 60
 HEARTBEAT = 10
 
@@ -56,7 +62,9 @@ class Passcode(BaseModel):
 
 
 class NoteRequest(BaseModel):
-    template: str
+    template: str = ""
+    # A format the person wrote or changed. Only for people with an account.
+    prompt: str = Field(default="", max_length=MAX_PROMPT_LEN)
     transcript: str = Field(min_length=1, max_length=400_000)
     own_notes: str = Field(default="", max_length=20_000)
     made_up: bool = False
@@ -69,14 +77,25 @@ class CheckRequest(BaseModel):
     made_up: bool = False
 
 
+class OverviewRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=400_000)
+    own_notes: str = Field(default="", max_length=20_000)
+
+
 class PastSession(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     text: str = Field(min_length=1, max_length=400_000)
 
 
+class EarlierMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=20_000)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
+    history: list[EarlierMessage] = Field(default=[], max_length=20)
     sessions: list[PastSession] = Field(min_length=1, max_length=20)
     made_up: bool = False
 
@@ -106,15 +125,19 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     if (settings.anthropic_key or settings.assemblyai_key) and not settings.passcode:
         log.warning("AI keys are set but SEVAWELL_PASSCODE is not, so live AI stays off")
 
+    # With a key but no usable file this stops the server: notes that seem to save must be saved.
+    store = Store(settings.data_dir, settings.data_key) if settings.accounts_on else None
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.store = store
     claude = anthropic.AsyncAnthropic(api_key=settings.anthropic_key) if settings.notes_live else None
     headers = dict(HEADERS)
-    if settings.extra_live("live"):
+    if settings.extra_live("live") or (store and settings.speech_live):
         headers["Content-Security-Policy"] += f"; connect-src 'self' {settings.assemblyai_live_url}"
     signing_key = secrets.token_bytes(32)
     bad_tries: deque[float] = deque()
     jobs: set[asyncio.Task] = set()
-    used = {"day": "", "count": 0}
+    used: dict = {"day": ""}
+    uploads: dict[tuple[str, str], dict] = {}
 
     def sign(expires: str) -> str:
         return hmac.new(signing_key, expires.encode(), "sha256").hexdigest()
@@ -124,20 +147,31 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         return (expires.isascii() and expires.isdigit() and signature.isascii()
                 and hmac.compare_digest(signature, sign(expires)) and int(expires) > time.time())
 
-    def spend(request: Request, live: bool, made_up: bool) -> None:
+    def code_matches(code: str) -> bool:
+        return bool(settings.passcode) and hmac.compare_digest(code.strip().encode(), settings.passcode.encode())
+
+    def spend(user: Optional[dict], request: Request, live: bool, made_up: bool) -> None:
         """Every paid request passes through here."""
         if not live:
-            raise HTTPException(503, "Live AI is not connected on this server yet.")
-        if not unlocked(request):
-            raise HTTPException(401, "Enter the demo passcode first.")
-        if not made_up:
-            raise HTTPException(400, "Confirm that this session is made up.")
+            raise HTTPException(503, "The AI isn’t connected on this server yet.")
         today = time.strftime("%Y-%m-%d", time.gmtime())
         if used["day"] != today:
-            used.update(day=today, count=0)
-        if used["count"] >= settings.daily_limit:
-            raise HTTPException(429, "The demo has reached its limit for today.")
-        used["count"] += 1
+            used.clear()
+            used["day"] = today
+        if user:
+            who, most, full = user["id"], settings.account_daily_limit, "You’ve reached today’s limit. It starts again at midnight UTC."
+        else:
+            if not unlocked(request):
+                raise HTTPException(401, "Enter the passcode first.")
+            if not made_up:
+                raise HTTPException(400, "Confirm that this session is made up.")
+            who, most, full = "demo", settings.daily_limit, "The demo has reached its limit for today."
+        if used.get(who, 0) >= most:
+            raise HTTPException(429, full)
+        used[who] = used.get(who, 0) + 1
+
+    async def person(request: Request) -> Optional[dict]:
+        return await asyncio.to_thread(signed_in, request, store)
 
     def moved(request: Request) -> Optional[str]:
         """Where a page lives, if it is not at the address that was asked for."""
@@ -150,6 +184,8 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             return "/"
         if host in (site, f"www.{site}") and in_app:
             return f"https://{app_host}/"
+        if path == "/demo" or (path == "/demo/" and host in (site, f"www.{site}")):
+            return f"https://{app_host}/demo/" if host in (site, f"www.{site}") else "/demo/"
         if host == f"www.{site}":
             return f"https://{site}{path}"
         return None
@@ -157,10 +193,18 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     @app.middleware("http")
     async def route_and_add_headers(request: Request, call_next):
         target = moved(request)
-        if target:
+        origin = request.headers.get("origin")
+        if (request.method not in ("GET", "HEAD", "OPTIONS") and origin
+                and urlsplit(origin).netloc != request.headers.get("host")):
+            # Another website is trying to act for somebody who is signed in here.
+            response = JSONResponse({"detail": "This request came from another website."}, 403)
+        elif target:
             response = RedirectResponse(target)
         else:
             if settings.site_domain and request.url.hostname == settings.app_domain and request.url.path == "/":
+                request.scope["path"] = "/app/"
+            elif request.url.path == "/demo/":
+                # The same page. app/web/start.js sees the address and opens the sample clinic.
                 request.scope["path"] = "/app/"
             response = await call_next(request)
         for name, value in headers.items():
@@ -183,6 +227,23 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             "samples": SAMPLES,
         }
 
+    @app.get("/api/me")
+    async def me(request: Request) -> dict:
+        """What the app needs before it can start."""
+        user = await person(request)
+        return {
+            "accounts": bool(store),
+            "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
+            "notes": settings.notes_live,
+            "speech": settings.speech_live,
+        }
+
+    @app.get("/api/templates")
+    async def templates() -> dict:
+        return {"templates": list(CLINICAL_TEMPLATES.values()), "notice": CLINICAL_REVIEW_NOTICE}
+
+    app.include_router(accounts(store, code_matches))
+
     @app.post("/api/unlock")
     async def unlock(body: Passcode, request: Request, response: Response) -> dict:
         now = time.time()
@@ -190,8 +251,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             bad_tries.popleft()
         if len(bad_tries) >= 10:
             raise HTTPException(429, "Too many tries. Wait a minute.")
-        if not settings.passcode or not hmac.compare_digest(
-                body.passcode.strip().encode(), settings.passcode.encode()):
+        if not code_matches(body.passcode):
             bad_tries.append(now)
             raise HTTPException(401, "That passcode is not right.")
         expires = str(int(now) + COOKIE_SECONDS)
@@ -199,9 +259,44 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
                             httponly=True, samesite="strict", secure=request.url.scheme == "https")
         return {"unlocked": True}
 
-    @app.post("/api/transcribe")
-    async def transcribe_audio(request: Request, made_up: bool = False) -> StreamingResponse:
-        spend(request, settings.speech_live, made_up)
+    def drop_uploads(keep) -> None:
+        for key in [key for key, upload in uploads.items() if not keep(key, upload)]:
+            uploads.pop(key)["file"].close()
+
+    @app.put("/api/audio/{upload}/{part}")
+    async def receive_audio(upload: str, part: int, request: Request) -> dict:
+        """A long recording arrives in parts: Traefik cuts off any request that takes over a minute."""
+        user = await person(request)
+        if not user:
+            raise HTTPException(401, "Please sign in.")
+        if not settings.speech_live:
+            raise HTTPException(503, "The AI isn’t connected on this server yet.")
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_PART:
+                raise HTTPException(413, "This part of the recording is too large.")
+        # No waiting from here on, so two requests cannot mix up one recording.
+        now, key = time.time(), (user["id"], upload)
+        drop_uploads(lambda _key, u: u["at"] > now - UPLOAD_SECONDS)
+        if part == 0:
+            drop_uploads(lambda k, _u: k != key)
+            if sum(k[0] == user["id"] for k in uploads) >= 3:
+                raise HTTPException(429, "Other recordings are still being sent. Try again in a moment.")
+            uploads[key] = {"file": tempfile.TemporaryFile(), "parts": 0, "size": 0, "at": now}
+        found = uploads.get(key)
+        if found and part == found["parts"] - 1:
+            return {"ok": True}  # Sent twice, because the first answer got lost.
+        if not found or part != found["parts"]:
+            raise HTTPException(409, "The recording has to be sent again from the start.")
+        if found["size"] + len(data) > settings.max_audio_bytes:
+            drop_uploads(lambda k, _u: k != key)
+            raise HTTPException(413, "This recording is too large. The limit is 200 MB.")
+        found["file"].write(data)
+        found.update(parts=part + 1, size=found["size"] + len(data), at=now)
+        return {"ok": True}
+
+    async def whole_body(request: Request) -> BinaryIO:
         audio = tempfile.TemporaryFile()
         try:
             size = 0
@@ -212,10 +307,20 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
                 await asyncio.to_thread(audio.write, chunk)
             if not size:
                 raise HTTPException(400, "The recording is empty.")
-            audio.seek(0)
+            return audio
         except BaseException:
             audio.close()
             raise
+
+    @app.post("/api/transcribe")
+    async def transcribe_audio(request: Request, made_up: bool = False, upload: str = "") -> StreamingResponse:
+        user = await person(request)
+        key = (user["id"], upload) if user else None
+        if upload and key not in uploads:
+            raise HTTPException(409, "The recording has to be sent again from the start.")
+        spend(user, request, settings.speech_live, made_up)
+        audio = uploads.pop(key)["file"] if upload else await whole_body(request)
+        audio.seek(0)
 
         async def run() -> list[dict]:
             with audio:
@@ -243,15 +348,19 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     @app.post("/api/note")
     async def note(body: NoteRequest, request: Request) -> StreamingResponse:
-        if body.template not in CLINICAL_TEMPLATES:
-            raise HTTPException(400, "Unknown note format.")
-        spend(request, settings.notes_live, body.made_up)
+        user = await person(request)
+        prompt = body.prompt.strip() if user else ""
+        if not prompt:
+            if body.template not in CLINICAL_TEMPLATES:
+                raise HTTPException(400, "Unknown note format.")
+            prompt = CLINICAL_TEMPLATES[body.template]["prompt"]
+        spend(user, request, settings.notes_live, body.made_up)
 
         async def events() -> AsyncIterator[bytes]:
             written: list[str] = []
             yield _line(type="working")
             try:
-                async for text in write_note(claude, settings.claude_model, body.template, body.transcript, body.own_notes):
+                async for text in write_note(claude, settings.claude_model, prompt, body.transcript, body.own_notes):
                     written.append(text)
                     yield _line(type="text", text=text)
             except ClaudeError as error:
@@ -266,7 +375,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
         return _stream(events())
 
-    def answer(name: str, work: Awaitable[list[dict]]) -> StreamingResponse:
+    def answer(name: str, work: Awaitable) -> StreamingResponse:
         """Keeps the connection open while Claude works, then sends the whole result."""
         async def events() -> AsyncIterator[bytes]:
             task = asyncio.ensure_future(work)
@@ -288,18 +397,30 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     @app.post("/api/check")
     async def check(body: CheckRequest, request: Request) -> StreamingResponse:
-        spend(request, settings.extra_live("check"), body.made_up)
+        user = await person(request)
+        spend(user, request, settings.notes_live if user else settings.extra_live("check"), body.made_up)
         return answer("findings", check_note(claude, settings.claude_model, body.note, body.transcript, body.own_notes))
 
     @app.post("/api/ask")
     async def ask_sessions(body: AskRequest, request: Request) -> StreamingResponse:
-        spend(request, settings.extra_live("ask"), body.made_up)
+        user = await person(request)
+        spend(user, request, settings.notes_live if user else settings.extra_live("ask"), body.made_up)
         sessions = [s.model_dump() for s in body.sessions]
-        return answer("answer", ask(claude, settings.claude_model, sessions, body.question))
+        history = [m.model_dump() for m in body.history]
+        return answer("answer", ask(claude, settings.claude_model, sessions, body.question, history))
+
+    @app.post("/api/overview")
+    async def overview(body: OverviewRequest, request: Request) -> StreamingResponse:
+        user = await person(request)
+        if not user:
+            raise HTTPException(401, "Please sign in.")
+        spend(user, request, settings.notes_live, False)
+        return answer("overview", write_overview(claude, settings.claude_model, body.transcript, body.own_notes))
 
     @app.post("/api/live")
     async def live(body: LiveRequest, request: Request) -> dict:
-        spend(request, settings.extra_live("live"), body.made_up)
+        user = await person(request)
+        spend(user, request, settings.speech_live if user else settings.extra_live("live"), body.made_up)
         try:
             return await open_live(settings)
         except SpeechError as error:

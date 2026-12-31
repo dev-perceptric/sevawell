@@ -6,7 +6,7 @@ RUN npm ci
 COPY web/site ./
 RUN npm run build
 
-# The app itself, from app/, built for the browser with a sample clinic inside.
+# The app itself, from app/, built for the browser. The demo is the same page.
 FROM node:22-slim AS app
 WORKDIR /app
 COPY app/package.json app/package-lock.json ./
@@ -28,7 +28,10 @@ COPY --from=site /site/dist web/site/dist
 COPY --from=app /app/renderer/dist-web web/site/dist
 ARG SEVAWELL_VERSION=
 ENV SEVAWELL_VERSION=$SEVAWELL_VERSION
+# A new volume takes its owner from this folder.
+RUN install -d -o nobody -g nogroup -m 700 /data
+ENV SEVAWELL_DATA_DIR=/data
 USER nobody
 EXPOSE 8000
-# One worker on purpose: the sign-in key and the daily limit live in its memory.
+# One worker on purpose: the daily limits and the studio's sign-ins live in its memory.
 CMD ["uvicorn", "--factory", "web.server.app:create_app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

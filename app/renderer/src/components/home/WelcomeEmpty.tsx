@@ -17,7 +17,7 @@ import { CookbookCover, COLOUR_TONES, type CoverTone } from '@/components/cookbo
 import type { CookbookCategory } from '@/lib/cookbooks';
 import { useImportAudio } from '@/hooks/useImportAudio';
 import { navigate } from '@/lib/router';
-import { cn } from '@/lib/utils';
+import { cn, isWeb } from '@/lib/utils';
 import { t } from '@/i18n';
 
 const FOCUS_RING =
@@ -57,7 +57,7 @@ export function WelcomeEmpty({
       icon: Mic,
       category: 'everyday',
       title: t('home.start.record.title'),
-      body: t('home.start.record.body'),
+      body: isWeb ? t('home.start.record.webBody') : t('home.start.record.body'),
       action: (
         <Button size="sm" variant="outline" className={cn('h-[28px] px-2.5 text-[12.5px]', FOCUS_RING)} onClick={onToggleRecording}>
           {isRecording ? t('home.start.record.open') : t('home.start.record.action')}
@@ -169,7 +169,7 @@ export function WelcomeEmpty({
               {isRecording ? <Square className="size-4" /> : <Plus className="size-4" />}
               {isRecording ? t('home.stopRecording') : t('home.newNote')}
             </Button>
-            {hotkeyAccelerator && (
+            {hotkeyAccelerator && !isWeb && (
               <p className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--fg-muted)' }}>
                 <span>{t('home.quickStart.label')}</span>
                 <ShortcutKeys accelerator={hotkeyAccelerator} />

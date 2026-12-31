@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ipc, type QueueStatus } from '@/lib/ipc';
 import { appendDebugLog } from '@/lib/debugLogs';
-import { isLinux, isMac, isWebDemo, isWindows } from '@/lib/utils';
+import { isLinux, isMac, isWeb, isWindows } from '@/lib/utils';
 import {
   acquireLoopback,
   keepLoopbackAlive,
@@ -68,8 +68,8 @@ const MIC_REOPEN_GRACE_MS = 10_000;
 export function useSystemAudioCapture() {
   const shell = useRecordingShellState();
   const { sessionName, recordingId } = shell;
-  // The web demo plays a made-up visit, so it never opens the microphone.
-  const status = isWebDemo ? 'idle' : shell.status;
+  // On the web, app/web/account/recorder.js records instead. The demo never opens the microphone.
+  const status = isWeb ? 'idle' : shell.status;
   // Mounted to warm the query cache; startCapture reads the value.
   useSystemAudioSetting();
   const systemAudioSupport = useSystemAudioSupport();

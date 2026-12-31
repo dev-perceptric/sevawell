@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { followedMicrophone, keepMicrophoneAlive, openMicrophone } from '@/lib/microphone';
-import { isWebDemo } from '@/lib/utils';
+import { isWeb } from '@/lib/utils';
+import { webAccount } from '@/lib/web';
 import { useMicrophoneSetting } from './useSettings';
 
 interface UseAudioLevelOptions {
@@ -58,9 +59,18 @@ export function useAudioLevel({
       setLevels(new Array(bars).fill(floor));
       return;
     }
-    if (isWebDemo) {
-      // A made-up visit has no microphone to read, so the bars follow a slow wave.
+    if (isWeb) {
+      // The recorder already has the microphone, and a phone gives it to one user at a time.
+      // The demo has none to read, so there the bars follow a slow wave.
+      const account = webAccount();
+      const heard = new Array<number>(bars).fill(floor);
       const timer = setInterval(() => {
+        if (account) {
+          heard.push(Math.min(1, Math.max(floor, account.micLevel() * 2.5)));
+          heard.shift();
+          setLevels([...heard]);
+          return;
+        }
         const at = performance.now() / 180;
         setLevels(Array.from({ length: bars }, (_, i) => 0.35 + 0.3 * Math.sin(at + i * 1.7)));
       }, 100);

@@ -31,6 +31,8 @@ services:
       traefik.http.routers.sevawell-www.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
       traefik.http.routers.sevawell-www.service: sevawell
       traefik.http.services.sevawell.loadbalancer.server.port: "8000"
+    # Accounts and notes, encrypted with SEVAWELL_DATA_KEY. The only thing on disk.
+    volumes: [data:/data]
     # Recordings wait here while they are sent on. In memory, so never on disk.
     tmpfs: /tmp:size=1g
     read_only: true
@@ -43,6 +45,8 @@ services:
     logging:
       options: { max-size: 10m, max-file: "3" }
     restart: unless-stopped
+volumes:
+  data:
 networks:
   web:
     name: ${EDGE_NETWORK:-sevawell-web}

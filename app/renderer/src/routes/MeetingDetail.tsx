@@ -103,7 +103,7 @@ import { actionsKeys, useActionsOverview } from '@/hooks/useActions';
 import { actionErrorMessage } from '@/lib/actionErrors';
 import { BRAND_LOGOS, MULTICOLOR_LOGOS } from '@/routes/connect/brandLogos';
 import { ResultError, unwrap } from '@/lib/result';
-import { cn, isWebDemo } from '@/lib/utils';
+import { cn, isWeb } from '@/lib/utils';
 import { navigate, setNavigationGuard } from '@/lib/router';
 import { NoteMarkdown, ReportProperties, splitFrontmatter, stripReasoning } from '@/lib/markdown';
 import {
@@ -1196,7 +1196,7 @@ function DetailContent({
     (c) => c.kind === 'email' && c.enabled && !c.blockedByPolicy
   );
   const canSendToApps = Boolean(actionsPolicy?.actionsEnabled);
-  const canEmailDraft = canSendToApps && Boolean(emailConnection) && actionsPolicy?.emailDraftsAllowed !== false && !isWebDemo;
+  const canEmailDraft = canSendToApps && Boolean(emailConnection) && actionsPolicy?.emailDraftsAllowed !== false && !isWeb;
 
   // Which send is in flight, and what the last one did: ran ('sent', the app
   // is "Always allow") or is waiting for approval as a card under the note.
@@ -1816,7 +1816,7 @@ function DetailContent({
                   <FolderIcon className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
                   {t('meeting.viewContainingFolder')}
                 </button>
-                <button
+                {!isWeb && <button
                   type="button"
                   className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-[color:var(--surface-hover)] disabled:opacity-50"
                   style={{ color: 'var(--fg-1)' }}
@@ -1835,7 +1835,7 @@ function DetailContent({
                 >
                   <PackageOpen className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
                   {MEETING_TRANSFER_COPY.exportAction}
-                </button>
+                </button>}
                 {/* Re-transcribe (#266): only when the source recording still
                     exists (keep-recordings was on). Disabled while a stream is on
                     screen or a recording is live on this note. */}
@@ -2214,7 +2214,11 @@ function DetailContent({
                     className="text-[14px] leading-[1.6]"
                     style={{ color: 'var(--fg-2)', maxWidth: '64ch' }}
                   >
-                    {t('meeting.transcriptionFailedDetail')}
+                    {isWeb
+                      ? recordingAvailable.data
+                        ? t('meeting.transcriptionFailed.webHere')
+                        : t('meeting.transcriptionFailed.webGone')
+                      : t('meeting.transcriptionFailedDetail')}
                   </p>
                   {transcriptionError && (
                     <p

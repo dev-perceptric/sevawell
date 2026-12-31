@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useTheme } from '@/hooks/useTheme';
 import { Sandbox } from '@/routes/Sandbox';
 import { Settings } from '@/routes/Settings';
+import { WebAccountPage } from '@/routes/WebAccountPage';
 import { Setup } from '@/routes/Setup';
 import { Chat } from '@/routes/Chat';
 import { Connect } from '@/routes/Connect';
@@ -37,6 +38,7 @@ import { useSystemAudioCapture } from '@/hooks/useSystemAudioCapture';
 import { useCalendarEvents, useCalendarAuthBus } from '@/hooks/useCalendarEvents';
 import { navigate, useRoute, rememberNonSettingsRoute } from '@/lib/router';
 import { isWebDemo } from '@/lib/utils';
+import { webAccount } from '@/lib/web';
 import { ipc } from '@/lib/ipc';
 import { checkTranscriptionReadiness, TranscriptionStatusError } from '@/lib/transcriptionReadiness';
 import { primeDebugLogs } from '@/lib/debugLogs';
@@ -377,7 +379,7 @@ function RouteView({ route }: { route: string }) {
   if (route === '/dev' || route.startsWith('/dev/')) return <Sandbox />;
   // Match deep-links like /settings?tab=organisation too — the Settings
   // component reads the tab param off the route on mount.
-  if (route === '/settings' || route.startsWith('/settings?')) return <Settings />;
+  if (route === '/settings' || route.startsWith('/settings?')) return webAccount() ? <WebAccountPage /> : <Settings />;
   if (route === '/setup') return <Setup />;
   if (route === '/recording') return <Recording />;
   // ?recipe=<id> deep links (Cookbooks → Recipes → Run) carry a query.

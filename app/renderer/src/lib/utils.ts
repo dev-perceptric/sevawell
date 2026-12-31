@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { webAccount } from './web';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -52,5 +53,7 @@ export function formatElapsed(seconds: number): string {
   return `${pad(m)}:${pad(rem)}`;
 }
 
-/** The sample workspace on app.sevawell.com (vite.web.config.ts), which has no computer behind it. */
-export const isWebDemo = import.meta.env.MODE === 'web';
+/** The interface running as a web page (vite.web.config.ts), with no computer behind it. */
+export const isWeb = import.meta.env.MODE === 'web';
+/** The web page with the sample clinic, for somebody without an account. */
+export const isWebDemo = isWeb && !webAccount();

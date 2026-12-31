@@ -28,7 +28,7 @@ const webBridge: Plugin = {
   async load(id) {
     if (id !== `\0${BRIDGE}`) return null;
     const result = await bundle({
-      entryPoints: [path.resolve(__dirname, 'web/bridge.js')],
+      entryPoints: [path.resolve(__dirname, 'web/start.js')],
       bundle: true, write: false, format: 'esm', platform: 'browser', plugins: [forBrowser], absWorkingDir: __dirname,
       define: {
         'process.env': JSON.stringify({ STENOAI_E2E: '1', STENOAI_E2E_MOCK_PARAKEET_INSTALLED: '1' }),
@@ -45,6 +45,7 @@ export default defineConfig({
   root: 'renderer',
   base: '/',
   mode: 'web',
+  publicDir: path.resolve(__dirname, 'web/public'),
   plugins: [webBridge, react()],
   resolve: { alias: { '@': path.resolve(__dirname, 'renderer/src') } },
   build: {

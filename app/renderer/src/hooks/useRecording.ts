@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { isWeb } from '@/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ipc } from '@/lib/ipc';
 import { unwrap } from '@/lib/result';
@@ -261,6 +262,12 @@ export function useRecordingActions() {
     { navigateToNote = true, meetingEnded = false }: { navigateToNote?: boolean; meetingEnded?: boolean } = {},
   ) => {
     recordingStopVersion++;
+    if (isWeb) {
+      // On a computer the capture hook hands over the last typed notes. It does not run on the web.
+      const name = qc.getQueryData<QueueStatus>(queueKey)?.sessionName;
+      const typed = name ? getLiveDraft(name)?.notes : undefined;
+      if (name && typed !== undefined) void ipc().meetings.saveNotes(name, typed);
+    }
     // Optimistic: flip the queue cache to processing so the UI can swap the
     // pill for the processing dock instantly, before the backend SIGTERM
     // round-trip.

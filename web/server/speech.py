@@ -34,12 +34,12 @@ def check_response(response: httpx.Response) -> dict:
 
 def to_turns(transcript: dict) -> list[dict]:
     turns = [
-        {"speaker": str(u.get("speaker") or "A"), "text": u["text"].strip()}
+        {"speaker": str(u.get("speaker") or "A"), "text": u["text"].strip(), "start": (u.get("start") or 0) / 1000}
         for u in transcript.get("utterances") or []
         if (u.get("text") or "").strip()
     ]
     if not turns and (transcript.get("text") or "").strip():
-        turns = [{"speaker": "A", "text": transcript["text"].strip()}]
+        turns = [{"speaker": "A", "text": transcript["text"].strip(), "start": 0}]
     return turns
 
 

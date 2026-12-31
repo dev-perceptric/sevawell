@@ -1,5 +1,6 @@
 User-agent: *
 Disallow: /app/
+Disallow: /demo/
 Disallow: /studio/
 Disallow: /api/
 

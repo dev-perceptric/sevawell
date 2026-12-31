@@ -44,7 +44,7 @@ async function record(browser, name) {
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'], timezoneId: morning() });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  await page.goto(`${base}/app/`);
+  await page.goto(`${base}/demo/`);
   await page.waitForTimeout(1500);
   await page.evaluate(pointer, phone);
 

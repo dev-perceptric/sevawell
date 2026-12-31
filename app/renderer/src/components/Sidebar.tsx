@@ -3,6 +3,7 @@ import {
   LayoutTemplate,
   ChevronDown,
   Cable,
+  CircleUserRound,
   Globe,
   HelpCircle,
   Home as HomeIcon,
@@ -15,7 +16,8 @@ import {
   Settings as SettingsIcon,
 } from 'lucide-react';
 import { navigate, rememberNonSettingsRoute, toggleSettings } from '@/lib/router';
-import { cn, isWebDemo, isWindows, shortcut } from '@/lib/utils';
+import { webAccount } from '@/lib/web';
+import { cn, isWeb, isWebDemo, isWindows, shortcut } from '@/lib/utils';
 import { ipc } from '@/lib/ipc';
 import { LucideIcon, IconPicker } from '@/components/IconPicker';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -191,6 +193,7 @@ export function Sidebar({
   const isChatActive = currentRoute === '/chat' || currentRoute.startsWith('/chat/');
   const isOrgSharedActive = currentRoute.startsWith('/org/');
 
+  const account = webAccount();
   const orgSession = useOrgSession();
   const orgLogout = useOrgLogout();
   const orgSignedIn = orgSession.data?.signedIn ?? false;
@@ -412,7 +415,7 @@ export function Sidebar({
             <span className="flex-1 truncate">{t('sidebar.chat')}</span>
           </button>
 
-          {!isWebDemo && <button
+          {!isWeb && <button
             type="button"
             className={cn('sb-row', currentRoute === '/connect' && 'active')}
             aria-current={currentRoute === '/connect' ? 'page' : undefined}
@@ -555,6 +558,20 @@ export function Sidebar({
             feature they don't use. */}
         {isWebDemo ? (
           <p data-web-demo className="px-4 pb-4 pt-2 text-[12px] leading-[1.45]" style={{ color: 'var(--fg-2)' }}>{t('sidebar.webDemo')}</p>
+        ) : account ? (
+          <button
+            type="button"
+            data-web-account
+            aria-current={currentRoute.startsWith('/settings') ? 'page' : undefined}
+            onClick={() => navigate('/settings')}
+            className="mx-2 mb-2 flex min-w-0 items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-[color:var(--surface-active)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
+          >
+            <CircleUserRound className="size-[18px] shrink-0" style={{ color: 'var(--fg-2)' }} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium" style={{ color: 'var(--fg-1)' }}>{account.me.user.name}</span>
+              <span className="block text-[11.5px] leading-[1.4]" style={{ color: 'var(--fg-2)' }}>{t('web.notForPatients')}</span>
+            </span>
+          </button>
         ) : (
         <div className="flex items-center justify-between gap-2 px-3 py-2">
           {orgSignedIn ? (

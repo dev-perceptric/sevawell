@@ -58,6 +58,7 @@ import { consumePendingNewChat } from '@/routes/Chat';
 import { renderMarkdown } from '@/lib/markdown';
 import { aiErrorCode, aiErrorSavedText } from '@/lib/aiError';
 import { AiErrorNotice } from '@/components/chat/AiErrorNotice';
+import { isWeb } from '@/lib/utils';
 import { t } from '@/i18n';
 import { isComposingKey } from '@/lib/ime';
 
@@ -596,7 +597,7 @@ export function ChatConversation({ sessionId }: ChatConversationProps) {
           />
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-1">
-              <AttachMenu onUpload={attach.pick} disabled={!ready || isStreaming || isOrgScope(scopeFolderId)} busy={attach.busy} />
+              {!isWeb && <AttachMenu onUpload={attach.pick} disabled={!ready || isStreaming || isOrgScope(scopeFolderId)} busy={attach.busy} />}
               <FolderScopePicker value={scopeFolderId} onChange={(scope) => {
                 if (!session) return;
                 setScopeFolderId(scope);
@@ -606,7 +607,7 @@ export function ChatConversation({ sessionId }: ChatConversationProps) {
                   setSubmitError(t('chat.saveError'));
                 });
               }} disabled={isStreaming || !session} />
-              <ModelIndicator provider={provider.data} />
+              {!isWeb && <ModelIndicator provider={provider.data} />}
             </div>
             <div className="flex items-center gap-1">
               {isStreaming ? (

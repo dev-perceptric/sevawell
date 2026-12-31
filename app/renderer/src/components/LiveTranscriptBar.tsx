@@ -4,7 +4,7 @@ import { AudioWave } from '@/components/AudioWave';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
-import { cn, isWebDemo } from '@/lib/utils';
+import { cn, isWeb } from '@/lib/utils';
 import { useLiveTranscript } from '@/hooks/useLiveTranscript';
 import { useRecording } from '@/hooks/useRecording';
 import { useLanguageSetting, useSetLanguage } from '@/hooks/useSettings';
@@ -254,7 +254,7 @@ export function LiveTranscriptBar() {
               Stop
             </button>
           </div>
-          {!isWebDemo && <LanguageSelector />}
+          {!isWeb && <LanguageSelector />}
         </div>
       </div>
     </div>

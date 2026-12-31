@@ -6,7 +6,7 @@ from dataclasses import dataclass
 NOTE_MODEL = "claude-opus-5-6"
 SPEECH_MODEL = "assemblyai-stt-3-7"
 LIVE_MODEL = "assemblyai-stt-3-7-realtime"
-# Built and tested, but off until each has a screen (see web/PLAN.md).
+# For the studio, which has no screen for them. People with an account always have "ask" and "live".
 EXTRAS = ("check", "ask", "live")
 
 
@@ -24,6 +24,10 @@ class Settings:
     app_domain: str = ""
     site_domain: str = ""
     daily_limit: int = 100
+    account_daily_limit: int = 300
+    # Where accounts and notes are saved, and the key they are encrypted with.
+    data_dir: str = ""
+    data_key: str = ""
     version: str = ""
     max_audio_bytes: int = 200 * 1024 * 1024
     poll_seconds: float = 3.0
@@ -37,6 +41,10 @@ class Settings:
     @property
     def speech_live(self) -> bool:
         return bool(self.assemblyai_key and self.passcode)
+
+    @property
+    def accounts_on(self) -> bool:
+        return bool(self.data_dir and self.data_key)
 
     def extra_live(self, name: str) -> bool:
         return name in self.extras and (self.speech_live if name == "live" else self.notes_live)
@@ -59,5 +67,8 @@ def from_env() -> Settings:
         passcode=get("SEVAWELL_PASSCODE"),
         app_domain=get("SEVAWELL_DOMAIN").lower(),
         site_domain=get("SEVAWELL_SITE_DOMAIN").lower(),
+        data_dir=get("SEVAWELL_DATA_DIR"),
+        data_key=get("SEVAWELL_DATA_KEY"),
+        account_daily_limit=int(get("SEVAWELL_ACCOUNT_DAILY_LIMIT", str(Settings.account_daily_limit))),
         daily_limit=int(get("SEVAWELL_DAILY_LIMIT", str(Settings.daily_limit))),
     )

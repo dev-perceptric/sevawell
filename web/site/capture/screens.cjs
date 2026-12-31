@@ -40,7 +40,7 @@ const morning = () => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: 'reduce', timezoneId: morning() });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    await page.goto(`${base}/app/`);
+    await page.goto(`${base}/demo/`);
     await page.addStyleTag({ content: '[data-demo-notice],[data-web-demo]{display:none!important}' });
     await page.waitForTimeout(1500);
     return page;

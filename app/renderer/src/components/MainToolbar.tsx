@@ -18,7 +18,7 @@ import {
 import { useRecording, type RecordingStatus } from '@/hooks/useRecording';
 import { useImportAudio } from '@/hooks/useImportAudio';
 import { useRoute, navigate } from '@/lib/router';
-import { cn, isMac } from '@/lib/utils';
+import { cn, isMac, isWeb } from '@/lib/utils';
 import { MEETING_TRANSFER_COPY, useImportMeetingPackage } from '@/hooks/useMeetingTransfer';
 import { t } from '@/i18n';
 
@@ -221,9 +221,11 @@ function RecordingOptionsPopover({
         <div className="space-y-3">
           <div className="space-y-0.5">
             <p className="text-sm font-medium">{t('toolbar.recordingOptions')}</p>
-            <p className="text-xs text-muted-foreground">
-              {t('toolbar.recordingOptions.deepLinksNote')}
-            </p>
+            {!isWeb && (
+              <p className="text-xs text-muted-foreground">
+                {t('toolbar.recordingOptions.deepLinksNote')}
+              </p>
+            )}
           </div>
 
           {showSystemAudio && (
@@ -274,7 +276,7 @@ function RecordingOptionsPopover({
               </p>
             </div>
           </button>
-          <button
+          {!isWeb && <button
             type="button"
             disabled={transferBlocked || importMeeting.isPending}
             onClick={() => {
@@ -293,7 +295,7 @@ function RecordingOptionsPopover({
                   : MEETING_TRANSFER_COPY.importDescription}
               </p>
             </div>
-          </button>
+          </button>}
         </div>
       </PopoverContent>
     </Popover>

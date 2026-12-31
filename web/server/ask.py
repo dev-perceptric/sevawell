@@ -4,6 +4,8 @@ The quotes come from Claude's citations, which are cut from the sessions sent
 rather than written by the model, so a quote cannot be made up.
 """
 
+from typing import Sequence
+
 import anthropic
 
 from web.server.claude import SOURCES, check_finished, plain_errors
@@ -17,7 +19,8 @@ SYSTEM = (
 )
 
 
-async def ask(client: anthropic.AsyncAnthropic, model: str, sessions: list[dict], question: str) -> list[dict]:
+async def ask(client: anthropic.AsyncAnthropic, model: str, sessions: list[dict], question: str,
+              history: Sequence[dict] = ()) -> list[dict]:
     """Returns the answer in parts, each with the quotes that support it."""
     documents = [{
         "type": "document",
@@ -26,6 +29,10 @@ async def ask(client: anthropic.AsyncAnthropic, model: str, sessions: list[dict]
         "context": f"Session held on {s['date']}",
         "citations": {"enabled": True},
     } for s in sessions]
+    # The sessions go first, so a follow-up question reads them from the cache.
+    documents[-1]["cache_control"] = {"type": "ephemeral"}
+    earlier = [{"role": m["role"], "content": m["content"]} for m in history]
+    messages = [{"role": "user", "content": documents}, *earlier, {"role": "user", "content": question}]
     with plain_errors():
         async with client.messages.stream(
             model=model,
@@ -33,7 +40,7 @@ async def ask(client: anthropic.AsyncAnthropic, model: str, sessions: list[dict]
             system=SYSTEM,
             thinking={"type": "adaptive"},
             output_config={"effort": "medium"},
-            messages=[{"role": "user", "content": [*documents, {"type": "text", "text": question}]}],
+            messages=messages,
         ) as stream:
             message = await stream.get_final_message()
     check_finished(message.stop_reason)

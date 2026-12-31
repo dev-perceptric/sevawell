@@ -18,7 +18,8 @@ class Upstream:
         self.deleted: list[str] = []
         self.polls = 0
         self.speech_result: dict = {"status": "completed", "utterances": [
-            {"speaker": "A", "text": "How was practice?"}, {"speaker": "B", "text": "Four nights."}]}
+            {"speaker": "A", "text": "How was practice?", "start": 400},
+            {"speaker": "B", "text": "Four nights.", "start": 2100}]}
         self.stop_reason = "end_turn"
         self.note_status = 200
         self.blocks: list[dict] = [{"type": "text", "text": NOTE}]

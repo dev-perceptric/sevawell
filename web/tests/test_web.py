@@ -138,7 +138,8 @@ class WebTests(ServerCase):
         client = self.client()
         events = self.events(client.post("/api/transcribe?made_up=true", content=b"sound" * 1000))
         self.assertEqual(events[-1], {"type": "done", "turns": [
-            {"speaker": "A", "text": "How was practice?"}, {"speaker": "B", "text": "Four nights."}]})
+            {"speaker": "A", "text": "How was practice?", "start": 0.4},
+            {"speaker": "B", "text": "Four nights.", "start": 2.1}]})
         self.assertEqual(self.up.audio, b"sound" * 1000)
         self.assertTrue(self.up.job["speaker_labels"])
         self.assertEqual(self.up.deleted, ["job1"])
@@ -310,9 +311,12 @@ class AddressTests(unittest.TestCase):
                 self.assertEqual(get("app.example.com", "/api/status").status_code, 200)
                 self.assertEqual(get("localhost").text, "landing")
                 self.assertEqual(get("localhost", "/app/").text, "the app")
+                self.assertEqual(get("app.example.com", "/demo/").text, "the app")
                 for host, path, target in [
                     ("example.com", "/app/", "https://app.example.com/"),
                     ("www.example.com", "/app/", "https://app.example.com/"),
+                    ("example.com", "/demo/", "https://app.example.com/demo/"),
+                    ("app.example.com", "/demo", "/demo/"),
                     ("www.example.com", "/", "https://example.com/"),
                     ("app.example.com", "/app/", "/"),
                 ]:

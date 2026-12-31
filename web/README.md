@@ -1,17 +1,19 @@
 # Sevawell web
 
-The website and the server behind it, with two apps:
+The website and the server behind it, with three apps:
 
-- **The demo**, at `app.example.com`: the desktop app's own interface (`app/renderer`), built for the
-  browser by `app/vite.web.config.ts`. `app/web` stands in for the desktop side and holds a sample
-  clinic. It calls no AI, and nothing is sent or saved.
+- **The app**, at `app.example.com`: the desktop app's own interface (`app/renderer`), built for the
+  browser by `app/vite.web.config.ts`. People sign in, record a visit, and get a transcript and notes,
+  which are saved in their account. `app/web/account` stands in for the desktop side. Without
+  `SEVAWELL_DATA_KEY` there are no accounts, and this address shows the demo.
+- **The demo**, at `/demo/`: the same interface with a sample clinic. It calls no AI, and nothing is
+  sent or saved.
 - **The studio**, at `/studio/`: a small page that uses real AI, behind a passcode. It can record,
   upload or paste a session, transcribe it (AssemblyAI) and draft the note (Claude), using the same
   clinical templates as the desktop app (`src/templates.py`).
 
-**Both are for made-up sessions.** They have no personal accounts, database,
-access records or signed health-data agreements. Do not put real patient
-information in it.
+**All three are for practice sessions only.** The signed health-data agreements, a server of our
+own and an outside security test are still to come. Do not put real patient information in them.
 
 ## Put it on the shared server
 
@@ -22,8 +24,8 @@ The landing page is served at `example.com` (and `www`) and the app at
 
     python3 namecheap_dns.py example.com www.example.com app.example.com 203.0.113.5
 
-Then run this on the server. It asks for the web address, a
-passcode and the AI keys, and you can skip the last three:
+Then run this on the server. It asks for the web address, an invite code and the AI keys. You can
+skip the last three: it makes an invite code for you, and you can add the keys later:
 
     curl -fsSL https://raw.githubusercontent.com/dev-perceptric/sevawell/main/web/install.sh -o sevawell-install.sh
     sudo bash sevawell-install.sh
@@ -33,7 +35,17 @@ It uses `/docker/sevawell`, containers named `sevawell` and a timer named
 edit `/docker/sevawell/web/.env` and run it again. To stop the site:
 `cd /docker/sevawell/web && sudo docker compose down`.
 
-A shared server is fine for the demo. Real patient information needs its own.
+Afterwards, open the app and choose "Create an account". People need the invite code for that.
+
+**Keep a copy of `/docker/sevawell/web/.env` somewhere else.** Saved notes are encrypted with the
+`SEVAWELL_DATA_KEY` in it, and nobody can open them without it. The notes themselves are in the
+Docker volume `sevawell_data`. Nothing backs that up yet.
+
+If somebody forgets their password, set a new one for them:
+
+    cd /docker/sevawell/web && sudo docker compose exec sevawell python -m web.server.store reset-password name@example.com
+
+A shared server is fine for practice sessions. Real patient information needs its own.
 
 ## Updates go live by themselves
 
@@ -50,7 +62,8 @@ container may do on the server: after a change to `compose.yaml`, updates wait u
 - What the updater did: `sudo journalctl -u sevawell-update --since today`
 - Stop automatic updates: `sudo AUTO=off bash sevawell-install.sh`
 
-An update signs everyone out and stops a transcription that is running.
+People stay signed in through an update, but a transcription that is running stops. The recording is still in
+their window, and they can choose "Re-transcribe recording".
 
 ## Put it on an empty server
 
@@ -68,20 +81,23 @@ With ports 80 and 443 free, copy `.env.example` to `.env`, fill it in, then:
     python -m unittest discover -s web/tests -t .      # needs no keys
 
 `npm run dev` in `web/site` serves the pages with live reload and sends `/api`
-to port 8000. The server runs as one process: the sign-in key and the daily
-limit are kept in memory and reset when it restarts.
+to port 8000. The server runs as one process: the daily limits are kept in memory and
+reset when it restarts. To try accounts, set `SEVAWELL_DATA_DIR`, `SEVAWELL_DATA_KEY` and `SEVAWELL_PASSCODE`.
 
 ## Where data goes
 
 - Audio is held in a temporary file, sent to AssemblyAI, and then deleted there
   with its transcript. If a delete fails, the job id is logged.
-- Transcripts and notes stay in the browser tab. The server does not store or log them.
+- A recording made in the app stays in the browser window until it is written down. It is never saved.
+- Live words go from the browser straight to AssemblyAI, with a token that works once.
+- Notes, transcripts, templates and chats are saved in the account, encrypted (`web/server/store.py`), and
+  never logged. Deleting one removes it. Who opened or changed what is kept in the account's activity.
+- In the studio and the demo, they stay in the browser tab.
 - Claude Opus 5.6 needs 30-day retention at Anthropic.
 
 ## Before real patients
 
-Personal logins, encrypted storage, access records, client consent, deletion and
-backups, a signed agreement (BAA) with AssemblyAI, Anthropic and the host, an
+A second sign-in step, backups, client consent, a signed agreement (BAA) with AssemblyAI, Anthropic and the host, an
 outside security review, and testing by clinicians.
 
 See [PLAN.md](PLAN.md) for the order we do this in, and for the AI that is built but switched off.

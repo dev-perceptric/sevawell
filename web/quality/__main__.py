@@ -63,7 +63,7 @@ async def run(show: bool) -> int:
         async with few:
             try:
                 if kind == "note":
-                    parts = write_note(client, settings.claude_model, case["template"],
+                    parts = write_note(client, settings.claude_model, CLINICAL_TEMPLATES[case["template"]]["prompt"],
                                        case["transcript"], case.get("own_notes", ""))
                     note = "".join([text async for text in parts])
                     extra = unsaid_numbers(case, note)

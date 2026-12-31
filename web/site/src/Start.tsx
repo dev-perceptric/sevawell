@@ -155,7 +155,7 @@ function Unlock({ onUnlocked }: { onUnlocked: () => Promise<void> }) {
   }
   return (
     <form className="grid gap-3" onSubmit={submit}>
-      <Label htmlFor="passcode" className="leading-snug">Enter the demo passcode to record or paste a session.</Label>
+      <Label htmlFor="passcode" className="leading-snug">Enter the passcode to record or paste a session.</Label>
       <div className="flex gap-2.5"><Input id="passcode" type="password" autoComplete="current-password" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
         <Button size="lg" disabled={!passcode || busy}>Unlock</Button></div>
       {error && <Problem>{error}</Problem>}

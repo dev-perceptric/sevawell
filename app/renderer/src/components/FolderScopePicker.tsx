@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/popover';
 import { useFolders } from '@/hooks/useFolders';
 import { useOrgSession } from '@/hooks/useOrg';
+import { isWeb } from '@/lib/utils';
 import { t } from '@/i18n';
 import type { Folder } from '@/lib/ipc';
 
@@ -115,8 +116,9 @@ export function FolderScopePicker({ value, onChange, includeMeeting = false, dis
         {(folders.data ?? []).map((f) => (
           <ScopeOption key={f.id} icon={FolderIcon} label={f.name} selected={value === f.id} onSelect={() => pick(f.id)} />
         ))}
-        <Divider />
-        <ScopeOption icon={CircleOff} label={t('chat.scope.general')} selected={value === GENERAL_SCOPE} onSelect={() => pick(GENERAL_SCOPE)} />
+        {/* The web app answers from saved notes only. */}
+        {!isWeb && <Divider />}
+        {!isWeb && <ScopeOption icon={CircleOff} label={t('chat.scope.general')} selected={value === GENERAL_SCOPE} onSelect={() => pick(GENERAL_SCOPE)} />}
       </PopoverContent>
     </Popover>
   );

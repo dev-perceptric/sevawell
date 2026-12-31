@@ -38,6 +38,7 @@ import { useRecipes } from '@/hooks/useRecipes';
 import { useSlashMenu } from '@/hooks/useSlashMenu';
 import { trackChatTurn } from '@/lib/chatTurns';
 import { getRouteParam, navigate, useRoute } from '@/lib/router';
+import { isWeb } from '@/lib/utils';
 import { t } from '@/i18n';
 import { isComposingKey } from '@/lib/ime';
 
@@ -363,9 +364,9 @@ export function Chat() {
               </div>
           <div className="flex items-center justify-between gap-2 px-2 pb-1">
             <div className="flex items-center gap-1">
-              <AttachMenu onUpload={attach.pick} disabled={!ready || orgScopeActive} busy={attach.busy} />
+              {!isWeb && <AttachMenu onUpload={attach.pick} disabled={!ready || orgScopeActive} busy={attach.busy} />}
               <FolderScopePicker value={scopeFolderId} onChange={setScopeFolderId} />
-              <ModelIndicator provider={provider.data} />
+              {!isWeb && <ModelIndicator provider={provider.data} />}
             </div>
             <div className="flex items-center gap-1">
               <button

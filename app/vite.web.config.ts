@@ -33,6 +33,7 @@ const webBridge: Plugin = {
       define: {
         'process.env': JSON.stringify({ STENOAI_E2E: '1', STENOAI_E2E_MOCK_PARAKEET_INSTALLED: '1' }),
         'process.platform': '"linux"',
+        'process.argv': '[]',
         global: 'globalThis',
       },
     });

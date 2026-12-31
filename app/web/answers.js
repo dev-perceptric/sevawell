@@ -11,8 +11,8 @@ export function answer(question, notes) {
     return `Next steps from ${scope.length === 1 ? 'this session' : 'your sessions'}:\n\n${scope.map((n) => `**${title(n)}**\n${list(n.action_items)}`).join('\n\n')}`;
   }
   if (/allerg/.test(q)) {
-    const known = scope.filter((n) => /allerg/i.test(n.key_points.join()));
-    return known.length ? known.map((n) => `**${title(n)}:** penicillin allergy.`).join('\n') : 'No allergy was mentioned in these notes.';
+    const known = scope.filter((n) => /penicillin/i.test(n.key_points.join()));
+    return known.length ? known.map((n) => `**${title(n)}:** penicillin allergy.`).join('\n') : 'These notes don’t list an allergy.';
   }
   if (scope.length === 1) return `${scope[0].summary}\n\n${list(scope[0].key_points)}`;
   if (/summar|recap|today|week|recent|happen/.test(q)) return scope.map((n) => `**${title(n)}:** ${n.summary}`).join('\n\n');

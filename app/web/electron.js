@@ -3,12 +3,10 @@ const handlers = new Map();
 const receivers = new Map();
 const listeners = new Map();
 
-const sender = {
-  isDestroyed: () => false,
-  send: (channel, ...args) => setTimeout(() => {
-    for (const listener of [...(listeners.get(channel) ?? [])]) listener({}, ...args);
-  }),
-};
+export const broadcast = (channel, ...args) => setTimeout(() => {
+  for (const listener of [...(listeners.get(channel) ?? [])]) listener({}, ...args);
+});
+const sender = { isDestroyed: () => false, send: broadcast };
 
 export const ipcMain = {
   handle: (channel, fn) => handlers.set(channel, fn),

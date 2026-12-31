@@ -4,10 +4,12 @@
  * anywhere, and a reload starts again.
  */
 import './buffer.js';
-import { ipcMain, ipcRenderer } from 'electron';
+import { broadcast, ipcMain, ipcRenderer } from 'electron';
 import { install } from '../e2e-mock-ipc.js';
 import { answer } from './answers.js';
+import { download, printNote } from './print.js';
 import { FOLDERS, sessions } from './sessions.js';
+import { visit } from './visit.js';
 
 // A phone has no room for the sidebar beside a note, so it starts closed there.
 if (window.innerWidth < 760 && sessionStorage.getItem('steno-sidebar-collapsed') === null) {
@@ -53,13 +55,29 @@ const ours = {
     folders.push(folder);
     return { success: true, folder };
   },
-  'start-recording-ui': no('Recording is off in this demo. Open a sample session to see a finished note.'),
+  ...visit({
+    send: broadcast,
+    started: () => notify('This is a made-up visit, and your microphone is off. Press Stop whenever you like to see the note.'),
+    save: (note) => {
+      const at = notes.indexOf(find(note.session_info.summary_file));
+      if (at >= 0) notes.splice(at, 1);
+      notes.unshift(note);
+    },
+  }),
+  'export-note-pdf': async (_e, filename, html) => {
+    await printNote(html, filename);
+    return { success: true };
+  },
+  'export-transcript': async (_e, filename, text) => {
+    download(filename, text);
+    return { success: true };
+  },
   'generate-report-meeting': no('This demo has ready-made notes only, so it cannot write a new one.'),
 };
 for (const [channel, fn] of Object.entries(ours)) handle(channel, fn);
 
 /** The desktop app shows this as a system notification. A page has none, so it says it here. */
-on('recording-capture-error', (_event, message) => {
+function notify(message) {
   document.querySelector('[data-demo-notice]')?.remove();
   const notice = Object.assign(document.createElement('p'), { textContent: message });
   notice.dataset.demoNotice = '';
@@ -67,7 +85,8 @@ on('recording-capture-error', (_event, message) => {
   notice.style.cssText = 'position:fixed;z-index:99;top:64px;right:16px;max-width:min(330px,calc(100vw - 32px));padding:14px 18px;border-radius:14px;background:var(--fg-1);color:var(--fg-inverse);font-size:14px;box-shadow:var(--shadow-lg)';
   document.body.append(notice);
   setTimeout(() => notice.remove(), 7000);
-});
+}
+on('recording-capture-error', (_event, message) => notify(message));
 
 function reply({ sender }, queryId, question, file) {
   const text = answer(String(question ?? ''), file ? [find(file)].filter(Boolean) : notes);

@@ -8,10 +8,11 @@ export const FOLDERS = [
 ];
 
 const NOTICE = '\n\n---\n\n*AI draft. A clinician must check it against the session before it is signed or shared.*';
-const ago = (days, hour, minute) => {
+/** A time some days ago, or right now when no hour is given. */
+export const ago = (days, hour, minute) => {
   const d = new Date();
   d.setDate(d.getDate() - days);
-  d.setHours(hour, minute, 0, 0);
+  if (hour !== undefined) d.setHours(hour, minute, 0, 0);
   return d.toISOString();
 };
 
@@ -21,7 +22,7 @@ const spoken = (turns) => turns.map(([who, text], i) => {
   return `[${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}] [${who}] ${text}`;
 }).join('\n');
 
-function session({ id, name, when, minutes, folder, people, summary, points, actions, turns, reports }) {
+export function session({ id, name, when, minutes, folder, people, summary, points, actions, turns, reports }) {
   return {
     session_info: {
       name, summary_file: `${id}_summary.md`, processed_at: when, updated_at: when,
@@ -49,15 +50,15 @@ export const sessions = () => [
     actions: ['Increase amlodipine from 5 mg to 10 mg daily.', 'Book kidney function and electrolytes this week.', 'Review in four weeks with home readings.'],
     turns: [
       ['You', 'Morning Daniel. How have the home readings been?'],
-      ['Others', 'Better. I wrote them all down. The average over the two weeks was 138 over 86.'],
+      ['Daniel', 'Better. I wrote them all down. The average over the two weeks was 138 over 86.'],
       ['You', 'That is a real improvement. Any headaches, dizziness or chest pain?'],
-      ['Others', 'No, none of that. My ankles get a bit puffy in the evening, but it is gone by morning.'],
+      ['Daniel', 'No, none of that. My ankles get a bit puffy in the evening, but it is gone by morning.'],
       ['You', 'Thank you, that is useful. It can happen with amlodipine. Let me check you now. That is 146 over 90 today.'],
-      ['Others', 'Higher than at home, then.'],
+      ['Daniel', 'Higher than at home, then.'],
       ['You', 'A little, and still above where I want it. I would like to go from 5 milligrams of amlodipine to 10, once a day.'],
-      ['Others', 'Okay. Is it the same time of day?'],
+      ['Daniel', 'Okay. Is it the same time of day?'],
       ['You', 'Same time. If the swelling gets worse or does not settle overnight, call us. And please have a blood test this week, for kidney function and electrolytes.'],
-      ['Others', 'I have been walking too. Half an hour, most days.'],
+      ['Daniel', 'I have been walking too. Half an hour, most days.'],
       ['You', 'Keep that up. We were going to talk about cholesterol, but we will leave that for next time. See you in four weeks, and bring your readings.'],
     ],
     reports: [
@@ -112,11 +113,11 @@ In four weeks. Please bring your readings.`],
     actions: ['Add single-leg sit to stand, three sets of eight.', 'Hold off running until the week 10 review.', 'See again in two weeks.'],
     turns: [
       ['You', 'Six weeks already. How are the stairs?'],
-      ['Others', 'So much easier. Maybe a two out of ten for pain, only going down.'],
+      ['Amara', 'So much easier. Maybe a two out of ten for pain, only going down.'],
       ['You', 'And the exercises?'],
-      ['Others', 'Five days out of seven. I skipped the weekend.'],
+      ['Amara', 'Five days out of seven. I skipped the weekend.'],
       ['You', 'Five is good. Let us measure the bend. That is 118 degrees. Two weeks ago it was 104.'],
-      ['Others', 'Can I start running?'],
+      ['Amara', 'Can I start running?'],
       ['You', 'Not yet. We will look at that at your week 10 review. Today we add a single-leg sit to stand, three sets of eight.'],
     ],
     reports: [['progress-note', 'Progress Note', `## Since Last Visit
@@ -148,9 +149,9 @@ In four weeks. Please bring your readings.`],
     actions: ['Keep the 6:30 wake time.', 'Plan one enjoyable activity for Sunday evening.', 'Bring the thought record next week.'],
     turns: [
       ['You', 'How has sleep been since we set the wake time?'],
-      ['Others', 'About six hours now. It was four and a half.'],
+      ['Priya', 'About six hours now. It was four and a half.'],
       ['You', 'And the worry?'],
-      ['Others', 'Sundays are still the worst. I used the thought record three times, and it did slow things down.'],
+      ['Priya', 'Sundays are still the worst. I used the thought record three times, and it did slow things down.'],
       ['You', 'Let us keep the 6:30 wake time, and plan one thing you enjoy for Sunday evening.'],
     ],
     reports: [['progress-note', 'Progress Note', `## Since Last Visit
@@ -182,9 +183,9 @@ In four weeks. Please bring your readings.`],
     actions: ['Request a right shoulder ultrasound.', 'Send the referral letter to orthopaedics.'],
     turns: [
       ['You', 'Tell me about the shoulder.'],
-      ['Others', 'It is the right one. Three months now, and worse at night. I did six weeks of physio and it barely changed.'],
+      ['Helen', 'It is the right one. Three months now, and worse at night. I did six weeks of physio and it barely changed.'],
       ['You', 'Lift it for me. So it stops at shoulder height.'],
-      ['Others', 'That is as far as it goes.'],
+      ['Helen', 'That is as far as it goes.'],
       ['You', 'I will ask for an ultrasound and refer you to orthopaedics.'],
     ],
     reports: [['referral-letter', 'Referral Letter', `## Reason for Referral
@@ -215,9 +216,9 @@ Please assess her right shoulder. An ultrasound has been requested.`]],
     actions: ['Same picture cards, five nights this week.', 'Add two short sentences a night.', 'Start R at the end of words next week.'],
     turns: [
       ['You', 'How did the home practice go?'],
-      ['Others', 'Four nights out of seven. She got a bit fed up on Thursday.'],
+      ['Mum', 'Four nights out of seven. She got a bit fed up on Thursday.'],
       ['You', 'Four is great. Maya, let us warm up with rabbit.'],
-      ['Others', 'Rabbit. Red. Rocket.'],
+      ['Maya', 'Rabbit. Red. Rocket.'],
       ['You', 'Lovely. That is sixteen out of twenty. Last week it was twelve. In sentences you had five out of ten, and I said each one first.'],
     ],
     reports: [['slp-session-note', 'Speech Therapy Session (SOAP)', `## Subjective
@@ -245,9 +246,9 @@ Please assess her right shoulder. An ultrasound has been requested.`]],
     actions: ['Request full blood count, thyroid and iron studies.', 'Record the penicillin allergy.', 'Review when results are back.'],
     turns: [
       ['You', 'Welcome, George. What brings you in?'],
-      ['Others', 'I have been tired for about two months. I sleep seven hours and wake up as if I had not.'],
+      ['George', 'I have been tired for about two months. I sleep seven hours and wake up as if I had not.'],
       ['You', 'Any allergies?'],
-      ['Others', 'Penicillin.'],
+      ['George', 'Penicillin.'],
       ['You', 'I will ask for a full blood count, thyroid and iron studies, and we will meet when they are back.'],
     ],
     reports: [['initial-assessment', 'Initial Assessment', `## Reason for Visit

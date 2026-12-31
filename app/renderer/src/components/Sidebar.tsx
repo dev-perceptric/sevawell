@@ -554,7 +554,7 @@ export function Sidebar({
             personal users who have never signed in don't see clutter for a
             feature they don't use. */}
         {isWebDemo ? (
-          <p className="px-4 pb-4 pt-2 text-[12px] leading-[1.45]" style={{ color: 'var(--fg-2)' }}>{t('sidebar.webDemo')}</p>
+          <p data-web-demo className="px-4 pb-4 pt-2 text-[12px] leading-[1.45]" style={{ color: 'var(--fg-2)' }}>{t('sidebar.webDemo')}</p>
         ) : (
         <div className="flex items-center justify-between gap-2 px-3 py-2">
           {orgSignedIn ? (

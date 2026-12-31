@@ -104,8 +104,8 @@ export function visit({ send, save, started }) {
 
   return {
     'start-recording-ui': async (_e, name, _trigger, appendTo) => {
-      if (appendTo) return { success: false, error: 'This demo can’t add to a finished note. Press New note to watch a made-up visit.' };
-      if (run) return { success: false, error: 'A made-up visit is already playing.' };
+      if (appendTo) return { success: false, error: 'This demo can’t add to a finished note. Press New note to watch a visit.' };
+      if (run) return { success: false, error: 'A visit is already playing.' };
       count += 1;
       run = { id: `visit-${count}`, name: String(name ?? '').trim() || 'Note', startedAt: Date.now(), pausedAt: null, segments: [] };
       play(run);

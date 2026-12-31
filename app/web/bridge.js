@@ -61,7 +61,7 @@ const ours = {
   },
   ...visit({
     send: broadcast,
-    started: () => notify('This is a made-up visit, and your microphone is off. Press Stop whenever you like to see the note.'),
+    started: () => notify('Your microphone is off in this demo. Press Stop whenever you like to see the note.'),
     save: (note) => {
       const at = notes.indexOf(find(note.session_info.summary_file));
       if (at >= 0) notes.splice(at, 1);

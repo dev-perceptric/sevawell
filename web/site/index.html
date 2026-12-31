@@ -14,7 +14,7 @@
 <script type="module" src="/src/landing.tsx"></script>
 </head>
 <body>
-<p class="demo">This is an early demo, so please use made-up sessions only. <a href="#privacy">See what’s left to do</a></p>
+<p class="demo">This is an early demo, and it isn’t ready for patient visits yet. <a href="#privacy">See what’s left to do</a></p>
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.svg" alt="">Sevawell</a>
   <nav aria-label="Main"><a href="#fields">Who it’s for</a><a href="#how">How it works</a><a href="#formats">Templates</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
@@ -31,19 +31,19 @@
       <picture><source media="(max-width: 700px)" srcset="/tour/phone.webp" width="780" height="1440"><img src="/tour/desktop.webp" width="2240" height="1400" alt="Sevawell’s home screen, with a list of recent sessions and a New note button." fetchpriority="high"></picture>
     </div>
     <ol class="chapters">
-      <li><button type="button" data-step="listen"><i aria-hidden="true"><u></u></i><b>Listen</b><span>Press New note and talk. The words appear as you go.</span></button></li>
-      <li><button type="button" data-step="note"><i aria-hidden="true"><u></u></i><b>Note</b><span>When you stop, Sevawell drafts the note for you to check.</span></button></li>
-      <li><button type="button" data-step="patient"><i aria-hidden="true"><u></u></i><b>Patient</b><span>The same visit becomes plain steps to take home.</span></button></li>
-      <li><button type="button" data-step="share"><i aria-hidden="true"><u></u></i><b>Share</b><span>Copy the note into your records, or save it as a PDF.</span></button></li>
-      <li><button type="button" data-step="ask"><i aria-hidden="true"><u></u></i><b>Ask</b><span>Ask a question, and it answers from your own notes.</span></button></li>
+      <li><button type="button" data-step="listen"><i aria-hidden="true"><u></u></i><b>Listen</b></button></li>
+      <li><button type="button" data-step="note"><i aria-hidden="true"><u></u></i><b>Note</b></button></li>
+      <li><button type="button" data-step="patient"><i aria-hidden="true"><u></u></i><b>Patient</b></button></li>
+      <li><button type="button" data-step="share"><i aria-hidden="true"><u></u></i><b>Share</b></button></li>
+      <li><button type="button" data-step="ask"><i aria-hidden="true"><u></u></i><b>Ask</b></button></li>
     </ol>
-    <div class="says"><button type="button" class="toggle" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14M16 5v14"/><path class="play" d="M8 5l11 7-11 7z"/></svg><span>Pause</span></button><p>This is the real app, recorded with a made-up visit. Everyone you see in it is made up too.</p></div>
+    <div class="says"><button type="button" class="toggle" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14M16 5v14"/><path class="play" d="M8 5l11 7-11 7z"/></svg><span>Pause</span></button></div>
   </div>
 </section>
 
 <section class="wrap band" id="fields">
   <h2>One app for many kinds of care.</h2>
-  <p class="intro">A blood pressure review and a therapy session need different notes. Here are four sample sessions in the app, each with what was said on top and the note it became below.</p>
+  <p class="intro">A blood pressure review and a therapy session need different notes. Sevawell shapes each one to suit the visit.</p>
   <ul class="care">
     <li class="primary">
       <div class="head"><div><h3>Primary care</h3><p>Daniel’s new dose is recorded in his plan.</p></div><div class="figure" data-figure="gauge" aria-hidden="true"></div></div>
@@ -161,12 +161,12 @@
 
 <section class="wrap band papers" id="documents">
   <h2>Clear documents, ready to print.</h2>
-  <p class="intro">Each of these was saved from the demo as a PDF. Once you’ve reviewed a note, you can print it, attach it or send it to a colleague.</p>
+  <p class="intro">Once you’ve reviewed a note, you can save it as a PDF, then print it or send it to a colleague.</p>
   <ul>
-    <li><img src="/app-shots/pdf.webp" width="1224" height="1584" alt="Daniel’s visit note as a printed page." loading="lazy"><h3>Visit note</h3></li>
-    <li><img src="/app-shots/paper-assessment.webp" width="1224" height="1584" alt="George’s initial assessment as a printed page." loading="lazy"><h3>Initial assessment</h3></li>
-    <li><img src="/app-shots/paper-progress.webp" width="1224" height="1584" alt="Priya’s progress note as a printed page." loading="lazy"><h3>Progress note</h3></li>
-    <li><img src="/app-shots/paper-referral.webp" width="1224" height="1584" alt="Helen’s referral letter as a printed page." loading="lazy"><h3>Referral letter</h3></li>
+    <li><img src="/app-shots/pdf.webp" width="1224" height="1584" alt="Daniel’s visit note as a printed page." loading="lazy"></li>
+    <li><img src="/app-shots/paper-assessment.webp" width="1224" height="1584" alt="George’s initial assessment as a printed page." loading="lazy"></li>
+    <li><img src="/app-shots/paper-progress.webp" width="1224" height="1584" alt="Priya’s progress note as a printed page." loading="lazy"></li>
+    <li><img src="/app-shots/paper-referral.webp" width="1224" height="1584" alt="Helen’s referral letter as a printed page." loading="lazy"></li>
   </ul>
 </section>
 
@@ -174,7 +174,7 @@
   <h2>Where your sessions go.</h2>
   <div class="places">
     <div><div class="figure" data-figure="laptop" aria-hidden="true"></div><h3>In the desktop app</h3><p>Recordings, transcripts and notes stay on your computer by default. If you choose a cloud AI provider or connect another app, session content is sent to that company, so it’s worth checking their terms first.</p></div>
-    <div><div class="figure" data-figure="clipboard" aria-hidden="true"></div><h3>In this demo</h3><p>The patients are made up, and your microphone stays off. When you press New note, you’ll watch a sample visit turn into a transcript and then a note. Nothing you type in the demo leaves your browser, and it all resets when you reload the page.</p></div>
+    <div><div class="figure" data-figure="clipboard" aria-hidden="true"></div><h3>In this demo</h3><p>Your microphone stays off. When you press New note, you’ll watch a visit turn into a transcript and then a note. Nothing you type in the demo leaves your browser, and it all resets when you reload the page.</p></div>
   </div>
   <div class="notice">
     <div class="figure" data-figure="padlock" aria-hidden="true"></div>
@@ -190,7 +190,7 @@
     <details><summary>Does it work with my records system?</summary><p>There’s no direct connection yet. You copy the finished note and paste it in, so it works beside any system that accepts text.</p></details>
     <details><summary>What if the draft gets something wrong?</summary><p>It can happen, usually because a word was misheard or a sentence was given to the wrong speaker. That’s why the transcript stays with the note, and a clinician needs to review every draft before it’s used.</p></details>
     <details><summary>Can I download the app?</summary><p>There’s no installer yet. The code is public, so a developer can build it from <a href="https://github.com/dev-perceptric/sevawell">Sevawell on GitHub</a>.</p></details>
-    <details><summary>Will there be a browser version that records?</summary><p>We’re testing one with made-up sessions, behind a passcode, in the <a href="/studio/">Sevawell studio</a>. It works differently from the desktop app. Our server passes the recording to AssemblyAI, which turns speech into text, and we ask them to delete it once we have the text. Claude, by Anthropic, then drafts the note, and Anthropic may keep that text for up to 30 days. Our server doesn’t save either one.</p></details>
+    <details><summary>Will there be a browser version that records?</summary><p>We’re testing one, behind a passcode, in the <a href="/studio/">Sevawell studio</a>. It works differently from the desktop app. Our server passes the recording to AssemblyAI, which turns speech into text, and we ask them to delete it once we have the text. Claude, by Anthropic, then drafts the note, and Anthropic may keep that text for up to 30 days. Our server doesn’t save either one.</p></details>
     <details><summary>What does it cost?</summary><p>The demo is free. We haven’t set a price for clinical use.</p></details>
   </div>
 </section>

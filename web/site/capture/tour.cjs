@@ -17,7 +17,7 @@ const SIZES = { desktop: { width: 1120, height: 700 }, phone: { width: 390, heig
 /** The pointer is not part of a page's picture, so the tour draws its own. */
 const pointer = (phone) => {
   const style = document.createElement('style');
-  style.textContent = `[data-demo-notice]{display:none!important}
+  style.textContent = `[data-demo-notice],[data-web-demo]{display:none!important}
     #tour-pointer{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;transform:translate(var(--x,60vw),var(--y,60vh))}
     #tour-pointer>*{display:block;transition:transform 160ms cubic-bezier(.23,1,.32,1);transform-origin:${phone ? '50% 50%' : '0 0'}}
     #tour-pointer.down>*{transform:scale(.8)}`;

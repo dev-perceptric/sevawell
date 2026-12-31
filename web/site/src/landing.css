@@ -42,7 +42,6 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 .chapters i { display: block; height: 4px; border-radius: 4px; background: var(--border); overflow: clip; }
 .chapters u { display: block; height: 100%; border-radius: inherit; background: var(--success); transform: translateX(-101%); }
 .chapters b { display: block; margin-top: 14px; font: 500 1.16rem/1.3 var(--font-display); letter-spacing: -.01em; }
-.chapters span { display: block; margin-top: 3px; font-size: .97rem; line-height: 1.42; }
 .chapters [aria-current] { color: var(--foreground); }
 @media (hover: hover) and (pointer: fine) { .chapters button:hover { color: var(--foreground); } }
 
@@ -72,7 +71,6 @@ h2 { font-size: clamp(2rem, 3.6vw, 3.2rem); }
 
 .papers ul { list-style: none; margin: clamp(32px, 4vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(18px, 2.2vw, 32px); }
 .papers img { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: var(--shadow-panel); }
-.papers h3 { margin-top: 18px; font: 500 1.16rem/1.3 var(--font-display); letter-spacing: -.01em; }
 .around ul { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .around li { background: var(--muted); }
 .around img { margin-top: 28px; box-shadow: var(--shadow-panel); object-fit: cover; object-position: 0 0; }
@@ -197,10 +195,8 @@ footer p:last-child { max-width: 62em; }
   .chapters { margin-top: 20px; }
   .chapters b { margin-top: 10px; font-size: .97rem; }
   .chapters button { min-height: 44px; }
-  .chapters span { display: none; }
   .care li, .around li { border-radius: 20px; }
   .said, .wrote { width: 100%; }
-  .says { flex-direction: column; align-items: flex-start; }
   .around img { height: auto; }
   .head { flex-direction: column-reverse; }
   .head .figure { flex: none; width: 210px; margin: -12px 0 -8px -14px; }

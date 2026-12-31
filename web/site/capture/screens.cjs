@@ -41,6 +41,7 @@ const morning = () => {
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     await page.goto(`${base}/app/`);
+    await page.addStyleTag({ content: '[data-demo-notice],[data-web-demo]{display:none!important}' });
     await page.waitForTimeout(1500);
     return page;
   };
@@ -49,7 +50,7 @@ const morning = () => {
     await page.screenshot({ path: png, ...options });
     webp(png, name);
   };
-  const webp = (png, name) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-c:v', 'libwebp', '-quality', '84', path.join(out, `${name}.webp`)]);
+  const webp = (png, name, filter = []) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, ...filter, '-c:v', 'libwebp', '-quality', '84', path.join(out, `${name}.webp`)]);
 
   const care = Object.entries(CARE).flatMap(([name, visit]) => [[name, 600, 540, visit], [`${name}-phone`, 380, 660, visit]]).map(([name, width, height, [who, line]]) => async () => {
     const page = await open(width, 1400);
@@ -133,6 +134,18 @@ const morning = () => {
       webp(path.join(dir, `${name}.png`), name);
     }),
   ];
+  for (const [name, width, height] of [['templates-2240', 1120, 700], ['templates-phone', 390, 700]]) {
+    rest.push(async () => {
+      const page = await open(width, height);
+      await page.evaluate(() => { location.hash = '#/cookbooks'; });
+      const dismiss = page.getByRole('button', { name: 'Dismiss' });
+      await dismiss.click();
+      await dismiss.waitFor({ state: 'detached' });
+      await page.waitForTimeout(900);
+      await keep(page, name);
+      if (width > 1000) webp(path.join(dir, `${name}.png`), 'templates-1120', ['-vf', 'scale=1120:-1:flags=lanczos']);
+    });
+  }
   // The picture people see when the page is shared.
   rest.push(async () => {
     const page = await open(1200, 630);

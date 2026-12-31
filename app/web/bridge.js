@@ -25,6 +25,10 @@ const notes = sessions();
 const folders = [...FOLDERS];
 const find = (file) => notes.find((n) => n.session_info.summary_file === file);
 const CLINICAL = /^(soap-note|initial-assessment|progress-note|referral-letter|patient-instructions|slp-.*|home-practice)$/;
+const noDocuments = async () => {
+  notify('This demo can’t read your own documents. In the desktop app, you can attach one and ask about it.');
+  return { success: true, cancelled: true, attachments: [], errors: [] };
+};
 const no = (error) => async () => ({ success: false, error });
 
 const ours = {
@@ -64,6 +68,8 @@ const ours = {
       notes.unshift(note);
     },
   }),
+  'chat-attachment-pick': noDocuments,
+  'chat-attachment-add': noDocuments,
   'export-note-pdf': async (_e, filename, html) => {
     await printNote(html, filename);
     return { success: true };

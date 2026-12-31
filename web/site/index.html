@@ -77,12 +77,49 @@
 </section>
 
 <section class="wrap band tour" id="how">
-  <h2>From the visit to a note you’d sign.</h2>
-  <ol class="steps">
-    <li><div class="figure" data-figure="stethoscope" aria-hidden="true"></div><h3>Record the visit</h3><p>Ask your patient if they’re happy to be recorded, then press New note and talk as you normally would. You can also bring in a recording you already have.</p></li>
-    <li><div class="figure" data-figure="clipboard" aria-hidden="true"></div><h3>Review the draft</h3><p>Sevawell writes the note in the template you choose. You can change any word of it.</p></li>
-    <li><div class="figure" data-figure="folder" aria-hidden="true"></div><h3>Add it to the record</h3><p>When you’re happy with the note, copy it into the records system you already use.</p></li>
-  </ol>
+  <h2>One visit, three steps.</h2>
+  <div class="flow">
+    <button type="button" class="again" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/></svg>Play again</button>
+    <ol>
+      <li>
+        <div class="scene talk" role="img" aria-label="A sample visit being recorded. Nora says her throat has been sore since Monday, and that she was 38.2 last night with no cough.">
+          <p class="you" style="--at:100ms">Hello Nora. What can I help with today?</p>
+          <p style="--at:650ms">My throat has been sore since Monday, and it hurts to swallow.</p>
+          <p class="you" style="--at:1300ms">Any fever or cough with it?</p>
+          <p style="--at:1850ms">I was 38.2 last night. No cough at all.</p>
+          <div class="rec" style="--at:0ms"><span class="wave"><i style="--h:0.35"></i><i style="--h:0.7"></i><i style="--h:1"></i><i style="--h:0.55"></i><i style="--h:0.85"></i><i style="--h:0.4"></i><i style="--h:0.95"></i><i style="--h:0.6"></i><i style="--h:0.3"></i></span>Recording</div>
+        </div>
+        <h3>Talk to your patient</h3>
+        <p>Ask if they’re happy to be recorded, then press New note. You can also bring in a recording you already have.</p>
+      </li>
+      <li>
+        <svg class="arrow" viewBox="0 0 48 16" aria-hidden="true" style="--at:2450ms"><path d="M1 8h44M39 2l6 6-6 6"/></svg>
+        <div class="scene" role="img" aria-label="The visit note Sevawell drafted, with subjective, objective, assessment and plan. The assessment says not documented.">
+          <div class="card note" style="--at:2650ms">
+            <b>Nora K., sore throat</b><span class="tag">Visit Note (SOAP)</span>
+            <dl>
+              <div style="--at:2950ms"><dt>Subjective</dt><dd>Sore throat since Monday, painful to swallow.</dd><dd>Temperature of 38.2 last night. No cough.</dd></div>
+              <div style="--at:3110ms"><dt>Objective</dt><dd>Tonsils red and swollen.</dd></div>
+              <div style="--at:3230ms"><dt>Assessment</dt><dd>Not documented.</dd></div>
+              <div style="--at:3320ms"><dt>Plan</dt><dd>Throat swab. Result expected tomorrow.</dd></div>
+            </dl>
+          </div>
+        </div>
+        <h3>Check the note</h3>
+        <p>Sevawell drafts it in the template you choose. It helps to read it while the visit is fresh, and you can change any word.</p>
+      </li>
+      <li>
+        <svg class="arrow" viewBox="0 0 48 16" aria-hidden="true" style="--at:4100ms"><path d="M1 8h44M39 2l6 6-6 6"/></svg>
+        <div class="scene" role="img" aria-label="What you can do with the note: copy it into your records, give the patient instructions, or save a PDF.">
+          <div class="card use" style="--at:4300ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10"/></svg><b>Visit note</b><span>Copied, ready for your records</span></div>
+          <div class="card use" style="--at:4420ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg><b>Patient instructions</b><span>Rest and drink plenty. We will call you with the swab result tomorrow.</span></div>
+          <div class="card use" style="--at:4510ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 13h5M10 16.5h5"/></svg><b>PDF copy</b><span>Ready to print or attach</span></div>
+        </div>
+        <h3>Put it to use</h3>
+        <p>Copy the note into the records system you already have, and give your patient their own version to take home.</p>
+      </li>
+    </ol>
+  </div>
   <article>
     <div><h3>Check any line against what was said.</h3><p>AI can mishear a word or a number, so the full transcript stays one click away from the note. If something never came up in the visit, the note says “Not documented” and leaves the gap for you.</p></div>
     <img src="/app-shots/transcript-close.webp" width="1280" height="722" alt="The transcript panel open over a visit note, with the clinician’s and patient’s words in separate bubbles." loading="lazy">

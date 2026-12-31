@@ -65,3 +65,29 @@ phone.addEventListener('change', load);
 new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; play(); }, { threshold: .2 }).observe(screen);
 toggle.hidden = false;
 load();
+
+// The three steps play once when they come into view, and again when asked.
+const flow = document.querySelector<HTMLElement>('.flow')!;
+if (!still.matches) {
+  const again = flow.querySelector<HTMLButtonElement>('.again')!;
+  // Side by side, one start time suits all three. Stacked on a phone, each step waits its turn.
+  const parts = matchMedia('(max-width: 1000px)').matches ? [...flow.querySelectorAll('li')] : [flow.querySelector('ol')!];
+  const timed = parts.map((part) => [...part.querySelectorAll<HTMLElement>("[style*='--at']")]);
+  const first = timed.map((items) => Math.min(...items.map((el) => parseFloat(el.style.getPropertyValue('--at')))));
+  timed.forEach((items, i) => items.forEach((el) => el.style.setProperty('--at', `${parseFloat(el.style.getPropertyValue('--at')) - first[i]}ms`)));
+
+  let watch: IntersectionObserver | undefined;
+  const start = () => {
+    watch?.disconnect();
+    parts.forEach((part) => { part.classList.remove('run'); part.classList.add('wait'); });
+    watch = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.replace('wait', 'run');
+      watch!.unobserve(entry.target);
+    }), { threshold: .3 });
+    parts.forEach((part) => watch!.observe(part));
+  };
+  again.hidden = false;
+  again.addEventListener('click', start);
+  start();
+}

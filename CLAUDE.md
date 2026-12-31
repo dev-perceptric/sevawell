@@ -11,7 +11,7 @@ The app is a thin Electron shell over a PyInstaller-bundled Python CLI. There is
 - **Electron main (`app/main.js`)** owns the UI window, tray, deep-link protocol, and orchestrates everything via `ipcMain.handle(...)`. Handlers shell out to the bundled backend through `getBackendPath()` → `process.resourcesPath/stenoai/stenoai` (or `dist/stenoai/stenoai` in dev) using `child_process.spawn`.
 - **Renderer (`app/renderer/`)** is a Vite-built React + TypeScript SPA. Runs with `contextIsolation: true` and talks to the main process exclusively through the typed bridge in `app/preload.js` → `ipc()` (`app/renderer/src/lib/ipc.ts`). Built output lives at `app/renderer/dist/index.html` and is what Electron loads at runtime.
 - **Python CLI (`simple_recorder.py`)** is the single entry point bundled by `stenoai.spec`. Sub-modules in `src/` include `transcriber` (pywhispercpp), `summarizer` (Ollama HTTP client), `ollama_manager` (lifecycle of the bundled `ollama serve`), `config` (JSON-backed user settings + model registry), `folders`, `models`, `whisper_models`.
-- **State across CLI invocations** is persisted to small JSON files; there is no daemon. The renderer captures the audio (`app/renderer/src/hooks/useSystemAudioCapture.ts`); on Linux the system audio reaches it from `pw-record`, which the main process runs (`app/linux-loopback.js`; calls on another output get a recording of their own from `app/linux-loopback-outputs.js`, mixed in by `app/linux-loopback-mixer.js`). The one backend process that belongs to a running recording is the optional `transcribe-stream` sidecar for the live transcript, which the main process spawns and stops. A `process-streaming` job for an earlier recording can run alongside it.
+- **State across CLI invocations** is persisted to small JSON files; there is no daemon. The renderer captures the audio (`app/renderer/src/hooks/useSystemAudioCapture.ts`); on Linux the system audio reaches it from `pw-record`, which the main process runs (`app/linux-loopback.js`; calls on another output get a recording of their own from `app/linux-loopback-outputs.js`, mixed in by `app/linux-loopback-mixer.js`). With the microphone on Auto detect, the default on Linux, a recording uses the one the call uses (`app/linux-call-microphone.js`). The one backend process that belongs to a running recording is the optional `transcribe-stream` sidecar for the live transcript, which the main process spawns and stops. A `process-streaming` job for an earlier recording can run alongside it.
 - **User data lives in `~/Library/Application Support/stenoai/`** (`recordings/`, `transcripts/`, `output/`), resolved via `src.config.get_data_dirs()`. Repo-root `recordings/`/`transcripts/`/`output/` dirs are dev-only scratch.
 - **Bundled binaries (`bin/`)**: Ollama + ffmpeg, downloaded by `scripts/download-ollama.sh`. PyInstaller copies them into `dist/stenoai/ollama/` and `dist/stenoai/ffmpeg`. Electron then re-bundles `dist/stenoai/` as an `extraResource`. `bin/steno-diarize` (macOS only) is a separate Swift/CoreML sidecar built by `scripts/build-diarize-sidecar.sh` — see "Speaker diarization" below.
 - **Steno MCP server (`app/steno-mcp/`)**: a read-only stdio MCP server over the notes on disk (`store.mjs` owns path safety + the `mcp_folder_allowlist` / `mcp_exclude_transcripts` scope from `config.json`). `app/scripts/build-steno-mcp.mjs` (also run by the electron-builder `beforePack` hook, `app/scripts/before-pack.js`) bundles it to `steno-mcp/dist` (+ `Steno.mcpb` for Claude Desktop), shipped as `resources/steno-mcp`. Other assistants run it with Steno's own binary + `ELECTRON_RUN_AS_NODE=1` (`steno-mcp-install.js`). UI: the Connect page.
@@ -50,7 +50,9 @@ The Electron build pulls the bundled backend from `../dist/stenoai` via `extraRe
 
 For setup from a clean checkout, see `CONTRIBUTING.md` and `README.md`.
 
-### Speaker diarization (macOS only)
+### Speaker diarization (macOS and Linux)
+Linux has a sidecar of its own, see the end of this section; the rest is macOS.
+
 Per-channel acoustic speaker diarization (splitting multiple speakers sharing
 one side of a call — e.g. two people around one mic, or multiple remote
 participants on system audio) runs through `bin/steno-diarize`, a Swift/
@@ -81,9 +83,9 @@ pyinstaller stenoai.spec --noconfirm
 there it is required: `scripts/diarize_bundle_guard.py` fails the build when it
 is missing or not executable. The release workflow also checks the bundled
 copy. A failed individual
-diarization run still falls back without failing the meeting. Windows/Linux
-never get acoustic diarization;
-`_resolve_steno_diarize()` returns `None` immediately off-darwin.
+diarization run still falls back without failing the meeting. Windows
+never gets acoustic diarization;
+`_steno_diarize_command()` returns `None` there.
 
 FluidAudio models are prepared explicitly during macOS onboarding with
 `prepare-speaker-models` and checked without writes via `speaker-model-status`.
@@ -96,6 +98,15 @@ sidecar enables FluidAudio's offline-only mode before loading them and falls
 back to channel labels when the cache is unavailable. The cache lives below
 the Steno user-data directory and therefore honors `STENOAI_USER_DATA_DIR` in
 tests; `STENOAI_DIARIZE_MODEL_DIR` is the lower-level sidecar override.
+
+**Linux** (`src/speaker_onnx.py`): the backend starts itself again with the hidden
+`speaker-sidecar` command, which speaks the same contract (subcommands, JSON on
+stdout, exit code 3 without models, progress lines on stderr). It runs an 8-bit ONNX
+export of Nemotron 3 Diarization and WeSpeaker's voiceprint model on the CPU, so
+there is nothing to build. There is one engine: `diarization_engine` is ignored, and
+Settings shows no picker. The model files are pinned to a revision and SHA-256 in
+`MODEL_FILES`, and only `prepare-models` downloads them. Voiceprints are computed only
+while speaker identification is on (`STENOAI_DIARIZE_VOICEPRINTS=0` otherwise).
 
 ### Suggested actions (remote MCP client)
 Connect page -> "Turn meetings into actions", plus the action cards under a note.
@@ -238,12 +249,12 @@ overrides an agent's own test-level defaults.
   The PyInstaller backend bundles are **cached per OS** (`actions/cache`, key =
   `backend-bundle-<version>-<os>-<arch>-py311[-gpupruned]-img<runner image>-<hash of
   simple_recorder.py, src/**, stenoai.spec, THIRD_PARTY_NOTICES.md,
-  requirements.txt, scripts/**, and on macOS
+  licenses/**, requirements.txt, scripts/**, and on macOS
   diarize-sidecar/** + native-audio-helper/**>`); a hit skips the build and every T2 job
   restores from the cache, falling back to the uploaded artifact only on a miss. Bump
   `BACKEND_CACHE_VERSION` in `e2e.yml` to invalidate. The CI-only Linux bundle is built
-  with `STENOAI_PRUNE_OLLAMA_GPU=1`, which drops Ollama's cuda/vulkan runners (~0.9 GB
-  that a GPU-less runner can never use) and is verified with
+  with `STENOAI_PRUNE_OLLAMA_GPU=1`, which also drops Ollama's Vulkan runner
+  (Linux packages never ship the CUDA runners) and is verified with
   `scripts/verify_ollama_gpu_bundle.py --expect-pruned`; release builds
   (`build-linux.yml`) never set it.
   `.github/workflows/e2e-nightly.yml` (scheduled) and `e2e-release-gate.yml` reuse that
@@ -353,7 +364,7 @@ The app ships on **macOS** (primary, signed + notarised DMG), **Windows** (alpha
 - **electron-builder config is per-platform.** `asar: false` lives in the `win` block only — macOS keeps `asar` (its signing/notarisation integrity depends on it). Put platform-specific build options in the `mac`/`win`/`linux` blocks, or in the blocks electron-builder expects at the top level (`dmg`, `nsis`, `deb`, `rpm`, `toolsets`).
 - **Paths must be cross-platform.** Use `os.pathsep` (not `:`), `src.config.get_user_data_dir()` (Python) and `getUserDataDir()` (main.js) — never hardcode `~/Library/Application Support/...`. The `.exe` suffix + `shutil.which` for bundled binaries.
 - **Transcription backend dispatches by platform**: macOS uses `parakeet-mlx` (Apple Silicon GPU); Windows/Linux use `onnx-asr` (ONNX Runtime, CPU) — both behind `src/parakeet.py`. Call sites must not branch on engine. Windows is CPU-only today (slower; DirectML is a tracked follow-up).
-- **PyInstaller spec (`stenoai.spec`) is conditional per `sys.platform`** — MLX hidden-imports/dylibs on darwin, onnx-asr + `copy_metadata('onnx-asr')` + onnxruntime DLLs off-darwin; UPX off and Ollama GPU libs pruned on Windows. Keep new bundling additions gated so they don't bloat or break the other platform's bundle.
+- **PyInstaller spec (`stenoai.spec`) is conditional per `sys.platform`** — MLX hidden-imports/dylibs on darwin, onnx-asr + `copy_metadata('onnx-asr')` + onnxruntime DLLs off-darwin; UPX off and Ollama GPU libs pruned on Windows; Linux ships Ollama's Vulkan runner but not CUDA. Keep new bundling additions gated so they don't bloat or break the other platform's bundle.
 - **Verify all three.** Windows is built + smoke-tested in CI (`.github/workflows/build-windows.yml`, includes `onnx-selftest`), Linux via `build-linux.yml`; macOS via `build-release.yml`. When you can't test another platform locally, at minimum confirm the change is correctly gated.
 
 ## Brand Colors
@@ -451,20 +462,36 @@ Releases are automated via `.github/workflows/build-release.yml`. Never create r
    - Migration/upgrade notes if anything changed paths, identifiers, defaults, or requires user action.
    - A `### Thanks to our contributors` section crediting everyone with a merged PR since the last tag — derive the list with `git shortlog -sne v<previous>..HEAD`, resolve each to their GitHub @handle (`gh pr list --state merged --json number,author,mergedAt`), and @-mention them so they're linked and notified in the release body. Credit the external contributors (the maintainer running the release need not self-credit).
    - Apply the same copy-review pass as step 3 — these notes are public-facing too.
-7. **Run the release gate (blocks the tag).** Push a `release/v<version>` branch — `git push origin main:refs/heads/release/v0.3.0` — to trigger `.github/workflows/e2e-release-gate.yml`, which runs the full e2e matrix (T1 + macOS/Windows/Linux T2 + `@pipeline` + the `@long-meeting` T3 smoke). **Do not create the tag until this run is green.** The gate runs on the branch, before the immutable tag exists, so a failure is fixed-and-re-pushed rather than leaving a half-released tag. (You can also dry-run it via `workflow_dispatch`.) `build-release.yml` additionally runs a fast T1 backstop smoke (`gate-smoke`) before signing, but that is defense-in-depth — the branch gate is the real signal.
-   - **Check the default macOS engine by hand.** No CI job runs parakeet-mlx: GitHub's macOS runners have no Metal GPU, so the gate's macOS pipeline job uses Whisper and the Parakeet jobs on Windows and Linux use the ONNX backend (#516). Before tagging, build the backend on an Apple Silicon Mac from the commit being released (`source venv/bin/activate && PYTHON=python scripts/install-mlx-macos14.sh && scripts/download-ollama.sh && scripts/build-audio-helper.sh && scripts/build-diarize-sidecar.sh && pyinstaller stenoai.spec --noconfirm`) and run `dist/stenoai/stenoai spike-parakeet`. It must load the model and transcribe from inside the bundle. A failure here (for example a metallib that MLX cannot find, #515) blocks the tag just like a red gate.
+7. **Run the release gate (blocks the tag).** Push a `release/v<version>` branch — `git push origin main:refs/heads/release/v0.3.0` — to trigger `.github/workflows/e2e-release-gate.yml`, which runs the full e2e matrix (T1 + macOS/Windows/Linux T2 + `@pipeline` + the `@long-meeting` T3 smoke). **Do not create the tag until this run is green, except for jobs of a platform that is held back (see below).** The gate runs on the branch, before the immutable tag exists, so a failure is fixed-and-re-pushed rather than leaving a half-released tag. (You can also dry-run it via `workflow_dispatch`.) `build-release.yml` additionally runs a fast T1 backstop smoke (`gate-smoke`) before signing, but that is defense-in-depth — the branch gate is the real signal.
+   - **Check the default macOS engine by hand.** No CI job runs parakeet-mlx: GitHub's macOS runners have no Metal GPU, so the gate's macOS pipeline job uses Whisper and the Parakeet jobs on Windows and Linux use the ONNX backend (#516). Before tagging, build the backend on an Apple Silicon Mac from the commit being released (`source venv/bin/activate && PYTHON=python scripts/install-mlx-macos14.sh && scripts/download-ollama.sh && scripts/build-audio-helper.sh && scripts/build-diarize-sidecar.sh && pyinstaller stenoai.spec --noconfirm`) and run `dist/stenoai/stenoai spike-parakeet`. It loads `mlx-community/parakeet-tdt-0.6b-v3` (about 600 MB on the first run), then records ten seconds from the default microphone, so the terminal needs microphone access: once it prints `streaming_started`, read out a fixed test sentence such as "The quick brown fox jumps over the lazy dog". It prints one JSON line per event. It passes when it exits 0 with `model_loaded`, a `final` event whose text matches that sentence apart from case and punctuation, and `done`; an `error` event names the stage that failed. An empty `final` text also exits 0 but fails the check: speak after `streaming_started`, check the microphone access and input, and treat it as a failed transcription if it stays empty. Post the commit, the exit code and whether the `final` text matched the sentence as a comment on the merged version-bump PR; the comment is public, so do not post the raw `final` text. A failure here (for example a metallib that MLX cannot find, #515) blocks the tag just like a red gate.
 8. **Create an annotated tag** on `main` with the release notes as the tag message. **Always pass `--cleanup=whitespace`** — without it, `git tag -F` strips every line starting with `#`, which silently deletes Markdown `### Section` headers from the release body:
    ```
    git tag -a v0.3.0 --cleanup=whitespace -F /path/to/notes.md
    git push origin v0.3.0
    ```
    (If using `-m` instead of `-F`, pass `--cleanup=whitespace` anyway — the comment-stripping default applies to both.)
-9. The tag push also triggers `build-windows.yml` and `build-linux.yml`, which build the installers for those platforms and upload them to the release once it exists. An AppImage, `.deb` or `.rpm` of 2 GiB or more (GitHub's asset limit) fails the build. `build-release.yml`:
+9. The tag push also triggers `build-windows.yml` and `build-linux.yml`, which build the installers for those platforms and upload them to the release once it exists. An AppImage, `.deb` or `.rpm` of 2 GiB or more (GitHub's asset limit) fails the build. `build-linux.yml` also signs the `.rpm` (secret `LINUX_PACKAGE_SIGNING_KEY` of the environment `linux-release`, public key in `website/public/rpm/`) and makes the dnf repository at `stenoai.co/rpm`, which `deploy-website.yml` publishes (`scripts/build-rpm-repo.sh`). `build-release.yml`:
    - Builds the signed + notarized macOS arm64 DMG and ZIP; the release workflow is Apple-Silicon-only
    - Creates a GitHub Release with the tag message in the body (see step 6 for the subject)
    - Uploads the DMG, ZIP, stable download alias, and `latest-mac.yml` update manifest as release assets
    - Posts a release announcement to Discord (summary + a few headline features + the contributor thank-you), via the `Announce release on Discord` step (`scripts/discord-release-announce.mjs`). This is automatic and requires no manual Discord post. It no-ops unless the `DISCORD_WEBHOOK_URL` repo secret is set (an incoming webhook for the announcements channel), and is `continue-on-error` so a Discord hiccup never fails the release.
 10. Do NOT build DMGs locally for releases, do NOT use `gh release create` manually. Do NOT post the Discord release announcement by hand — the workflow does it.
+
+### Holding back Windows or Linux
+A bug that only affects Windows or Linux does not stop the macOS release: that platform is left out and follows with the next patch version. A bug on macOS or on every platform stops the release, because `build-release.yml` creates it.
+1. In the version-bump PR, add `"releaseHold": { "version": "0.10.0", "platforms": ["windows"] }` to `app/package.json` (`windows`, `linux` or both, with the version being released). `app/scripts/release-hold.mjs` reads it in all three release workflows. The packages are still built and tested, but not attached, and the release page and the Discord post say so. Installed apps find no update feed and stay on their version.
+2. In the same PR, link the platform's last version instead of `releases/latest`, which has no file for it until it is back: Windows in `README.md`, `website/src/lib/downloads.js` and `website/src/components/ComparisonPage.astro`, Linux in `README.md`. The PR must be merged and the website deployed before you push the tag. If the bug only turns up in the release gate, do steps 1 and 2 in a follow-up PR and run the gate again on the new commit.
+3. Before pushing the tag, run `node app/scripts/release-hold.mjs` on the commit you are about to tag and check that it prints `true` for the platform.
+4. Remove `releaseHold` with the next version bump; a leftover entry fails the unit tests. Restore the links only once the release with the platform's packages is out.
+
+### Pulling back a release
+For a severe bug, such as lost recordings or an app that does not start. A smaller bug only gets a patch version.
+1. Cancel release workflows that are still running for the tag, and do not run them again. If the release already exists, mark it as a pre-release: `gh release edit v0.10.0 --prerelease`. `releases/latest`, the updaters and the download links then use the previous release again, on every platform. Do not delete the release or its tag.
+2. Run `deploy-website.yml` by hand. Until then, the dnf repository keeps offering the version, and computers with cached metadata can still install it for up to 48 hours. If the previous release has no package for a platform, link that platform's last version as in step 2 of "Holding back Windows or Linux".
+3. Put a warning at the top of the release notes and post it on Discord: the release announcement links directly to the bad version. If the app does not start, it cannot update itself, so tell these users to download the fix once it is out.
+4. Release the fix as the next patch version. Everyone who has already installed the bad version needs it, because Steno never downgrades itself. An update that was already downloaded may still be installed. Leave the bad release marked as a pre-release.
+
+Keep the files of the previous release until the new one has run for a few days without a severe bug: they are what users get after step 1.
 
 ## Session Logging
 When the user says "log session" or similar (e.g., "update session log", "document this session"):

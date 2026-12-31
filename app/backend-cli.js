@@ -314,7 +314,7 @@ function createBackendCli({
         ? setTimeout(() => {
           late = () => {
             clearTimeout(giveUp);
-            reject(new Error(`Python script did not answer within ${timeoutMs} ms`));
+            reject(Object.assign(new Error(`Python script did not answer within ${timeoutMs} ms`), { timedOut: true }));
           };
           // Only once it is gone (see 'close'), so that it writes nothing after
           // the caller went on. One that hangs in the system may never go.
@@ -330,7 +330,10 @@ function createBackendCli({
       process.stdout.on('data', (data) => {
         const output = data.toString();
         stdout += output;
-        console.log('Python stdout:', output);
+        // Stdout carries content (note lists, chat answers, summaries), and a
+        // packaged app's console ends up in system logs (journal, Console).
+        // Only a development build echoes it.
+        if (!app.isPackaged) console.log('Python stdout:', output);
         // Stream stdout to debug panel in real-time (unless silent), but only the
         // structural diagnostic markers — query answers and other content are
         // dropped so they never reach the shareable buffer.

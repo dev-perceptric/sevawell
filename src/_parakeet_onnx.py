@@ -92,21 +92,21 @@ _WORD_PAUSE_S = 1.0
 _FRAME_S = 0.08
 _MAX_TOKEN_S = 4 * _FRAME_S
 
-# (text-only, with-timestamps) pair, keyed by model_id. Two adapter objects
-# wrap the same underlying ORT session — onnx-asr's adapter is lightweight,
-# the heavy weight lives in the session. Avoiding a single adapter means we
-# can serve the live partial path (text-only is marginally faster) and the
-# batch path (needs token timestamps for segments) without re-creating
-# either on every call.
-_MODEL_CACHE: dict[str, tuple[Any, Any]] = {}
+# Mean log-probability of the tokens below which an utterance counts as unsure.
+# Text in a language nobody spoke averaged -0.4 to -1.1, clear speech in any
+# language -0.3 to 0 (public recordings, clean and with noise added).
+_UNSURE_LOGPROB = -0.35
+
+# Loaded models by model_id. The ORT session behind one is far too expensive to
+# create per call.
+_MODEL_CACHE: dict[str, Any] = {}
 _MODEL_LOCK = threading.Lock()
 
 
-def _load_model(model_id: str) -> tuple[Any, Any]:
-    """Lazily load (and cache) the ONNX Parakeet adapter pair for a model id.
+def _load_model(model_id: str) -> Any:
+    """Lazily load (and cache) the ONNX Parakeet model for a model id.
 
-    Returns ``(text_model, timestamped_model)``. Both wrap the same ORT
-    session; only the result-shaping differs. CPU-only — we set the
+    Its results carry token timestamps and log-probabilities. CPU-only — we set the
     provider explicitly so onnx-asr doesn't try CUDA/DML and emit a
     confusing warning when those aren't present.
 
@@ -139,13 +139,12 @@ def _load_model(model_id: str) -> tuple[Any, Any]:
                 "in the venv (dev) or rebuild the PyInstaller bundle (prod)."
             ) from e
         logger.info("Loading Parakeet (ONNX) model: %s [int8, CPU]", model_id)
-        text_model = onnx_asr.load_model(
+        model = onnx_asr.load_model(
             _ONNX_ASR_ALIAS,
             quantization=_QUANTIZATION,
             providers=["CPUExecutionProvider"],
         )
-        ts_model = text_model.with_timestamps()
-        _MODEL_CACHE[model_id] = (text_model, ts_model)
+        _MODEL_CACHE[model_id] = model.with_timestamps()
         logger.info("Parakeet (ONNX) model loaded")
         return _MODEL_CACHE[model_id]
 
@@ -194,7 +193,7 @@ def transcribe_file(
         logger.error("Audio file not found: %s", audio_path)
         return _empty_result()
 
-    _, ts_model = _load_model(model_id)
+    ts_model = _load_model(model_id)
     logger.info("Transcribing (batch file): %s", audio_path)
 
     samples = _load_wav_16k_mono(audio_path)
@@ -211,10 +210,9 @@ def transcribe_file(
     if len(samples) <= chunk_samples:
         # Short-file fast path: one window, no offset/dedupe bookkeeping.
         result = ts_model.recognize(samples, sample_rate=_SAMPLE_RATE)
-        return _result_to_dict(result, language)
-
-    merged = _transcribe_windows(ts_model, samples)
-    return _result_to_dict(merged, language)
+    else:
+        result = _transcribe_windows(ts_model, samples)
+    return _result_to_dict(_add_skipped_speech(ts_model, samples, result, language), language)
 
 
 # ---------------------------------------------------------------------------
@@ -225,6 +223,7 @@ def transcribe_samples(
     samples_16k,
     language: Optional[str] = None,
     model_id: str = DEFAULT_MODEL_ID,
+    skip_seconds: float = 0.0,
 ) -> dict:
     """Transcribe an in-memory float32 buffer at 16 kHz.
 
@@ -235,26 +234,35 @@ def transcribe_samples(
     ``samples_16k`` may be a numpy float32 array (mono) or any sequence
     onnx-asr can interpret as one. The live consumer always passes
     numpy.
+
+    ``skip_seconds`` leaves out the words spoken before that time. The model
+    still hears them, as context (see src/live_language.py).
     """
     import numpy as np
 
-    text_model, _ = _load_model(model_id)
+    ts_model = _load_model(model_id)
     arr = np.asarray(samples_16k, dtype=np.float32).reshape(-1)
     # Sub-100 ms inputs are below ONNX's minimum feasible frame count and
     # produce empty/garbage output. Bail early — mirrors the MLX path.
     if arr.shape[0] < (_SAMPLE_RATE // 10):
         return _empty_result()
-    # Use the text-only adapter for partials — timestamps aren't read by
-    # the live consumer and skipping them shaves a small amount of CPU.
-    result = text_model.recognize(arr, sample_rate=_SAMPLE_RATE)
-    # text_model returns a TextResult (just text). Wrap to the dict shape.
-    text = _extract_text(result)
+    result = ts_model.recognize(arr, sample_rate=_SAMPLE_RATE)
+    if skip_seconds > 0:
+        text = "".join(
+            token
+            for token, span in zip(getattr(result, "tokens", None) or [], _token_spans(result))
+            if _ts_start(span) >= skip_seconds
+        ).strip()
+    else:
+        text = _extract_text(result)
+    logprobs = getattr(result, "logprobs", None) or []
     return {
         "text": text or None,
         "segments": [],
         "duration_seconds": float(arr.shape[0]) / _SAMPLE_RATE,
         "detected_language": language if (language and language != "auto") else None,
         "detected_language_probability": None,
+        "unsure": bool(logprobs) and sum(logprobs) / len(logprobs) < _UNSURE_LOGPROB,
     }
 
 
@@ -653,14 +661,115 @@ def _merge_windows(earlier: list, later: list, overlap_start: float, overlap_end
         i, j = next_i + 1, next_j + 1
 
     # Words of different windows can overlap by a frame or so, and a full stop
-    # can come late. Cut the times so that they never run backwards.
-    joined = settled[-1:] + merged + new[:1]
-    for word, following in reversed(list(zip(joined, joined[1:]))):
+    # can come late.
+    _words_do_not_overlap(settled[-1:] + merged + new[:1])
+    return settled + merged + new
+
+
+def _words_do_not_overlap(words: list) -> None:
+    """Cut the times of neighbouring words so that they never run backwards."""
+    for word, following in reversed(list(zip(words, words[1:]))):
         word.spans = [
             (min(start, following.start), min(end, following.start))
             for start, end in word.spans
         ]
-    return settled + merged + new
+
+
+def _add_skipped_speech(
+    ts_model: Any, samples, result: Any, language: Optional[str] = None
+) -> Any:
+    """Add the speech that the model left out of ``result``.
+
+    See ``src.skipped_speech``. This is only an improvement on a usable result:
+    whatever goes wrong here, ``result`` is returned as it was.
+    """
+    try:
+        from src.live_language import is_other_language
+        from src.silero_vad import SileroVAD
+        from src.skipped_speech import find_skipped_words
+
+        tokens = list(getattr(result, "tokens", None) or [])
+        spans = _token_spans(result)
+        if len(tokens) != len(spans):
+            return result
+        words = _group_tokens_into_words(
+            tokens, [(_ts_start(span), _ts_end(span)) for span in spans]
+        )
+        # Without any word, the caller reports a failure and keeps the recording.
+        # A few words found here would hide that the rest is missing.
+        if not any(word.text for word in words):
+            return result
+        windows = int(getattr(result, "windows_attempted", 0) or 0)
+
+        def transcribe(start_s: float, end_s: float) -> list:
+            heard = ts_model.recognize(
+                samples[int(start_s * _SAMPLE_RATE):int(end_s * _SAMPLE_RATE)],
+                sample_rate=_SAMPLE_RATE,
+            )
+            heard_tokens = list(getattr(heard, "tokens", None) or [])
+            heard_spans = [
+                (_ts_start(span) + start_s, _ts_end(span) + start_s)
+                for span in _token_spans(heard)
+            ]
+            if len(heard_tokens) != len(heard_spans):
+                return []
+            logprobs = list(getattr(heard, "logprobs", None) or [])
+            if len(logprobs) != len(heard_tokens):
+                logprobs = []
+            readings = []
+            position = 0
+            for word in _group_tokens_into_words(heard_tokens, heard_spans):
+                following = position + len(word.tokens)
+                readings.append((word, logprobs[position:following]))
+                position = following
+            return readings
+
+        # The model guesses the language anew for every piece, and a wrong guess
+        # makes up a translation. Leaving the gap is better than filling it with
+        # that, but only the choice of the user says which language is right: the
+        # model may have slipped into another one in the transcript already.
+        # A few words are too little to tell ("Vielen Dank" looks Dutch).
+        spoken = language if language != "auto" else None
+
+        def reject(new_words: list, logprobs: list) -> Optional[str]:
+            if logprobs and sum(logprobs) / len(logprobs) < _UNSURE_LOGPROB:
+                return "unsure"
+            text = "".join(token for word in new_words for token in word.tokens)
+            enough = sum(any(c.isalpha() for c in word.text) for word in new_words) > 3
+            if spoken and enough and is_other_language(text, spoken):
+                return "in another language"
+            return None
+
+        def heartbeat() -> None:
+            # A short file reports no progress at all, see transcribe_file.
+            if windows:
+                _emit_heartbeat(windows, windows)
+
+        completed = find_skipped_words(
+            words, samples, transcribe, SileroVAD(), reject, heartbeat
+        )
+        if len(completed) == len(words):
+            return result
+
+        known = {id(word) for word in words}
+        for word, following in zip([None, *completed], completed):
+            is_new = id(following) not in known or (word is not None and id(word) not in known)
+            if word is not None and is_new and following.tokens[0][:1].isalnum():
+                following.tokens[0] = " " + following.tokens[0]
+        _words_do_not_overlap(completed)
+        completed_tokens = [token for word in completed for token in word.tokens]
+        return _SimpleResult(
+            text="".join(completed_tokens).strip(),
+            tokens=completed_tokens,
+            timestamps=[span for word in completed for span in word.spans],
+            windows_attempted=windows,
+            windows_recognized=int(getattr(result, "windows_recognized", 0) or 0),
+            total_seconds=float(getattr(result, "total_seconds", 0) or 0),
+            covered_seconds=float(getattr(result, "covered_seconds", 0) or 0),
+        )
+    except Exception as e:
+        logger.warning("Could not check for skipped speech: %s", type(e).__name__)
+        return result
 
 
 def _transcribe_windows(ts_model: Any, samples) -> _SimpleResult:

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { keepMicrophoneAlive, openMicrophone } from '@/lib/microphone';
+import { followedMicrophone, keepMicrophoneAlive, openMicrophone } from '@/lib/microphone';
+import { isWebDemo } from '@/lib/utils';
 import { useMicrophoneSetting } from './useSettings';
 
 interface UseAudioLevelOptions {
@@ -45,13 +46,28 @@ export function useAudioLevel({
   React.useEffect(() => {
     pinnedDeviceIdRef.current = microphone.data?.device_id ?? null;
   }, [microphone.data?.device_id]);
+  const sessionPinRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (enabled) sessionPinRef.current = pinnedDeviceIdRef.current;
+  }, [enabled]);
+  // Unlike the pin, this one can change during a recording.
+  const followedDeviceId = React.useSyncExternalStore(followedMicrophone.subscribe, followedMicrophone.get);
 
   React.useEffect(() => {
     if (!enabled) {
       setLevels(new Array(bars).fill(floor));
       return;
     }
-    const pinnedDeviceId = pinnedDeviceIdRef.current;
+    if (isWebDemo) {
+      // A made-up visit has no microphone to read, so the bars follow a slow wave.
+      const timer = setInterval(() => {
+        const at = performance.now() / 180;
+        setLevels(Array.from({ length: bars }, (_, i) => 0.35 + 0.3 * Math.sin(at + i * 1.7)));
+      }, 100);
+      return () => clearInterval(timer);
+    }
+    const pinnedDeviceId = sessionPinRef.current;
+    const deviceId = pinnedDeviceId ?? followedDeviceId;
 
     let cancelled = false;
     let stream: MediaStream | null = null;
@@ -66,7 +82,7 @@ export function useAudioLevel({
         // The same rules as the recording, so the meter shows the microphone
         // that is being recorded, but with the browser's default gain: that
         // keeps a quiet voice visible.
-        stream = await openMicrophone(pinnedDeviceId, { processing: {} });
+        stream = await openMicrophone(deviceId, { replacing: !pinnedDeviceId, processing: {}, isWanted: () => !cancelled });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -81,7 +97,7 @@ export function useAudioLevel({
         src.connect(meter);
         keepMicrophoneAlive({
           stream,
-          open: () => openMicrophone(pinnedDeviceId, { replacing: true, processing: {} }),
+          open: () => openMicrophone(deviceId, { replacing: true, processing: {}, isWanted: () => !cancelled }),
           isActive: () => !cancelled,
           attach: (next) => {
             src?.disconnect();
@@ -129,7 +145,7 @@ export function useAudioLevel({
       if (ctx) ctx.close().catch(() => {});
       if (stream) stream.getTracks().forEach((t) => t.stop());
     };
-  }, [enabled, bars, smoothing, floor]);
+  }, [enabled, bars, smoothing, floor, followedDeviceId]);
 
   return levels;
 }

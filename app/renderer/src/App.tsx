@@ -36,12 +36,14 @@ import {
 import { useSystemAudioCapture } from '@/hooks/useSystemAudioCapture';
 import { useCalendarEvents, useCalendarAuthBus } from '@/hooks/useCalendarEvents';
 import { navigate, useRoute, rememberNonSettingsRoute } from '@/lib/router';
+import { isWebDemo } from '@/lib/utils';
 import { ipc } from '@/lib/ipc';
 import { checkTranscriptionReadiness, TranscriptionStatusError } from '@/lib/transcriptionReadiness';
 import { primeDebugLogs } from '@/lib/debugLogs';
 import { useMeetingTransferEvents } from '@/hooks/useMeetingTransfer';
 import { WhatsNewProvider } from '@/components/WhatsNew';
 import { FirstRunTips } from '@/components/FirstRunTips';
+import { StorageUnreachableNotice } from '@/components/StorageUnreachableNotice';
 
 async function hasInstalledTranscriptionModel() {
   return (await checkTranscriptionReadiness()).ready;
@@ -137,7 +139,7 @@ export function App() {
   React.useEffect(() => {
     if (recording.sessionName !== lastSessionRef.current) {
       lastSessionRef.current = recording.sessionName ?? null;
-      setLiveTranscriptOpen(false);
+      setLiveTranscriptOpen(isWebDemo);
     }
   }, [recording.sessionName, setLiveTranscriptOpen]);
 
@@ -275,6 +277,7 @@ export function App() {
       <AskBarProvider>
         <RouteView route={route} />
         <QuitDialog />
+        <StorageUnreachableNotice hidden={route === '/settings' || route.startsWith('/settings?')} />
         <PrivacyConsentModal open={showPrivacyModal} />
         <ImportDropZone />
         {/* One first-run tip at a time; never during onboarding or a recording. */}

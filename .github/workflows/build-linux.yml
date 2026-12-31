@@ -21,7 +21,8 @@ on:
       - 'website/**'
       - 'web/**'
     tags:
-      - 'v*.*.*'
+      # Final versions only: a tag like v1.0.0-rc.1 would be published as a full release.
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   # A PR that changes how the Linux bundle is built gets built before it
   # merges (#603). Without this the first real build of such a change ran on
   # main. Limited to the build inputs so ordinary PRs do not pay for a full
@@ -36,7 +37,15 @@ on:
       - 'scripts/thin-macos-bin.sh'
       - 'scripts/diarize_bundle_guard.py'
       - 'scripts/license_bundle_guard.py'
+      - 'scripts/system_library_licenses.py'
+      - 'scripts/python_licenses.py'
+      - 'scripts/package-appimage-runtime-source.sh'
+      - 'licenses/**'
       - 'scripts/check-linux-setup-output.js'
+      - 'scripts/check-linux-update-feed.js'
+      - 'scripts/build-rpm-repo.sh'
+      - 'scripts/check-rpm-repo.sh'
+      - 'website/public/rpm/**'
       - 'stenoai.spec'
       - 'THIRD_PARTY_NOTICES.md'
       - 'requirements.txt'
@@ -61,6 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.package_version.outputs.version }}
+      held: ${{ steps.hold.outputs.linux }}
 
     steps:
       - name: Checkout code
@@ -87,6 +97,10 @@ jobs:
         id: package_version
         working-directory: app
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Read which platforms this version is released without
+        id: hold
+        run: node app/scripts/release-hold.mjs
 
       - name: Install ffmpeg build deps
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools binutils build-essential ffmpeg
@@ -138,6 +152,12 @@ jobs:
         run: |
           pyinstaller stenoai.spec --noconfirm
           ls -lh dist/stenoai
+
+      # The licence list of the Python side is written from a build
+      # (scripts/python_licenses.py). A component it does not name fails the
+      # build; other versions only warn, since requirements.txt has ranges.
+      - name: Compare the Python licence list with this build
+        run: python scripts/python_licenses.py dist/stenoai --check
 
       # Saved only after every check and the PyInstaller licence guard passed.
       - name: Save ffmpeg build to cache
@@ -243,7 +263,7 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends "/packages/$1" > /dev/null
-            LIBS=$(ldd /opt/Steno/stenoai)
+            LIBS=$(ldd /opt/Sevawell/sevawell)
             if grep "not found" <<< "$LIBS"; then
               echo "::error::The .deb does not pull in every library Electron needs"
               exit 1
@@ -260,21 +280,29 @@ jobs:
 
           # Fails if the package is unpacked-but-unconfigured, which is how a
           # broken dependency chain usually presents.
-          STATUS=$(dpkg-query -W -f='${Status}' stenoai)
+          STATUS=$(dpkg-query -W -f='${Status}' sevawell)
           echo "dpkg status: $STATUS"
           [ "$STATUS" = "install ok installed" ] || { echo "::error::stenoai is not fully installed: $STATUS"; exit 1; }
 
           # Desktop integration: the launcher and the icon this build ships.
           test -f /usr/share/applications/stenoai.desktop
           test -f /usr/share/icons/hicolor/512x512/apps/stenoai.png
-          test -x /opt/Steno/stenoai
+          test -x /opt/Sevawell/sevawell
+          # Tells the app how to update itself.
+          test "$(cat /opt/Sevawell/resources/package-type)" = deb
 
           # The bundled Python backend, run from where it actually lands after
           # an install (extraResources -> resources/stenoai). Exercises the
           # PyInstaller bundle against the system's real shared libraries.
-          BACKEND=/opt/Steno/resources/stenoai/stenoai
+          BACKEND=/opt/Sevawell/resources/stenoai/stenoai
           test -x "$BACKEND"
           python scripts/verify_ollama_gpu_bundle.py bin "$(dirname "$BACKEND")"
+          python scripts/license_bundle_guard.py "$(dirname "$BACKEND")"
+          # The licence texts the backend carries.
+          LICENSES="$(dirname "$BACKEND")/_internal/licenses"
+          test -s "$LICENSES"/THIRD_PARTY_NOTICES.md
+          test -s "$LICENSES"/THIRD_PARTY_PYTHON-linux.txt
+          test -s "$LICENSES"/system/SOURCES.txt
           "$BACKEND" --help > /dev/null
           # setup-check exits non-zero with no model downloaded, which is
           # expected on a fresh runner; we only require that it runs to
@@ -306,7 +334,7 @@ jobs:
               # Without user namespaces (as in this container) the install script
               # makes the sandbox helper setuid. Nothing else may differ from the
               # package, so put that one mode back before asking rpm.
-              SANDBOX=/opt/Steno/chrome-sandbox
+              SANDBOX=/opt/Sevawell/chrome-sandbox
               MODE=$(stat --format=%a "$SANDBOX")
               if [ "$MODE" != 755 ] && [ "$MODE" != 4755 ]; then
                 echo "::error::$SANDBOX has mode $MODE, expected 755 or 4755"
@@ -314,12 +342,13 @@ jobs:
               fi
               chmod 755 "$SANDBOX"
               rpm -V stenoai
-              test -x /opt/Steno/stenoai
+              test -x /opt/Sevawell/sevawell
+              test "$(cat /opt/Sevawell/resources/package-type)" = rpm
               test -x "$(readlink -f /usr/bin/stenoai)"
               test -f /usr/share/applications/stenoai.desktop
               test -f /usr/share/icons/hicolor/512x512/apps/stenoai.png
               # A missing shared library stops the app before it can say so.
-              LIBS=$(ldd /opt/Steno/stenoai)
+              LIBS=$(ldd /opt/Sevawell/sevawell)
               if grep "not found" <<< "$LIBS"; then
                 echo "::error::The .rpm does not pull in every library Electron needs"
                 exit 1
@@ -327,7 +356,7 @@ jobs:
               # System audio is recorded with these two (app/linux-loopback.js).
               command -v pw-record
               command -v pw-dump
-              BACKEND=/opt/Steno/resources/stenoai/stenoai
+              BACKEND=/opt/Sevawell/resources/stenoai/stenoai
               test -x "$(dirname "$BACKEND")/_internal/ollama/ollama"
               "$BACKEND" --help > /dev/null
               "$BACKEND" onnx-selftest | grep ONNX_SELFTEST_OK
@@ -338,7 +367,7 @@ jobs:
               dnf reinstall -y "/packages/$1"
               test -x "$(readlink -f /usr/bin/stenoai)"
               dnf remove -y stenoai
-              test ! -e /opt/Steno
+              test ! -e /opt/Sevawell
               test ! -L /usr/bin/stenoai
             ' bash "$(basename "$RPM")"
           cat rpm-check/setup-check.txt
@@ -388,8 +417,28 @@ jobs:
           "$APPIMAGE" --appimage-extract > /dev/null
           test -x squashfs-root/stenoai
           test -x squashfs-root/resources/stenoai/stenoai
+          # With this file of the other packages, it would update as one of them.
+          test ! -e squashfs-root/resources/package-type
+          test -f squashfs-root/resources/app-update.yml
           python scripts/verify_ollama_gpu_bundle.py bin squashfs-root/resources/stenoai
+          python scripts/license_bundle_guard.py squashfs-root
+          LICENSES=$(dirname "$(find squashfs-root/resources/stenoai -path '*/licenses/THIRD_PARTY_NOTICES.md')")
+          test -s "$LICENSES"/system/libssl3t64/copyright
+          test -s "$LICENSES"/system/common-licenses/Apache-2.0
+          test -s "$LICENSES"/system/SOURCES.txt
+          test -s "$LICENSES"/THIRD_PARTY_PYTHON-linux.txt
+          diff -r licenses/appimage-runtime "$LICENSES"/appimage-runtime
+          # The licence texts and the source archive belong to this version of the
+          # runtime. After an update, check what it is built from
+          # (scripts/package-appimage-runtime-source.sh).
+          "$APPIMAGE" --appimage-version 2>&1 | grep -q 'type2-runtime/commit/dd6cebe'
           rm -rf squashfs-root
+
+      - name: Package the source of the AppImage runtime (LGPL)
+        run: scripts/package-appimage-runtime-source.sh app/dist
+
+      - name: Check the update feed against the packages
+        run: node scripts/check-linux-update-feed.js app/dist
 
       - name: Show built artifacts
         if: always()
@@ -404,7 +453,7 @@ jobs:
             echo "$line" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      # One artifact per package: each is close to 1 GB, and testers need only one.
+      # One artifact per package: they are large, and testers need only one.
       - name: Upload Linux AppImage
         if: always()
         uses: actions/upload-artifact@v4
@@ -432,13 +481,46 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  release-linux:
-    needs: build-linux
-    if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload the update feed and the runtime's source
+        uses: actions/upload-artifact@v4
+        with:
+          name: stenoai-linux-${{ steps.package_version.outputs.version }}-feed
+          path: |
+            app/dist/latest-linux.yml
+            app/dist/steno-appimage-runtime-*-source.tar
+          retention-days: 14
+          if-no-files-found: error
+
+  # What release-linux does with the .rpm, tried on a small one.
+  check-rpm-repo:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install rpm and createrepo
+        run: sudo apt-get update && sudo apt-get install -y rpm createrepo-c
+
+      - name: Sign, publish, install and update with dnf
+        run: scripts/check-rpm-repo.sh
+
+  release-linux:
+    needs: [build-linux, check-rpm-repo]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-linux.outputs.held == 'false'
+    runs-on: ubuntu-latest
+    environment: linux-release # has the signing key, for v* tags only
+    # Two runs for a tag would mix their packages and checksums.
+    concurrency:
+      group: release-linux-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
+      actions: write # to start deploy-website.yml
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       # By name, not by pattern: a missing package then fails the step.
       - name: Download verified Linux AppImage
         uses: actions/download-artifact@v4
@@ -458,9 +540,42 @@ jobs:
           name: stenoai-linux-${{ needs.build-linux.outputs.version }}-rpm
           path: app/dist
 
-      # Mirrors build-windows.yml's attach step. Linux publishes no
-      # latest-linux.yml: electron-builder emits one, but auto-update is not
-      # wired on Linux, so only the user-facing installers go up.
+      - name: Download the update feed and the runtime's source
+        uses: actions/download-artifact@v4
+        with:
+          name: stenoai-linux-${{ needs.build-linux.outputs.version }}-feed
+          path: app/dist
+
+      # A second run for a tag would build another file, and dnf remembers the
+      # checksum of the first one.
+      - name: Keep an .rpm that is already published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          RPM=$(basename app/dist/*.rpm)
+          PUBLISHED=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq "
+            .[] | select(.tag_name == \"$GITHUB_REF_NAME\" and (.draft | not)) | .assets[]
+            | select(.name == \"$RPM\" and .state == \"uploaded\").name")
+          if [ -n "$PUBLISHED" ]; then
+            gh release download "$GITHUB_REF_NAME" --pattern "$RPM" --dir app/dist --clobber
+            echo "RPM_IS_PUBLISHED=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install rpm and createrepo
+        run: sudo apt-get update && sudo apt-get install -y rpm createrepo-c
+
+      # Here and not in the build job, where packages from npm and PyPI run code
+      # that could read the key.
+      - name: Sign the .rpm and make the dnf repository
+        env:
+          LINUX_PACKAGE_SIGNING_KEY: ${{ secrets.LINUX_PACKAGE_SIGNING_KEY }}
+        run: |
+          scripts/build-rpm-repo.sh app/dist \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
+            website/public/rpm/RPM-GPG-KEY-steno
+
+      # Mirrors build-windows.yml's attach step.
       - name: Attach Linux assets to the release (tags only)
         # success() is explicit because supplying any `if:` drops the implicit
         # one — without it this would run after a failed build or a failed
@@ -487,11 +602,12 @@ jobs:
           # returns the published (non-draft) release — the same draft-avoidance
           # reasoning as build-windows.yml.
           #
-          # 40 min, not the 30 build-windows.yml uses: v0.7.0's release
-          # published 29 min after the tag push, so 30 leaves almost no margin
-          # if notarization runs slow. Costs nothing when the release arrives on
-          # time — the loop exits on the first successful poll.
-          for i in $(seq 1 80); do
+          # Up to 2 hours, as in build-windows.yml: the macOS release workflow
+          # runs the full T1 smoke before it creates the release. For v0.9.1
+          # this step waited 36 of the earlier 40 min before the release was
+          # published. Costs nothing when the release arrives on time — the
+          # loop exits on the first successful poll.
+          for i in $(seq 1 240); do
             if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1; then
               echo "Published release $TAG exists — uploading Linux installers."
               # One file at a time: GitHub rejects release assets over 2 GiB
@@ -502,16 +618,37 @@ jobs:
               for f in app/dist/*.AppImage app/dist/*.deb app/dist/*.rpm; do
                 size=$(stat -c %s "$f")
                 if [ "$size" -ge "$LIMIT" ]; then
-                  echo "::warning::Skipping $(basename "$f"): $size bytes exceeds GitHub's 2 GiB release asset limit."
-                  continue
+                  echo "::error::$(basename "$f"): $size bytes exceeds GitHub's 2 GiB release asset limit."
+                  exit 1
                 fi
+              done
+              # On a second run, the feed of the first one has the checksums of
+              # the packages that are replaced now.
+              ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+              if grep -qx latest-linux.yml <<< "$ASSETS"; then
+                gh release delete-asset "$TAG" latest-linux.yml --yes
+              fi
+              # Before the AppImage, which must not be offered without this source.
+              # --clobber deletes first, so a second run keeps what is there.
+              SOURCE=$(basename app/dist/steno-appimage-runtime-*-source.tar)
+              PUBLISHED=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded").name')
+              if ! grep -qxF "$SOURCE" <<< "$PUBLISHED"; then
+                gh release upload "$TAG" "app/dist/$SOURCE" --clobber
+              fi
+              for f in app/dist/*.AppImage app/dist/*.deb app/dist/*.rpm; do
+                if [ -n "${RPM_IS_PUBLISHED:-}" ] && [ "$f" = "$RPM" ]; then continue; fi
                 gh release upload "$TAG" "$f" --clobber
               done
+              # Last: from here on, installed apps fetch the packages it names, and
+              # the website offers the .rpm to dnf.
+              gh release upload "$TAG" app/dist/stenoAI-linux-rpm-repodata.tar.gz --clobber
+              gh release upload "$TAG" app/dist/latest-linux.yml --clobber
+              gh workflow run deploy-website.yml --ref main
               echo "Uploaded Linux assets to release $TAG."
               exit 0
             fi
-            echo "Published release $TAG not created yet (attempt $i/80) — waiting 30s…"
+            echo "Published release $TAG not created yet (attempt $i/240) — waiting 30s…"
             sleep 30
           done
-          echo "Published release $TAG never appeared after ~40 min — failing so we notice."
+          echo "Published release $TAG never appeared after ~2 hours — failing so we notice."
           exit 1

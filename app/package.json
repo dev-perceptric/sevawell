@@ -19,6 +19,7 @@
     "lint:main": "eslint --max-warnings 0 --config eslint.config.main.mjs main.js",
     "lint:i18n": "node scripts/i18n-lint-gate.mjs",
     "lint:i18n:update": "node scripts/i18n-lint-gate.mjs --update",
+    "licenses:js": "npx --yes generate-license-file@4.2.5 --config scripts/third-party-js-licenses/glf.json --ci --overwrite",
     "i18n:inventory": "node scripts/i18n-copy-inventory.mjs",
     "i18n:inventory:update": "node scripts/i18n-copy-inventory.mjs --update",
     "format:renderer": "prettier --write renderer/src",
@@ -67,7 +68,7 @@
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.5.0",
     "cross-env": "^10.1.0",
-    "electron": "^42.7.1",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.1",
     "eslint": "^9.39.4",
     "eslint-config-prettier": "^10.1.8",
@@ -221,7 +222,7 @@
       "fileAssociations": [
         {
           "ext": "stenomeeting",
-          "name": "Steno Meeting",
+          "name": "Sevawell Meeting",
           "role": "Viewer",
           "rank": "Alternate"
         }
@@ -251,7 +252,14 @@
         }
       ],
       "artifactName": "Sevawell-windows-${version}-${arch}.${ext}",
-      "compression": "store"
+      "compression": "store",
+      "fileAssociations": [
+        {
+          "ext": "stenomeeting",
+          "name": "Sevawell Meeting",
+          "description": "Sevawell Meeting"
+        }
+      ]
     },
     "linux": {
       "syncDesktopName": true,
@@ -278,7 +286,15 @@
           ]
         }
       ],
-      "artifactName": "Sevawell-linux-${version}-${arch}.${ext}"
+      "artifactName": "Sevawell-linux-${version}-${arch}.${ext}",
+      "fileAssociations": [
+        {
+          "ext": "stenomeeting",
+          "name": "Sevawell Meeting",
+          "description": "Sevawell Meeting",
+          "mimeType": "application/x-stenomeeting"
+        }
+      ]
     },
     "deb": {
       "depends": [

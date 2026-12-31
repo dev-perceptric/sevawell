@@ -50,6 +50,7 @@ const h = vi.hoisted(() => {
     outlook: makeAuth(),
     userName: { data: undefined as string | undefined, isPending: true, isPlaceholderData: false },
     setUserName: { mutate: vi.fn() },
+    isLinux: false,
     microphone: { data: { device_id: null as string | null, label: null as string | null } },
     setMicrophone: { mutate: vi.fn() },
     audioInputDevices: [] as { deviceId: string; label: string }[],
@@ -62,6 +63,7 @@ const h = vi.hoisted(() => {
       },
     },
     setAutoOpen: { mutate: vi.fn() },
+    autoInstall: { enabled: true, supported: true },
     systemAudio: { data: true as boolean | undefined },
     setSystemAudio: { mutate: vi.fn() },
     systemAudioSupport: {
@@ -95,7 +97,7 @@ vi.mock('@/hooks/useTheme', () => ({
 // "Record system audio" row (isMac-gated in GeneralTab.tsx) is reachable.
 vi.mock('@/lib/utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/utils')>();
-  return { ...actual, isMac: true };
+  return { ...actual, isMac: true, get isLinux() { return h.isLinux; } };
 });
 
 vi.mock('@/hooks/useSettings', () => {
@@ -129,7 +131,7 @@ vi.mock('@/hooks/useSettings', () => {
     useLaunchOnLoginSetting: () => q(true),
     useLaunchOnLoginSupported: () => true,
     useSetLaunchOnLogin: m,
-    useAutoInstallWhenIdleSetting: () => q(true),
+    useAutoInstallWhenIdleSetting: () => q(h.autoInstall),
     useSetAutoInstallWhenIdle: m,
     useSilenceAutoStopSetting: () =>
       q({ enabled: true, minutes: 15, supportedMinutes: [2, 5, 10, 15, 30] }),
@@ -137,6 +139,10 @@ vi.mock('@/hooks/useSettings', () => {
     useSetSilenceAutoStopMinutes: m,
     useAutoOpenMeetingsSetting: () => h.autoOpen,
     useSetAutoOpenMeetings: () => h.setAutoOpen,
+    useKeepRunningSetting: () => q(false),
+    useSetKeepRunning: m,
+    useSpellcheckSetting: () => q(false),
+    useSetSpellcheck: m,
     useDockIconSetting: () => q(false),
     useSetDockIcon: m,
     useShowMenuBarIconSetting: () => q(true),
@@ -171,12 +177,14 @@ beforeEach(() => {
   resetAuth(h.outlook);
   h.userName = { data: undefined, isPending: true, isPlaceholderData: false };
   h.setUserName.mutate.mockReset();
+  h.isLinux = false;
   h.microphone.data = { device_id: null, label: null };
   h.setMicrophone.mutate.mockReset();
   h.audioInputDevices = [];
   h.systemAudio.data = true;
   h.autoOpen.data = { mode: 'off', leadMinutes: 1, providers: [], acceptedOnly: true };
   h.setAutoOpen.mutate.mockReset();
+  h.autoInstall = { enabled: true, supported: true };
   h.setSystemAudio.mutate.mockReset();
   h.systemAudioSupport.data = {
     supported: true,
@@ -432,6 +440,25 @@ describe('GeneralTab Microphone setting', () => {
     expect(h.setMicrophone.mutate).toHaveBeenCalledWith({ deviceId: 'default', label: '' });
   });
 
+  test('on Linux no choice is "Auto detect", and "System Default" is one of its own', async () => {
+    h.isLinux = true;
+    const { unmount } = render(<GeneralTab />);
+    const select = () => screen.getByTestId('microphone-select');
+    expect(select().textContent).toContain('Auto detect');
+    await act(async () => { fireEvent.click(select()); });
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'System Default' })); });
+    expect(h.setMicrophone.mutate).toHaveBeenLastCalledWith({ deviceId: 'system', label: '' });
+    unmount();
+
+    h.microphone.data = { device_id: 'system', label: null };
+    render(<GeneralTab />);
+    expect(select().textContent).toContain('System Default');
+    await act(async () => { fireEvent.click(select()); });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Auto detect', 'System Default']);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Auto detect' })); });
+    expect(h.setMicrophone.mutate).toHaveBeenLastCalledWith({ deviceId: 'default', label: '' });
+  });
+
   // No dedicated test for "re-selecting the already-pinned disconnected
   // device preserves its stored label" (the fix for the label-overwrite bug
   // above onValueChange in GeneralTab.tsx): Radix's SelectItem.handleSelect
@@ -443,6 +470,18 @@ describe('GeneralTab Microphone setting', () => {
   // fallback verified by manual reasoning against Radix's source
   // (SelectItem.handleSelect calls context.onValueChange(value)
   // unconditionally, including for the already-selected value).
+});
+
+describe('GeneralTab Install updates automatically', () => {
+  test.each([true, false])('is offered only where no password is needed: %s', (supported) => {
+    h.autoInstall = { enabled: true, supported };
+    render(<GeneralTab />);
+    const row = screen.getByText('Install updates automatically').parentElement?.parentElement;
+    const toggle = row?.querySelector('[role="switch"]') as HTMLButtonElement;
+    expect(toggle.disabled).toBe(!supported);
+    expect(toggle.getAttribute('aria-checked')).toBe(String(supported));
+    expect(row?.textContent?.includes('administrator password')).toBe(!supported);
+  });
 });
 
 describe('GeneralTab Record system audio', () => {

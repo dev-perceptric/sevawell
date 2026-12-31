@@ -37,7 +37,8 @@ if SPECPATH not in sys.path:
     sys.path.insert(0, SPECPATH)
 
 from scripts.diarize_bundle_guard import require_diarize_sidecar
-from scripts.license_bundle_guard import require_licenses
+from scripts.license_bundle_guard import reject_gpl_libraries, require_licenses, require_repo_licenses
+from scripts.system_library_licenses import system_library_licenses
 from scripts.verify_ollama_gpu_bundle import should_prune_ollama_gpu_path
 
 # Apple Silicon uses parakeet-mlx for ASR; Windows / Linux use onnx-asr via
@@ -85,6 +86,10 @@ hiddenimports = [
 
     # CLI
     'click',
+
+    # Chat attachments: PDF text extraction (src/attachments.py). pypdf
+    # imports its codecs and filters lazily, so collect the whole package.
+    'pypdf',
 
     # Date handling
     'dateutil',
@@ -135,7 +140,10 @@ else:
 # bundle silently breaks at runtime ("module not found" deep inside model
 # load). collect_submodules is the safe sledgehammer.
 hiddenimports += collect_submodules('pydantic')
-hiddenimports += collect_submodules('numpy')
+hiddenimports += collect_submodules('pypdf')
+# numpy._pyinstaller is numpy's build-time hook; it imports PyInstaller, whose
+# GPL-licensed modules would then ship in the archive (#695).
+hiddenimports += collect_submodules('numpy', filter=lambda name: not name.startswith('numpy._pyinstaller'))
 hiddenimports += collect_submodules('huggingface_hub')
 
 if _IS_DARWIN:
@@ -216,8 +224,8 @@ for pkg in _DYLIB_PKGS:
     except Exception:
         pass
 
-# Bundle Ollama binary and libraries. Linux keeps the CUDA 13 and Vulkan
-# backends, Windows prunes all of them for installer limits, and macOS uses its separate Metal runner layout.
+# Bundle Ollama binary and libraries. Linux keeps the Vulkan backend,
+# Windows prunes all of them for installer limits, and macOS uses its separate Metal runner layout.
 # Walk bin/ recursively — Ollama for Windows ships its runner libs under
 # lib/ollama/ that must be preserved relative to ollama.exe.
 # Ollama's Windows bundle ships GPU runner libs under lib/ollama/. As of
@@ -228,9 +236,9 @@ for pkg in _DYLIB_PKGS:
 # runner (ggml-cpu-*.dll / ggml-base.dll, which we keep). Skipping them keeps
 # the Windows bundle small enough for the NSIS installer to build (makensis
 # can't mmap a multi-GB app .7z). GPU acceleration for NVIDIA users is a
-# tracked follow-up (separate build/pack). Linux keeps cuda_v13 and vulkan for
-# GPU inference and leaves out cuda_v12: with it the .deb is close to GitHub's
-# 2 GiB limit, and Ollama can run older NVIDIA cards through Vulkan. macOS remains a
+# tracked follow-up (separate build/pack). Linux keeps vulkan, which runs on
+# NVIDIA, AMD and Intel cards, and leaves out cuda_v*: 0.9 GB or more each, with
+# NVIDIA's proprietary libraries, for little speed over Vulkan. macOS remains a
 # no-op because Metal is built into its binary + mlx_metal_v3/ runner.
 
 # On darwin and Linux, Ollama's runner tree is routed into a COLLECT-stage TOC
@@ -253,16 +261,15 @@ for pkg in _DYLIB_PKGS:
 #   DATA entry whose source has the exec bit, so the ollama binary + dylibs stay
 #   executable. Windows keeps the old `binaries` path (no libmlx collision there
 #   - the GPU runner libs are pruned above and there's no pip-mlx build).
-#   On Linux the same dependency walk followed libggml-cuda.so and put second
-#   copies of the CUDA libraries (1.5 GB) into `_internal/`. The Linux archive
-#   also contains soname symlinks. COLLECT copies a DATA entry's target, so they
-#   are added as SYMLINK entries, or each link would become another full copy.
+#   On Linux the same dependency walk would put second copies of Ollama's
+#   libraries into `_internal/`. The Linux archive also contains soname
+#   symlinks. COLLECT copies a DATA entry's target, so they are added as SYMLINK
+#   entries, or each link would become another full copy.
 ollama_datas: list[tuple[str, str, str]] = []
 ollama_bin_dir = os.path.join(SPECPATH, 'bin')
-# CI-only: GitHub-hosted runners have no GPU, and the Linux package's
-# cuda_v13/vulkan runners are ~0.9 GB that every e2e job would download for
-# nothing. e2e.yml sets this for its Linux bundle and verifies the result
-# with `verify_ollama_gpu_bundle.py --expect-pruned`. Release workflows
+# CI-only: GitHub-hosted runners have no GPU, so the e2e bundle leaves out the
+# Linux package's vulkan runner too. e2e.yml sets this for its Linux bundle and
+# verifies the result with `verify_ollama_gpu_bundle.py --expect-pruned`. Release workflows
 # (build-linux.yml / build-release.yml) never set it, so shipped bundles keep
 # their GPU backends. Windows prunes unconditionally (above).
 _PRUNE_OLLAMA_GPU_FOR_CI = os.environ.get('STENOAI_PRUNE_OLLAMA_GPU') == '1'
@@ -286,7 +293,7 @@ if os.path.exists(ollama_bin_dir):
             if should_prune_ollama_gpu_path(
                 rel_fs, platform=sys.platform, prune_all=_PRUNE_OLLAMA_GPU_FOR_CI
             ):
-                continue  # Windows: all; Linux: cuda_v12, all under STENOAI_PRUNE_OLLAMA_GPU=1
+                continue  # Windows: all; Linux: CUDA, all under STENOAI_PRUNE_OLLAMA_GPU=1
             if _IS_DARWIN and rel_fs.startswith('mlx_metal_v4/'):
                 # Ollama ships two MLX runners: v3 (macOS 14+) and v4 (macOS
                 # 26.2+, Metal 4 shaders), preferring v4 when the OS allows.
@@ -317,7 +324,7 @@ if os.path.exists(ollama_bin_dir):
             elif not _IS_WINDOWS:
                 # COLLECT DATA TOC 3-tuple: (dest_path_including_filename,
                 # abs_src_path, 'DATA'). Everything lives under ollama/,
-                # preserving subdirs like mlx_metal_v*/ or lib/ollama/cuda_v13/.
+                # preserving subdirs like mlx_metal_v*/ or lib/ollama/vulkan/.
                 dest_name = os.path.join('ollama', rel) if rel_dir else os.path.join('ollama', filename)
                 if not _IS_DARWIN and os.path.islink(filepath):
                     ollama_datas.append((dest_name, os.readlink(filepath), 'SYMLINK'))
@@ -329,10 +336,30 @@ if os.path.exists(ollama_bin_dir):
                 dest = 'ollama' if not rel_dir else os.path.join('ollama', rel_dir)
                 binaries.append((filepath, dest))
 
+# The licences of CPython and the bundled Python packages, written per
+# platform by scripts/python_licenses.py (#695).
+from scripts.python_licenses import python_licence_datas
+datas += python_licence_datas(Path(SPECPATH))
+
 # Third-party notices (#604): the licences scripts/download-ollama.sh and
 # scripts/build-ffmpeg-minimal.sh put beside the bundled binaries, plus the
 # summary that says which component each one covers.
 datas += [(os.path.join(SPECPATH, 'THIRD_PARTY_NOTICES.md'), 'licenses')]
+# The licence texts of the npm packages electron-builder ships (#695), generated
+# by `npm run licenses:js` in app/ and kept in step by a node test.
+require_repo_licenses(Path(SPECPATH))
+datas += [(os.path.join(SPECPATH, 'licenses', 'THIRD_PARTY_JS.txt'), 'licenses')]
+# The fonts are inside the renderer's bundle; their licence travels here.
+datas += [(os.path.join(SPECPATH, 'app', 'renderer', 'src', 'lib', 'pdfFonts.LICENSE.txt'), 'licenses/fonts')]
+# The Silero VAD weights live in src/data/ with their licence beside them (#695).
+datas += [(os.path.join(SPECPATH, 'src', 'data', 'silero_vad.LICENSE'), 'licenses/silero-vad')]
+if sys.platform == 'linux':
+    # The program at the start of the AppImage file, which electron-builder adds.
+    datas += [(os.path.join(SPECPATH, 'licenses', 'appimage-runtime'), 'licenses/appimage-runtime')]
+# Code taken over from other projects into Steno's sources (#695): their
+# licences, checked in under licenses/.
+from scripts.license_bundle_guard import ported_code_license_datas
+datas += ported_code_license_datas(Path(SPECPATH))
 _license_dir = os.path.join(ollama_bin_dir, 'licenses')
 require_licenses(Path(ollama_bin_dir))
 if os.path.isdir(_license_dir):
@@ -354,7 +381,11 @@ a = Analysis(
     runtime_hooks=[],
     # macOS runs Silero VAD in numpy; keep onnxruntime (~60 MB) out even if
     # something imports it transitively.
-    excludes=(['onnxruntime', 'onnx_asr'] if _IS_DARWIN else []) + [
+    excludes=(['onnxruntime', 'onnx_asr'] if _IS_DARWIN else []) + (
+        # Only for typing at a Python prompt, and on Linux it brings GNU
+        # Readline (GPL-3.0-or-later) into the bundle.
+        ['readline'] if sys.platform == 'linux' else []
+    ) + [
         # Exclude PyTorch and related heavy packages (not needed with whisper.cpp)
         'torch',
         'torchvision',
@@ -399,6 +430,15 @@ a = Analysis(
     noarchive=False,
 )
 
+if sys.platform == 'linux':
+    reject_gpl_libraries(name for name, _path, _type in a.binaries + ollama_datas)
+    a.datas += [
+        (dest, source, 'DATA')
+        for source, dest in system_library_licenses(
+            (path for _name, path, _type in a.binaries), Path(workpath)
+        )
+    ]
+
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
 exe = EXE(
@@ -433,3 +473,8 @@ coll = COLLECT(
     upx_exclude=[],
     name='stenoai',
 )
+
+# No build tool's Python code in the archive (#695): PyInstaller's own modules
+# are GPL-2.0-or-later, only its bootloader may ship with other programs.
+from scripts.python_licenses import reject_build_tool_modules
+reject_build_tool_modules(a.pure)

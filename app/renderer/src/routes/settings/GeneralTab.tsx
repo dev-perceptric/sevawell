@@ -20,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { cn, isMac } from '@/lib/utils';
+import { cn, isLinux, isMac } from '@/lib/utils';
 import { DEFAULT_RECORD_ACCELERATOR, formatAccelerator } from '@/lib/accelerator';
 import { RecordShortcutRow } from './RecordShortcutRow';
 import { CallerIdRow } from './CallerIdRow';
@@ -30,6 +30,7 @@ import {
   useAutoInstallWhenIdleSetting,
   useAutoOpenMeetingsSetting,
   useDockIconSetting,
+  useKeepRunningSetting,
   useLaunchOnLoginSetting,
   useLaunchOnLoginSupported,
   useMicrophoneSetting,
@@ -40,7 +41,10 @@ import {
   useSetAutoInstallWhenIdle,
   useSetAutoOpenMeetings,
   useSetDockIcon,
+  useSetKeepRunning,
   useSetLaunchOnLogin,
+  useSetSpellcheck,
+  useSpellcheckSetting,
   useSetMicrophone,
   useSetNotifications,
   useSetRecordHotkey,
@@ -57,6 +61,7 @@ import {
   useUserName,
 } from '@/hooks/useSettings';
 import { useAudioInputDevices } from '@/hooks/useAudioInputDevices';
+import { SYSTEM_DEFAULT_MICROPHONE } from '@/lib/microphone';
 import {
   useGoogleCalendarAuth,
   useOutlookCalendarAuth,
@@ -66,6 +71,7 @@ import { t } from '@/i18n';
 import type { AutoOpenMode, AutoOpenProvider } from '@/lib/ipc';
 import { AutoRecordRow } from './AutoRecordRow';
 
+// No choice: Auto detect on Linux, the system default elsewhere.
 const DEFAULT_MIC_VALUE = 'default';
 const LEAD_PRESETS = [0, 1, 2, 5];
 const MAX_LEAD_MINUTES = 30;
@@ -126,6 +132,10 @@ export function GeneralTab() {
   const skipLeadCommitRef = React.useRef(false);
   const leadInputRef = React.useRef<HTMLInputElement>(null);
   const focusLeadOnCloseRef = React.useRef(false);
+  const keepRunning = useKeepRunningSetting();
+  const setKeepRunning = useSetKeepRunning();
+  const spellcheck = useSpellcheckSetting();
+  const setSpellcheck = useSetSpellcheck();
   const dockIcon = useDockIconSetting();
   const setDockIcon = useSetDockIcon();
   const menuBarIcon = useShowMenuBarIconSetting();
@@ -133,6 +143,8 @@ export function GeneralTab() {
   const microphone = useMicrophoneSetting();
   const setMicrophone = useSetMicrophone();
   const audioInputDevices = useAudioInputDevices();
+  const savedMicrophone = microphone.data?.device_id ?? DEFAULT_MIC_VALUE;
+  const isSystemDefault = savedMicrophone === SYSTEM_DEFAULT_MICROPHONE;
   const google = useGoogleCalendarAuth();
   const outlook = useOutlookCalendarAuth();
   const userName = useUserName();
@@ -640,13 +652,13 @@ export function GeneralTab() {
 
       <SettingRow
         label={t('settings.general.microphone')}
-        description={t('settings.general.whichInputDevice')}
+        description={isLinux ? t('settings.general.whichInputDeviceLinux') : t('settings.general.whichInputDevice')}
       >
         <Select
-          value={microphone.data?.device_id ?? DEFAULT_MIC_VALUE}
+          value={isSystemDefault && !isLinux ? DEFAULT_MIC_VALUE : savedMicrophone}
           onValueChange={(deviceId) => {
-            if (deviceId === DEFAULT_MIC_VALUE) {
-              setMicrophone.mutate({ deviceId: DEFAULT_MIC_VALUE, label: '' });
+            if (deviceId === DEFAULT_MIC_VALUE || deviceId === SYSTEM_DEFAULT_MICROPHONE) {
+              setMicrophone.mutate({ deviceId, label: '' });
               return;
             }
             const device = audioInputDevices.find((d) => d.deviceId === deviceId);
@@ -665,7 +677,10 @@ export function GeneralTab() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={DEFAULT_MIC_VALUE}>{t('settings.general.systemDefault')}</SelectItem>
+            {isLinux && <SelectItem value={DEFAULT_MIC_VALUE}>{t('settings.general.autoDetect')}</SelectItem>}
+            <SelectItem value={isLinux ? SYSTEM_DEFAULT_MICROPHONE : DEFAULT_MIC_VALUE}>
+              {t('settings.general.systemDefault')}
+            </SelectItem>
             {audioInputDevices.map((d, i) => (
               <SelectItem key={d.deviceId} value={d.deviceId}>
                 {d.label || t('settings.general.microphoneNumber', { number: i + 1 })}
@@ -674,7 +689,7 @@ export function GeneralTab() {
             {/* The selected device was unplugged / isn't in the current device
                 list — keep it selectable so the dropdown doesn't silently jump
                 back to "System Default" out from under the user. */}
-            {microphone.data?.device_id &&
+            {microphone.data?.device_id && !isSystemDefault &&
               !audioInputDevices.some((d) => d.deviceId === microphone.data?.device_id) && (
                 <SelectItem value={microphone.data.device_id}>
                   {microphone.data.label || t('settings.general.unknownDeviceDisconnected')}
@@ -762,14 +777,33 @@ export function GeneralTab() {
         />
       </SettingRow>
 
+      {!isMac && (
+        <SettingRow
+          label={t('settings.general.keepRunning')}
+          description={t('settings.general.keepRunning.description')}
+        >
+          <Switch
+            checked={keepRunning.data ?? false}
+            onCheckedChange={(v) => setKeepRunning.mutate(v)}
+            disabled={keepRunning.data === undefined || setKeepRunning.isPending}
+          />
+        </SettingRow>
+      )}
+
       <SettingRow
         label={t('settings.general.installUpdatesAutomatically')}
-        description={t('settings.general.whenAppIdle')}
+        description={
+          autoInstallWhenIdle.data?.fromSystem
+            ? t('settings.general.whenAppIdleFromSystem')
+            : autoInstallWhenIdle.data?.supported === false
+              ? t('settings.general.whenAppIdleUnsupported')
+              : t('settings.general.whenAppIdle')
+        }
       >
         <Switch
-          checked={autoInstallWhenIdle.data ?? true}
+          checked={autoInstallWhenIdle.data ? autoInstallWhenIdle.data.enabled && autoInstallWhenIdle.data.supported : true}
           onCheckedChange={(v) => setAutoInstallWhenIdle.mutate(v)}
-          disabled={autoInstallWhenIdle.data === undefined}
+          disabled={!autoInstallWhenIdle.data?.supported}
         />
       </SettingRow>
 
@@ -789,6 +823,19 @@ export function GeneralTab() {
           disabled={menuBarIcon.data === undefined}
         />
       </SettingRow>
+
+      {!isMac && (
+        <SettingRow
+          label={t('settings.general.spellcheck')}
+          description={t('settings.general.spellcheck.description')}
+        >
+          <Switch
+            checked={spellcheck.data ?? false}
+            onCheckedChange={(v) => setSpellcheck.mutate(v)}
+            disabled={spellcheck.data === undefined || setSpellcheck.isPending}
+          />
+        </SettingRow>
+      )}
 
       {/* The dock is a macOS-only concept and the apply logic in main.js is
           darwin-gated, so this toggle is a no-op off-mac. Hide it entirely on

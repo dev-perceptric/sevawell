@@ -139,6 +139,7 @@ test('main.js reports a recording as in flight until it is handed over', () => {
     [functionNamed('gatherIdleInstallState')],
     {
       loadAutoInstallWhenIdleEnabled: () => true,
+      installAsksForPassword: () => false,
       updateDownloadedReady: true,
       currentRecordingProcess: null,
       systemAudioRecordingActive: false,
@@ -150,6 +151,7 @@ test('main.js reports a recording as in flight until it is handed over', () => {
       activeQueryProcs: new Map(),
       contextQueries: new Map(),
       activeReprocessJobs: new Map(),
+      meetingTransfer: null,
       powerMonitor: { getSystemIdleTime: () => 700 },
       IDLE_AUTO_INSTALL_THRESHOLD_SECONDS: 600,
       ...state,
@@ -160,7 +162,9 @@ test('main.js reports a recording as in flight until it is handed over', () => {
     { systemAudioRecordingActive: true },
     { pendingCaptureStop: { promise: Promise.resolve() } },
     { sysAudioHandoff: Promise.resolve() },
+    { meetingTransfer: { isWriting: () => true } },
     { systemAudioRecordingActive: undefined }, // unknown is not "no"
+    { installAsksForPassword: () => true },
   ]) {
     assert.strictEqual(isSafeToAutoInstall(gather(state)), false, JSON.stringify(state));
   }
@@ -176,6 +180,9 @@ function updaterOn(platform, state = {}) {
     UPDATE_CHECK_URL: 'https://updates.example/latest',
     app: { isPackaged: true },
     isFlatpakInstall: () => false,
+    installAsksForPassword: () => false,
+    linuxPackageType: () => null,
+    setUpLinuxUpdater() {},
     autoUpdateOSEligible: () => true,
     autoUpdater: new EventEmitter(),
     nativeUpdater: new EventEmitter(),
@@ -231,6 +238,15 @@ test('an update is offered once it can be installed, on macOS when Squirrel has 
     assert.strictEqual(offered()[0][1].version, '9.9.9');
     assert.strictEqual(main.updateDownloadedReady, true);
     assert.strictEqual(main.pendingDownloadPercent, null);
+  }
+});
+
+test('an update that asks for a password is offered, but not installed on the way out', () => {
+  for (const asks of [true, false]) {
+    const { main, offered } = updaterOn('linux', { installAsksForPassword: () => asks });
+    main.autoUpdater.emit('update-downloaded', { version: '9.9.9' });
+    assert.strictEqual(offered().length, 1);
+    assert.strictEqual(main.autoUpdater.autoInstallOnAppQuit, !asks);
   }
 });
 
@@ -320,6 +336,22 @@ test('the app counts as quitting once the updater closes it, and no longer when 
   assert.strictEqual(main.isQuitting, true);
   assert.strictEqual(main.pendingUpdateVersion, '9.9.9');
   assert.strictEqual(sent.at(-1)[1].installFailed, false);
+});
+
+test('an install whose password prompt was cancelled can be tried again right away, while its package is there', () => {
+  for (const there of [true, false]) {
+    const { main, sent } = updaterOn('linux', {
+      installAsksForPassword: () => true, installingUpdate: true, updateDownloadedReady: true, pendingUpdateVersion: '9.9.9',
+      fs: { existsSync: (file) => there && file === '/cache/steno.rpm' },
+    });
+    main.autoUpdater.downloadedUpdateHelper = { file: '/cache/steno.rpm' };
+    main.autoUpdater.emit('error', new Error('Command pkexec exited with code 126'));
+    assert.strictEqual(main.installingUpdate, false);
+    assert.strictEqual(main.updateDownloadedReady, there);
+    assert.strictEqual(main.pendingUpdateVersion, there ? '9.9.9' : null);
+    assert.strictEqual(sent.at(-1)[1].installFailed, true);
+    assert.strictEqual(sent.at(-1)[1].canRetry, there);
+  }
 });
 
 test('a failed restart into an update gives the queue back that the restart held', () => {

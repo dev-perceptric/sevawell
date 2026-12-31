@@ -299,6 +299,25 @@ test('runPythonScript (non-silent) sanitizes the echoed argv and streams output'
   assert.strictEqual(await p, 'one\ntwo');
 });
 
+test('a packaged app keeps backend stdout (note lists, answers) off the console', async (t) => {
+  const resourcesPath = process.resourcesPath;
+  Object.defineProperty(process, 'resourcesPath', { value: '/opt/steno/resources', configurable: true });
+  t.after(() => Object.defineProperty(process, 'resourcesPath', { value: resourcesPath, configurable: true }));
+  for (const isPackaged of [true, false]) {
+    stubChild = fakeChild();
+    const { run } = recordingDeps({ app: { isPackaged } });
+    const consoleLog = mock.method(console, 'log', () => {});
+    const p = run('simple_recorder.py', ['list-meetings'], false);
+    stubChild.emit('stdout', 'data', Buffer.from('{"meetings":[{"title":"Salary talk"}]}'));
+    stubChild.emit('proc', 'close', 0);
+    await p;
+    const logged = consoleLog.mock.calls.map((c) => c.arguments.join(' ')).join('\n');
+    if (isPackaged) assert.doesNotMatch(logged, /Salary talk/);
+    else assert.match(logged, /Salary talk/, 'a development build still echoes it');
+    consoleLog.mock.restore();
+  }
+});
+
 test('runPythonScript (silent) suppresses all debug-panel logging', async () => {
   stubChild = fakeChild();
   const { rec, run } = recordingDeps();
@@ -408,7 +427,8 @@ test('runPythonScript ends a command that does not answer within its limit', asy
   await new Promise((resolve) => setImmediate(resolve));
   assert.strictEqual(settled, false);
   stubChild.emit('proc', 'close', null);
-  await assert.rejects(result, /did not answer within 15000 ms/);
+  // Marked, so callers can tell a timeout from a failure (connection tests).
+  await assert.rejects(result, (e) => /did not answer within 15000 ms/.test(e.message) && e.timedOut === true);
 });
 
 test('runPythonScript does not wait for ever for a killed command that does not go', async () => {

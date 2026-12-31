@@ -20,8 +20,8 @@ const MAX_LAG_S = 1;
 const CORRECTION = 1000;
 
 // Emits only whole frames, carrying a partial trailing frame into the next
-// call — the renderer floors away any remainder it receives, which swaps L/R
-// for the rest of the recording. Returns null when no complete frame is ready.
+// call — sources are added frame by frame, and a cut one would swap L/R from
+// there on. Returns null when no complete frame is ready.
 function createFrameAligner(frameBytes) {
   let pending = null;
   return (chunk) => {
@@ -87,8 +87,9 @@ function createSource({ sampleRate, channels }) {
  * in whole frames, with the added sources mixed in.
  *
  * @param {{ sampleRate: number, channels: number }} format
+ * @param {(mixed: Buffer) => void} [onMixed] gets the same data
  */
-function createMixer(format) {
+function createMixer(format, onMixed = () => {}) {
   const align = createFrameAligner(2 * format.channels);
   const sources = new Set();
   const mixer = new Transform({
@@ -100,6 +101,7 @@ function createMixer(format) {
           whole = Buffer.from(whole);
           for (const source of sources) source.addTo(whole);
         }
+        if (whole) onMixed(whole);
         done(null, whole || undefined);
       });
     },

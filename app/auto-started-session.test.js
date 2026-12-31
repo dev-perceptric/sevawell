@@ -38,6 +38,7 @@ function load() {
   const sandbox = {
     mainWindow, autoStarts, Date: { now: () => clock.now }, setTimeout, clearTimeout, setImmediate, console,
     ipcMain: { handle: (name, f) => { handlers[name] = f; }, on: (name, f) => { handlers[name] = f; } },
+    recordingRefusal: async () => null,
     storageGate: { tryEnter: () => noop },
     recordingRequestVersion: 0, pendingRecordingStarts: 0, pendingCaptureStop: null, recordingStartCount: 0,
     currentRecordingProcess: null, currentRecordingSessionName: null, systemAudioRecordingActive: false,

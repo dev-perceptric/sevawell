@@ -60,7 +60,7 @@ const path = require('path');
 // Backend CLI seam (spawn wrapper, process-tree kill, bundled-backend paths,
 // runPythonScript), the debug-log sink, and the quit teardown registry are
 // carved out of this file (RFC #327, Phase 0); wired once below via factories.
-const { spawn, killProcessTree, createBackendCli, withoutBackendCredentials } = require('./backend-cli');
+const { spawn, killProcessTree, createBackendCli, withoutBackendCredentials, setBackendEnvOverride, LOCAL_ONLY_ENV } = require('./backend-cli');
 const { takeOwnedOllamaPid, writeOllamaPid } = require('./ollama-pid');
 const {
   isEncryptedKeyCleared,
@@ -215,6 +215,10 @@ const os = require('os');
 const { URL, URLSearchParams } = require('url');
 const crypto = require('crypto');
 const { EXPORT_CANCELED } = require('./ipc-sentinels');
+const { createClinicalStore } = require('./clinical-store');
+const { createAccessLog } = require('./access-log');
+const { diskEncryption, isCloudFolder } = require('./disk-encryption');
+const { guardIpc, createLock, registerClinicalIpc, OUTSIDE_ERROR } = require('./clinical-ipc');
 const { mayExposeMainWindow } = require('./e2e-window-visibility');
 const { PostHog } = require('posthog-node');
 const { initMain } = require('electron-audio-loopback');
@@ -349,9 +353,98 @@ const storageGate = createStorageGate();
 // Note writes still running when the app is asked to go.
 const noteWrites = createNoteWriteDrain();
 quitHold.register('note writes', { hasWork: () => noteWrites.pending() > 0, finish: () => noteWrites.whenIdle() });
+// Patient privacy (clinical-ipc.js): the app lock, the access record and the
+// gate on outside services. Wraps ipcMain first, so every handler below, the
+// e2e mocks included, answers through it.
+// The e2e suite covers the cloud and connector features themselves, so it runs
+// with the gate open unless a spec asks for the shipped behaviour. Unpackaged only.
+const CLINICAL_RELAXED = ALLOW_E2E_PATH_SEAMS && process.env.STENOAI_E2E_CLINICAL !== '1';
+let clinicalStoreInstance = null;
+const clinicalStore = () => (clinicalStoreInstance ??= createClinicalStore({ dir: getUserDataDir() }));
+let accessLogInstance = null;
+const accessLog = () => (accessLogInstance ??= createAccessLog({
+  dir: path.join(getUserDataDir(), 'access-log'),
+  key: () => clinicalStore().logKey(),
+  user: os.userInfo().username,
+}));
+const outsideServicesAllowed = () => CLINICAL_RELAXED || clinicalStore().get().outsideServices;
+const clinicalLock = createLock({
+  store: clinicalStore,
+  accessLog,
+  onChange: (locked) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('clinical-lock-changed', { locked });
+  },
+});
+guardIpc({ ipcMain, isLocked: clinicalLock.isLocked, outsideAllowed: outsideServicesAllowed, accessLog, log: (m) => console.error(m) });
+setBackendEnvOverride(() => (outsideServicesAllowed() ? null : LOCAL_ONLY_ENV));
 if (IS_E2E_MOCK_IPC) {
   require('./e2e-mock-ipc').install({ ipcMain, BrowserWindow, noteWrites });
 }
+
+// Whether the folder that holds the notes is safe to record into.
+async function storageSafety() {
+  const folder = _cachedCustomStoragePath || getUserDataDir();
+  const seam = ALLOW_E2E_PATH_SEAMS && process.env.STENOAI_E2E_DISK_ENCRYPTION;
+  // A link into a cloud drive counts too.
+  const real = await fs.promises.realpath(folder).catch(() => folder);
+  return { disk: seam || await knownDiskEncryption(real), cloudFolder: isCloudFolder(folder) || isCloudFolder(real) };
+}
+// The system commands can take a second, which would cost a recording its first
+// words. An encrypted disk is remembered and checked again behind the scenes;
+// any other answer is asked for again each time, as the user may have fixed it.
+const encryptedFolders = new Set();
+async function knownDiskEncryption(folder) {
+  const check = diskEncryption(folder).then((state) => {
+    if (state === 'on') encryptedFolders.add(folder); else encryptedFolders.delete(folder);
+    return state;
+  });
+  return encryptedFolders.has(folder) ? 'on' : check;
+}
+// The reason a recording must not start, or null.
+async function recordingRefusal() {
+  if (CLINICAL_RELAXED) return null;
+  const { disk, cloudFolder } = await storageSafety();
+  if (cloudFolder && !outsideServicesAllowed()) {
+    return 'Your notes folder is inside a cloud drive. Choose a folder on this computer in Settings, Advanced, then record.';
+  }
+  if (disk === 'on' || !clinicalStore().get().requireDiskEncryption) return null;
+  const name = { darwin: 'FileVault', win32: 'BitLocker or device encryption' }[process.platform] || 'disk encryption';
+  return disk === 'off'
+    ? `This disk isn’t encrypted yet. Turn on ${name} in your system settings, then record.`
+    : `Sevawell couldn’t confirm that this disk is encrypted. Check ${name}, or see Settings, Security.`;
+}
+
+// A native dialog on purpose: the page can neither draw nor click it.
+async function confirmOutsideServices() {
+  if (ALLOW_E2E_PATH_SEAMS && process.env.STENOAI_E2E_CONFIRM_OUTSIDE === '1') return true;
+  const options = {
+    type: 'warning',
+    buttons: ['Keep them off', 'We have an agreement'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    message: 'Does your clinic have a signed agreement with each outside service?',
+    detail: 'Cloud AI, connected apps and shared notes send patient information to another company. In the United States, HIPAA usually requires a business associate agreement (BAA) with that company first.',
+  };
+  const { response } = mainWindow && !mainWindow.isDestroyed()
+    ? await dialog.showMessageBox(mainWindow, options)
+    : await dialog.showMessageBox(options);
+  return response === 1;
+}
+
+registerClinicalIpc({
+  ipcMain,
+  store: clinicalStore,
+  lock: clinicalLock,
+  accessLog,
+  storageSafety,
+  confirmOutsideServices,
+  relaxed: CLINICAL_RELAXED,
+  touchId: process.platform === 'darwin' ? {
+    available: () => systemPreferences.canPromptTouchID(),
+    prompt: () => systemPreferences.promptTouchID('unlock your patient notes'),
+  } : null,
+});
 
 // Give development runs a distinct dock, About menu, and Cmd+Tab name.
 if (!app.isPackaged) {
@@ -1583,6 +1676,7 @@ const obsidianSync = registerObsidianSync({
   validateSafeFilePath,
   resolveFoldersJsonPath: () => path.join(path.dirname(getOutputDir()), 'folders.json'),
   trashItem: (file) => shell.trashItem(file),
+  isAllowed: () => outsideServicesAllowed(),
   sendDebugLog,
 });
 
@@ -3273,6 +3367,10 @@ if (!gotSingleInstanceLock) {
     // watchdogs are frozen across the sleep so their deadline can't elapse
     // while the subprocess is suspended — see makeInactivityWatchdog.
     powerMonitor.on('suspend', autoPauseForSleep);
+    for (const away of ['suspend', 'lock-screen']) powerMonitor.on(away, () => clinicalLock.lock());
+    // So that the first recording need not wait for the disk check.
+    if (!CLINICAL_RELAXED) storageSafety().catch(() => {});
+    if (!CLINICAL_RELAXED) setInterval(() => clinicalLock.tick(powerMonitor.getSystemIdleTime()), 10_000).unref();
     powerMonitor.on('suspend', freezeInactivityWatchdogsForSleep);
     powerMonitor.on('resume', promptResumeAfterWake);
     powerMonitor.on('resume', thawInactivityWatchdogsAfterWake);
@@ -3762,6 +3860,10 @@ ipcMain.handle('process-recording', storageGate.work(async (event, audioFile, se
     const recordingsDir = resolveRecordingsDir();
     const inRecordings = path.dirname(realAudioFile)
       === await fs.promises.realpath(recordingsDir).catch(() => path.resolve(recordingsDir));
+    // A new file is held to the rules of a recording. One that is here already
+    // may always be finished.
+    const unsafe = inRecordings ? null : await recordingRefusal();
+    if (unsafe) return { success: false, error: unsafe };
     // Only a recording that still waits (its marker is there: it failed, or
     // was never processed) is retried. A recording kept in recordings/ and
     // imported again stays where it is whatever happens to its copy.
@@ -4765,7 +4867,6 @@ async function prepareChatAgentTools(payload, send = () => {}) {
 }
 
 function runChatAgent({ queryId, payload, tools, env, entry, send, cleanup, runPlain }) {
-  const spawn = require('child_process').spawn;
   const service = getMcpActionsService();
   const chatKey = `chat-${crypto.createHash('sha256').update(String(queryId)).digest('hex').slice(0, 24)}`;
   const procs = new Set();
@@ -7074,6 +7175,7 @@ function stopLiveTranscribe() {
 // Config._migrate_transcription_engine.
 function loadTranscriptionEngine() {
   const engine = readConfigFile(configJsonPath())?.transcription_engine;
+  if (engine === 'openai-asr' && !outsideServicesAllowed()) return 'parakeet';
   if (engine === 'whisper' || engine === 'openai-asr') return engine;
   return 'parakeet';
 }
@@ -8350,7 +8452,8 @@ ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessio
     }
     // An auto-record request or a notification tap (Take Notes, Join) that
     // arrives after the person agreed to quit.
-    if ((trigger === 'auto_record' || trigger === 'notification_click') && (isQuitting || backendJobs.quitting)) {
+    const quitAgreed = () => (trigger === 'auto_record' || trigger === 'notification_click') && (isQuitting || backendJobs.quitting);
+    if (quitAgreed()) {
       return refuse({ cancelled: true, error: 'The app is quitting' });
     }
     // Not while the storage location changes: the recording would be split
@@ -8365,6 +8468,19 @@ ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessio
         showRecordingFailedNotification(...STORAGE_CHANGING_NOTICE);
       }
       return refuse({ error: STORAGE_CHANGING_ERROR });
+    }
+    const unsafe = await recordingRefusal();
+    if (unsafe) {
+      // Said here for every start; the window's own report of it is dropped.
+      showRecordingFailedNotification(unsafe, 'Recording didn’t start');
+      lastRefusalShown = unsafe;
+      return refuse({ error: unsafe });
+    }
+    if (isCancelled() || quitAgreed()) {
+      return refuse({ cancelled: true, error: 'Recording start cancelled' });
+    }
+    if (currentRecordingProcess || systemAudioRecordingActive) {
+      return refuse({ error: 'Recording already in progress' });
     }
 
     // Validate the append target up front: it must be an existing, canonical
@@ -10962,6 +11078,9 @@ const ACTIONS_POLICY_TTL_MS = 60 * 1000;
 const ACTIONS_POLICY_STALE_MS = 24 * 60 * 60 * 1000;
 let actionsPolicyCache = null; // { at, value }
 async function getActionsPolicy() {
+  if (!outsideServicesAllowed()) {
+    return { actionsEnabled: false, endpointAllowlist: [], localCommandsAllowed: false, emailDraftsAllowed: false, autoApproveAllowed: false, managed: false, reason: 'outside-services-off' };
+  }
   if (!loadOrgSession()) {
     actionsPolicyCache = null;
     return { actionsEnabled: true, endpointAllowlist: null, managed: false };
@@ -11028,6 +11147,10 @@ function getMcpActionsService() {
       return parseLastJsonLine(out);
     },
     getPolicy: getActionsPolicy,
+    onActionRun: (note) => {
+      // An action in a chat is kept under the chat's key, which names no note.
+      try { accessLog().append('shared', { file: note.startsWith('chat-') ? null : note }); } catch (e) { sendDebugLog(`[access-log] ${e.message}`); }
+    },
     log: (message) => {
       console.log(message);
       sendDebugLog(message);
@@ -11708,7 +11831,7 @@ ipcMain.handle('show-silence-auto-stop-notification', async (_event, payload) =>
     // Accept both shapes so older renderer bundles don't crash this handler
     // until they're rebuilt.
     const minutes = typeof payload === 'number' ? payload : payload?.minutes;
-    const sessionName = typeof payload === 'object' ? payload?.sessionName : null;
+    const sessionName = typeof payload === 'object' && !clinicalLock.isLocked() ? payload?.sessionName : null;
     const body = sessionName
       ? `${sessionName} — ${minutes} minutes of silence`
       : `${minutes} minutes of silence — your note is being processed.`;
@@ -11858,7 +11981,7 @@ async function showNoteReadyNotification(payload) {
   // `shown` = passed the notifications_enabled gate (see show-silence-auto-stop).
   if (!(await notificationsEnabled())) return { success: true, shown: false };
   const { summaryFile } = payload || {};
-  const { title, detail, body, iconType, outcome } = buildNoteReadyNotificationOptions(payload);
+  const { title, detail, body, iconType, outcome } = buildNoteReadyNotificationOptions(clinicalLock.isLocked() ? { ...payload, title: null } : payload);
   const notif = new Notification({ title, detail, body, iconType });
   notif.on('click', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -11894,7 +12017,7 @@ async function showTranscriptReadyNotification(payload) {
   const { title, summaryFile, name } = payload || {};
   const notif = new Notification({
     title: 'Transcript ready',
-    body: buildTranscriptReadyBody(title),
+    body: buildTranscriptReadyBody(clinicalLock.isLocked() ? null : title),
     actions: [{ type: 'button', text: 'Summarise' }],
     iconType: 'success',
   });
@@ -12743,6 +12866,7 @@ async function migrateLegacyOpenAiAsrApiKey(legacy = readLegacyOpenAiAsrCredenti
 // the right path based on the configured ai_provider, and we just
 // surface whatever's available.
 function getAiEnv() {
+  if (!outsideServicesAllowed()) return {};
   const env = { ...cloudKeyEnv() };
   const session = loadOrgSession();
   if (session && session.adapterUrl && session.token && !isJwtExpired(session.token)) {
@@ -12761,6 +12885,8 @@ function getChatEnv() {
   // With a second try, like the backend's own read: taking a file that is busy
   // for a moment for "local" would get the question refused.
   const cfg = readConfigFileAtLaunch(configJsonPath()) || {};
+  // The backend answers with the local model then, whatever is configured.
+  if (!outsideServicesAllowed()) cfg.ai_provider = 'local';
   const aiEnv = getAiEnv();
   return getBackendEnv({ ...aiEnv, ...chatProviderEnv(cfg, aiEnv) });
 }
@@ -12807,6 +12933,12 @@ function getTranscriptionEnv() {
 // can't accidentally keep us in 'adapter' mode after logout.
 async function readAiProvider() {
   try {
+    // The backend answers "local" while outside services are off, whatever is
+    // saved. Sign-in and sign-out need the saved choice, or it would be lost.
+    if (!outsideServicesAllowed()) {
+      const saved = JSON.parse(await fs.promises.readFile(configJsonPath(), 'utf8').catch(() => '{}'));
+      return typeof saved.ai_provider === 'string' ? saved.ai_provider : 'local';
+    }
     const raw = await runPythonScript('simple_recorder.py', ['get-ai-provider'], true);
     const data = JSON.parse(raw.trim());
     return typeof data.ai_provider === 'string' ? data.ai_provider : 'local';
@@ -13624,6 +13756,7 @@ function showRecordingFailedNotification(body, title = 'Sevawell') {
   }
 }
 
+let lastRefusalShown = null;
 ipcMain.on('recording-capture-error', (_event, message, name, phase) => {
   // The raw text stays in the debug log, where it is what a diagnosis needs —
   // and ONLY there. What reaches the notification is prose built from the
@@ -13649,6 +13782,7 @@ ipcMain.on('recording-capture-error', (_event, message, name, phase) => {
     showRecordingFailedNotification(...STORAGE_CHANGING_NOTICE);
     return;
   }
+  if (phase === 'request' && message === lastRefusalShown) return;
   if (phase === 'sources-lost') {
     showRecordingFailedNotification(...SOURCES_LOST_NOTICE);
     return;
@@ -16305,6 +16439,7 @@ function normaliseAdapterUrl(url) {
 }
 
 async function adapterFetch(pathname, opts = {}) {
+  if (!outsideServicesAllowed()) throw new Error(OUTSIDE_ERROR);
   const session = loadOrgSession();
   if (!session) throw new Error('not signed in to org adapter');
   const headers = {
@@ -17116,6 +17251,7 @@ async function tryOrgAutoBackup(payload) {
   try {
     const { summaryFile, title, body, transcript, visibility = 'org' } = payload || {};
     if (!summaryFile) return { attempted: false, reason: 'missing-summary-file' };
+    if (!outsideServicesAllowed()) return { attempted: false, reason: 'outside-services-off' };
     if (!title) return { attempted: false, reason: 'missing-title' };
     if (typeof body !== 'string') return { attempted: false, reason: 'missing-body' };
 

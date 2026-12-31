@@ -147,6 +147,7 @@ test('an auto-record or notification start that arrives after the quit was agree
       pendingRecordingStarts: 0,
       // The storage location is changing during the quit runs: the quit still
       // answers first, so no "storage is changing" notice shows while quitting.
+      recordingRefusal: async () => null,
       storageGate: { tryEnter: () => { gateEntered++; return storageBusy ? null : () => {}; } },
       STORAGE_CHANGING_ERROR: 'storage changing', STORAGE_CHANGING_NOTICE: [],
       // The tap comes from a notification, not from the window: the storage

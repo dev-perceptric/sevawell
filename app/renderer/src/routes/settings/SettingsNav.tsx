@@ -5,6 +5,7 @@ import {
   Code2,
   Info,
   Settings2,
+  ShieldCheck,
   Sparkles,
   Users,
   Wrench,
@@ -19,6 +20,7 @@ import { t } from '@/i18n';
 // renders/highlights the ids listed here.
 export type SettingsTabId =
   | 'general'
+  | 'security'
   | 'ai'
   | 'people'
   | 'organisation'
@@ -47,6 +49,13 @@ const NAV_GROUPS: NavGroup[] = [
           return t('settings.nav.preferences');
         },
         icon: Settings2,
+      },
+      {
+        id: 'security',
+        get label() {
+          return t('settings.nav.security');
+        },
+        icon: ShieldCheck,
       },
       {
         id: 'ai',
@@ -122,6 +131,8 @@ export function settingsTabLabel(id: SettingsTabId): string {
   switch (id) {
     case 'general':
       return t('settings.nav.preferences');
+    case 'security':
+      return t('settings.nav.security');
     case 'ai':
       return t('settings.nav.ai');
     case 'people':

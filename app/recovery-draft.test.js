@@ -42,6 +42,7 @@ function load({ fsImpl = fs } = {}) {
     recordingStartCount: 0,
     autoStarts: { recordingStarted() {}, startFailed() {} },
     pendingCaptureStop: null,
+    recordingRefusal: async () => null,
     storageGate: createStorageGate(),
     currentRecordingProcess: null,
     systemAudioRecordingActive: false,

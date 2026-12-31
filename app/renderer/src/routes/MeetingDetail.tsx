@@ -249,6 +249,9 @@ interface MeetingDetailProps {
   summaryFile: string;
 }
 
+/** Refused because the app is locked: the note stays mounted under the lock screen, edits included. */
+const heldByLock = (error: unknown) => (error as { code?: string } | null)?.code === 'locked';
+
 export function MeetingDetail({ summaryFile }: MeetingDetailProps) {
   const meeting = useMeeting(summaryFile);
   useActiveMeeting(summaryFile, meeting.data?.session_info.name ?? null);
@@ -265,7 +268,7 @@ export function MeetingDetail({ summaryFile }: MeetingDetailProps) {
         <div className="flex min-h-[40vh] items-center justify-center text-[color:var(--fg-2)]">
           {t('meeting.loading')}
         </div>
-      ) : meeting.isError ? (
+      ) : meeting.isError && !(meeting.data && heldByLock(meeting.error)) ? (
         <div className="space-y-4 text-center">
           <h1 className="mv-title">{t('meeting.loadError.title')}</h1>
           <p className="text-[17px] leading-[1.55]" style={{ color: 'var(--fg-2)' }}>
@@ -847,7 +850,8 @@ function DetailContent({
     try {
       const res = await ipc().meetings.exportTranscript(
         defaultExportFilename(meeting),
-        transcriptBundle
+        transcriptBundle,
+        meeting.session_info.summary_file
       );
       if (!res.success && res.error !== EXPORT_CANCELED_ERROR) {
         setExportError(
@@ -956,7 +960,8 @@ function DetailContent({
     try {
       const res = await ipc().meetings.exportNotePdf(
         defaultExportFilename(meeting, 'pdf'),
-        buildNotesPdfHtml()
+        buildNotesPdfHtml(),
+        meeting.session_info.summary_file
       );
       if (!res.success && res.error !== EXPORT_CANCELED_ERROR) {
         setExportError(
@@ -1027,7 +1032,8 @@ function DetailContent({
     try {
       const res = await ipc().meetings.exportTranscript(
         notesMarkdownFilename(),
-        buildNotesMarkdown(noteSections, reportForExport)
+        buildNotesMarkdown(noteSections, reportForExport),
+        meeting.session_info.summary_file
       );
       if (!res.success && res.error !== EXPORT_CANCELED_ERROR) {
         setExportError(`Couldn't save notes: ${res.error || 'unknown error'}`);
@@ -1130,7 +1136,7 @@ function DetailContent({
     setExportError(null);
     setShareNotice(null);
     try {
-      const res = await ipc().share.shareFile(kind, filename, payload, anchor, fallbackText);
+      const res = await ipc().share.shareFile(kind, filename, payload, anchor, fallbackText, meeting.session_info.summary_file);
       if (!res.success) {
         setExportError(`Couldn't share ${what}: ${res.error || 'unknown error'}`);
       } else if (res.fallback === 'text') {

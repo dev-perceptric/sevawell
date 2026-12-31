@@ -512,6 +512,14 @@ class _AnyDiarizationRun:
 ANY_DIARIZATION_RUN = _AnyDiarizationRun()
 
 
+def local_only() -> bool:
+    """True while Electron allows no outside service (app/clinical-ipc.js): the
+    configured cloud provider or cloud transcription is then not used, and the
+    on-device one takes its place."""
+    import os
+    return os.environ.get("STENOAI_LOCAL_ONLY") == "1"
+
+
 class Config:
     """Manages application configuration with file persistence."""
 
@@ -2805,6 +2813,8 @@ class Config:
         it to pick which transcribe_samples() implementation to import.
         """
         value = self._config.get("transcription_engine", "parakeet")
+        if value == "openai-asr" and local_only():
+            return "parakeet"
         return value if value in self.VALID_TRANSCRIPTION_ENGINES else "parakeet"
 
     def set_transcription_engine(self, engine: str) -> bool:
@@ -3182,6 +3192,8 @@ class Config:
         adapter so the desktop never sees the provider key — see
         get_adapter_url / get_adapter_token below for how the desktop's
         Electron main passes the session into the Python subprocess."""
+        if local_only():
+            return "local"
         value = self._config.get("ai_provider", "local")
         return value if value in self.VALID_AI_PROVIDERS else "local"
 

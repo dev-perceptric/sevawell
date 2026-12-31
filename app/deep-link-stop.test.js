@@ -29,6 +29,7 @@ function load({ closing = false } = {}) {
     pendingCaptureStop: null, currentRecordingProcess: null, systemAudioRecordingActive: false,
     currentRecordingSessionName: null, linuxMicTracker: null,
     ipcMain: { handle: (_name, f) => { handler = f; } },
+    recordingRefusal: async () => null,
     storageGate: { tryEnter: () => () => {} },
     clearAutoStartedSession() {}, closeSilentCallNotice() {}, autoStarts: { startFailed() {}, startRefused() {}, pendingId() {} },
     parseShortcutUrl, sanitizeShortcutUrlForLogs: () => '', sendDebugLog() {},

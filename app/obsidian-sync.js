@@ -234,6 +234,7 @@ function registerObsidianSync({
   validateSafeFilePath,
   resolveFoldersJsonPath,
   trashItem,
+  isAllowed = () => true,
   sendDebugLog = () => {},
 } = {}) {
   let cached = { enabled: false, vaultPath: '' };
@@ -253,7 +254,7 @@ function registerObsidianSync({
     } catch (_) { /* best effort */ }
   }
   function getCachedConfig() { return cached; }
-  function isActive() { return cached.enabled && !!cached.vaultPath; }
+  function isActive() { return cached.enabled && !!cached.vaultPath && isAllowed(); }
 
   const statePath = () => path.join(getUserDataDir(), '.obsidian-sync-state.json');
 

@@ -3,7 +3,7 @@ title: "How on-device processing works"
 description: "Steno transcribes and summarizes your meetings using AI models that run entirely on your Mac. No audio is sent to any server."
 ---
 
-Steno processes your recordings using two AI models that run locally on your hardware. Your audio, transcripts, and summaries stay on your Mac unless you optionally configure a cloud summarization model (see below) -- meeting content is never uploaded by default. The app does send anonymous product-usage analytics (see below), which is on by default and can be turned off in Settings.
+Steno processes your recordings using two AI models that run locally on your hardware. Your audio, transcripts, and summaries stay on your Mac unless you optionally configure a cloud summarization model (see below) -- meeting content is never uploaded by default. Sevawell doesn't send product-usage analytics.
 
 ## The processing pipeline
 
@@ -36,7 +36,6 @@ Steno bundles [Ollama](https://ollama.com), which manages and runs small languag
 | Model download | First launch / setup only | Downloads transcription and Ollama model weights |
 | Update check | On app launch, then periodically | Checks `github.com/stenolabs/stenoai` for new releases |
 | Spelling dictionary | Windows and Linux, only if you turn on **Settings → Preferences → Check spelling** | Downloads dictionaries for your system languages from Google |
-| Anonymous usage analytics | On events like recording start/stop, transcription/summarization completion, and errors | Anonymous product-usage telemetry (event names and counts only -- never meeting content); on by default, can be turned off in **Settings → Advanced** |
 
 None of these requests include your audio, transcript, or summary content. To verify this yourself, you can monitor network traffic with [Little Snitch](https://www.obdev.at/products/littlesnitch/) or macOS's built-in `nettop` while Steno is processing a recording.
 
@@ -60,12 +59,12 @@ Steno optionally supports OpenAI, Anthropic, AWS Bedrock, or a custom API endpoi
 
 Organizations can also connect Steno to a self-hosted adapter under **Settings → Organisation**, which proxies summarization requests server-side. As with the other cloud options, this sends the transcript (and notes) off-device but never the audio.
 
-Cloud and organization modes are opt-in, off by default, and clearly indicated in the UI. If you work with confidential data, use the local model.
+Cloud and organization modes stay off until you turn on **Settings > Security > Allow outside services** and confirm a signed agreement with the provider. If you work with confidential data, use the local model.
 
 ---
 
 <Accordion title="Does Steno send any telemetry or usage data?">
-Yes, anonymous product-usage analytics are on by default -- event names like "recording started" or "summarization completed," plus error types and an anonymous install ID. This never includes audio, transcripts, notes, or summaries. You can turn it off in **Settings → Advanced**. Separately, the only other outbound requests from the app are the update check, model downloads during setup and, if you turn on **Check spelling** on Windows or Linux, its dictionaries. If you enable a cloud summarization model, transcripts are sent to that provider's API.
+No. Sevawell doesn't send product-usage analytics. The only requests it makes by itself are the update check, model downloads during setup and, if you turn on **Check spelling** on Windows or Linux, its dictionaries. If you allow outside services and choose a cloud model, transcripts are sent to that provider.
 </Accordion>
 
 <Accordion title="Can I use Steno in an air-gapped environment?">
@@ -73,7 +72,7 @@ Yes, after the initial setup. Download the app and models on a connected machine
 </Accordion>
 
 <Accordion title="Is Steno suitable for confidential recordings?">
-Steno is designed for professionals handling confidential audio. Because all processing is local and no meeting content (audio, transcript, notes, or summary) leaves your device by default, it is suitable for use cases where sending audio to a cloud service would be inappropriate -- clinical consultations, legal calls, financial briefings. If you need zero network activity at all, turn off anonymous usage analytics in **Settings → Advanced**. Review your organization's specific policies before using any recording tool for regulated data.
+Steno is designed for professionals handling confidential audio. Because all processing is local and no meeting content (audio, transcript, notes, or summary) leaves your device by default, it is suitable for use cases where sending audio to a cloud service would be inappropriate -- clinical consultations, legal calls, financial briefings. Review your organization's specific policies before using any recording tool for regulated data.
 </Accordion>
 
 <Accordion title="Where does Ollama run?">

@@ -49,6 +49,7 @@ function app() {
     recordOrgBackupFailure: (note, message) => { failures[note] = message; },
     isOrgBackupAttempted: (note) => note in attempts,
     loadOrgSession: () => session,
+    outsideServicesAllowed: () => true,
     switchOrg: (orgId) => { session = { adapterUrl: 'https://org', orgId }; },
     // Due for the organisation the note was written in.
     getPendingOrgBackup: () => ({ since: 'x', adapter_url: 'https://org', org_id: 'acme' }),

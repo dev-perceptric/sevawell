@@ -108,6 +108,19 @@ Settings shows no picker. The model files are pinned to a revision and SHA-256 i
 `MODEL_FILES`, and only `prepare-models` downloads them. Voiceprints are computed only
 while speaker identification is on (`STENOAI_DIARIZE_VOICEPRINTS=0` otherwise).
 
+### Patient privacy (app lock, access record, outside services)
+`app/clinical-ipc.js` wraps `ipcMain` before any handler registers, so every request
+from the window passes one gate: refused while locked unless the channel is listed in
+`WHILE_LOCKED`, refused without a confirmed agreement when `OUTSIDE` names it, and
+written to the access record when `RECORDED` names it. **A new channel that sends note
+content anywhere, or that opens, changes or exports a note, belongs in those lists.**
+Settings live in `<userData>/clinical.json` (`clinical-store.js`, main only), the record in
+`<userData>/access-log/YYYY-MM.jsonl` (`access-log.js`, notes by keyed hash). While
+outside services are off, `backend-cli.js` gives every job `STENOAI_LOCAL_ONLY=1`, which
+`src/config.py` turns into the on-device provider and engine, and the notes MCP server
+refuses every call. Recording also needs an encrypted disk (`disk-encryption.js`). The
+e2e suite runs with the gate open; `STENOAI_E2E_CLINICAL=1` gives the shipped behaviour.
+
 ### Suggested actions (remote MCP client)
 Connect page -> "Turn meetings into actions", plus the action cards under a note.
 The main process is an MCP client over Streamable HTTP (`mcp-remote-client.js`, the

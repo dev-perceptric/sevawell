@@ -23,6 +23,7 @@ import {
   loadStore,
   getUserDataDir,
   searchMeetings,
+  recordRead,
 } from './store.mjs';
 import { createDiagnostics } from './diagnostics.mjs';
 
@@ -154,7 +155,10 @@ export function callTool(name, args = {}, storeOptions = {}, { diagnostics, clie
   }
   diagnostics?.markUsed(clientName);
   try {
-    return tool.run(loadStore(storeOptions), args ?? {});
+    const store = loadStore(storeOptions);
+    const result = tool.run(store, args ?? {});
+    recordRead(store, args?.id);
+    return result;
   } catch (err) {
     if (err instanceof ToolError) {
       // Expected (bad id, transcripts off): class only, its message can name meetings.

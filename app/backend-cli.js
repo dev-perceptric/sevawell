@@ -43,6 +43,13 @@ function withoutBackendCredentials(env) {
   );
 }
 
+// Set by main.js while outside services are off (clinical-ipc.js): the backend
+// then ignores a configured cloud provider (src/config.py), Ollama refuses its
+// own cloud models, and no job gets a cloud credential, whatever it was passed.
+const LOCAL_ONLY_ENV = Object.freeze({ STENOAI_LOCAL_ONLY: '1', OLLAMA_NO_CLOUD: '1' });
+let backendEnvOverride = () => null;
+function setBackendEnvOverride(fn) { backendEnvOverride = fn; }
+
 // How long a backend process that was killed after its limit may take to go.
 const KILL_WAIT_MS = 2000;
 
@@ -63,13 +70,17 @@ const KILL_WAIT_MS = 2000;
 // binaries (ollama/ffmpeg) -- just an unused env var.
 // Callers can still override either by passing an explicit windowsHide/env.
 function spawn(command, args, options) {
-  const unbufferedEnv = (existingEnv) => ({
-    // Never inherit an ambient credential into arbitrary backend jobs or
-    // ollama serve. A job that needs one passes it in its explicit env.
-    ...withoutBackendCredentials(require('process').env),
-    PYTHONUNBUFFERED: '1',
-    ...(existingEnv || {}),
-  });
+  const unbufferedEnv = (existingEnv) => {
+    const override = backendEnvOverride();
+    return {
+      // Never inherit an ambient credential into arbitrary backend jobs or
+      // ollama serve. A job that needs one passes it in its explicit env.
+      ...withoutBackendCredentials(require('process').env),
+      PYTHONUNBUFFERED: '1',
+      ...(override ? withoutBackendCredentials(existingEnv) : existingEnv || {}),
+      ...override,
+    };
+  };
   if (Array.isArray(args) || args === undefined || args === null) {
     const opts = options || {};
     return _spawnRaw(command, args, {
@@ -392,4 +403,6 @@ function createBackendCli({
   return { getBackendPath, getBackendCwd, runPythonScript };
 }
 
-module.exports = { spawn, killProcessTree, killProcessTreeNow, readProcessTable, createBackendCli, withoutBackendCredentials };
+module.exports = {
+  LOCAL_ONLY_ENV,
+  setBackendEnvOverride, spawn, killProcessTree, killProcessTreeNow, readProcessTable, createBackendCli, withoutBackendCredentials };

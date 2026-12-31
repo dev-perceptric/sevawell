@@ -6,8 +6,29 @@ description: "Steno is used by healthcare, legal, and finance professionals who 
 Steno was built for professionals who work with audio they cannot send to a cloud service. In its default configuration, all transcription and summarization runs on-device, making it suitable for contexts where confidentiality is a hard requirement. If you use the optional cloud summarization feature (OpenAI, Anthropic, AWS Bedrock, a custom endpoint, or an organization adapter), transcripts and any typed notes are sent to the configured provider — do not enable this for confidential recordings.
 
 <Warning>
-Steno is not certified under HIPAA, SOC 2, or any other compliance framework. It does not make compliance claims. If you work in a regulated environment, consult your compliance team before using any recording tool -- including Steno. The value Steno provides is technical: in its default configuration, no meeting content (audio, transcript, notes, or summary) leaves your device. The app does send anonymous product-usage analytics (event names, error types, no meeting content) by default -- turn this off in **Settings → Advanced** if your policy requires zero network activity. Do not configure a cloud summarization model for recordings containing regulated or privileged information.
+Sevawell isn't certified under HIPAA, and no app can be: there is no official HIPAA certification for software. Your clinic stays responsible for its own policies, staff training and signed agreements. The settings below support that work. Please ask your compliance contact to review Sevawell before you use it with real patients.
 </Warning>
+
+## Settings that protect patient notes
+
+You'll find these in **Settings > Security**.
+
+| Setting | What it does | When you first install |
+|---------|--------------|------------------------|
+| App passcode | Locks Sevawell when it opens, when the computer sleeps or locks, and after a few minutes without use. On a Mac with Touch ID, you can unlock with your finger. A recording keeps running while the app is locked. | Sevawell offers to set one |
+| Only record on an encrypted disk | Won't start a recording unless FileVault (Mac), BitLocker or device encryption (Windows), or LUKS (Linux) is on. | On |
+| Allow outside services | Cloud AI, cloud transcription, a private AI server, connected apps, shared notes and vault sync all stay off until you confirm that your clinic has a signed agreement. | Off |
+| Access record | Lists who opened, changed, exported, shared or deleted a note, by computer account. It never includes what a note says. | Always on |
+
+It helps to know their limits:
+
+- The passcode protects the open app. Your notes are regular files on the computer, and disk encryption is what protects those if the computer is lost or stolen. Someone who is signed in to your computer account can still open the files directly, so give each person their own account.
+- We can't recover a forgotten passcode.
+- The access record covers what happens inside Sevawell. It doesn't see files opened in another app or text copied from a note. Anyone with full access to your computer account could also change it, so include it in your regular backups.
+- Vault sync copies aren't listed one by one in the access record.
+- You can still export a note or use your computer's share menu while outside services are off, because you choose where it goes. Please send it only to places your clinic has approved.
+- Sevawell checks your notes folder for common cloud drives, such as Dropbox and OneDrive. It can't recognize every sync tool, so it helps to keep the folder on this computer only.
+- Backups of your computer hold your notes too, so please make sure they're encrypted.
 
 ## Healthcare
 
@@ -70,9 +91,9 @@ For any regulated or confidential context:
 
 1. Use the local model (the default) -- do not configure a cloud model for sensitive recordings
 2. Verify audio is not being captured by any other app or system service before recording
-3. Store recordings on an encrypted volume (macOS FileVault covers this)
+3. Keep **Only record on an encrypted disk** on, and turn on FileVault, BitLocker or LUKS
 4. Review your organization's recording consent policies -- Steno does not manage consent
-5. Steno saves raw audio in `~/Library/Application Support/stenoai/recordings/` -- delete files you no longer need
+5. Steno saves raw audio in `~/Library/Application Support/sevawell/recordings/` -- delete files you no longer need
 6. A note deleted in Steno goes to the system trash (the Recycle Bin on Windows) with its recording and transcript -- empty the trash to remove them for good. On a drive without a trash they are removed right away. If you quit Steno right after deleting a note, it waits up to five seconds for this; if that is not enough, the recording or transcript can stay in Steno's data folder
 
 ## Optional speaker identification

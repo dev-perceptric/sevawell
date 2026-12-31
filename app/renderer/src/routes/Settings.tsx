@@ -6,6 +6,7 @@ import { useAppVersion } from '@/hooks/useSettings';
 import { useRecording } from '@/hooks/useRecording';
 import { SettingsNav, settingsTabLabel, type SettingsTabId } from './settings/SettingsNav';
 import { GeneralTab } from './settings/GeneralTab';
+import { SecurityTab } from './settings/SecurityTab';
 import { AiTab } from './settings/AiTab';
 import { PeopleTab } from './settings/PeopleTab';
 import { ConnectorsTab } from './settings/ConnectorsTab';
@@ -21,6 +22,9 @@ import { t } from '@/i18n';
 // opposed to AiTab's per-section copy, or tabs with no intro at all) need an
 // entry here.
 const SETTINGS_TAB_DESCRIPTIONS: Partial<Record<SettingsTabId, React.ReactNode>> = {
+  get security() {
+    return t('settings.nav.securityIntro');
+  },
   get people() {
     return t('settings.nav.peopleIntro');
   },
@@ -38,6 +42,7 @@ const SETTINGS_TAB_DESCRIPTIONS: Partial<Record<SettingsTabId, React.ReactNode>>
 // old deep links there (see legacyRouteTarget).
 const DEEP_LINK_IDS = [
   'general',
+  'security',
   'transcription',
   'ai',
   'people',
@@ -202,6 +207,7 @@ export function Settings() {
             )}
           >
             {tab === 'general' && <GeneralTab />}
+            {tab === 'security' && <SecurityTab />}
             {tab === 'ai' && <AiTab />}
             {tab === 'people' && <PeopleTab />}
             {tab === 'organisation' && <OrganisationTab />}

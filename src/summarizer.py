@@ -502,6 +502,13 @@ class OllamaSummarizer:
                     model_name = config.DEFAULT_MODEL
 
             self.model_name = resolve_runtime_tag(model_name)
+            from .config import local_only
+            # Ollama runs its own ":cloud" models on its servers, not here.
+            if local_only() and self.model_name.lower().endswith(("-cloud", ":cloud")):
+                raise ValueError(
+                    "This model runs on Ollama's servers, and outside services are off. "
+                    "Choose another model in Settings > AI."
+                )
             self._ensure_ollama_ready()
             self.client = ollama.Client()
     

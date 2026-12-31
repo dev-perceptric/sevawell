@@ -26,6 +26,7 @@ function app({ switchAt, to = B, status = {} }) {
   const sandbox = {
     console: { warn: () => {} }, JSON, String, Error, Object,
     loadOrgSession: () => session,
+    outsideServicesAllowed: () => true,
     clearOrgSession: () => { cleared.push(session); session = null; },
     restorePreAdapterProvider: async () => {},
     net: {

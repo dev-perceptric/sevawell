@@ -143,6 +143,8 @@ export async function buildStenoMcp({ outDir = path.join(SRC, 'dist'), quiet = f
     build: {
       ssr: path.join(SRC, 'index.mjs'),
       outDir: path.join(outDir, 'server'),
+      // The access record writer is shared with the app's main process, which is CommonJS.
+      commonjsOptions: { include: [/node_modules/, /access-log\.js$/] },
       emptyOutDir: true,
       target: 'node20',
       minify: false,

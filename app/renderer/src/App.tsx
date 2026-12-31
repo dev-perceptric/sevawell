@@ -23,7 +23,9 @@ import { BottomDockSlot } from '@/components/BottomDockSlot';
 import { PrimaryDock } from '@/components/PrimaryDock';
 import { useLiveTranscriptOpen } from '@/hooks/liveTranscriptOpenStore';
 import { QuitDialog } from '@/components/QuitDialog';
+import { LockScreen, PasscodeSuggestion } from '@/components/LockScreen';
 import { PrivacyConsentModal } from '@/components/PrivacyConsentModal';
+import { useClinicalStatus } from '@/hooks/useClinical';
 import { usePrivacyNoticeSeen } from '@/hooks/useSettings';
 import { ImportDropZone } from '@/components/ImportDropZone';
 import { CommandPaletteProvider, useCommandPalette } from '@/components/CommandPalette';
@@ -49,8 +51,39 @@ async function hasInstalledTranscriptionModel() {
   return (await checkTranscriptionReadiness()).ready;
 }
 
+/**
+ * A locked launch shows the lock screen alone: the app reads notes and settings
+ * as it mounts, and all of that is refused until it is unlocked. A lock later
+ * on covers the running app instead, so a recording and open edits survive.
+ */
 export function App() {
   useTheme();
+  const status = useClinicalStatus();
+  const [opened, setOpened] = React.useState(false);
+  const locked = status.data?.locked;
+  if (!opened && (locked === false || status.isError)) setOpened(true);
+  if (opened) return <OpenApp />;
+  return locked ? <LockedLaunch /> : null;
+}
+
+function LockedLaunch() {
+  useReadySignal();
+  return <div className="h-screen"><LockScreen recording={false} /></div>;
+}
+
+function useReadySignal() {
+  React.useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && window.stenoai) {
+      ipc().window.readyToShow();
+      // Deterministic launch gate for e2e: the suite waits on [data-app-ready]
+      // instead of a fixed timeout. Set alongside the existing readiness signal
+      // so there is one readiness path with two observers (main + Playwright).
+      document.documentElement.dataset.appReady = '1';
+    }
+  }, []);
+}
+
+function OpenApp() {
   const route = useRoute();
 
   // One-time privacy disclosure for upgraders. Show it only when the marker is
@@ -64,15 +97,7 @@ export function App() {
   const privacyNotice = usePrivacyNoticeSeen();
   const showPrivacyModal = privacyNotice.data === false && route !== '/setup';
 
-  React.useLayoutEffect(() => {
-    if (typeof window !== 'undefined' && window.stenoai) {
-      ipc().window.readyToShow();
-      // Deterministic launch gate for e2e: the suite waits on [data-app-ready]
-      // instead of a fixed timeout. Set alongside the existing readiness signal
-      // so there is one readiness path with two observers (main + Playwright).
-      document.documentElement.dataset.appReady = '1';
-    }
-  }, []);
+  useReadySignal();
 
   // Reflect the resolved privacy-gate value onto the root element so e2e can
   // deterministically wait for the query to settle (data-privacy-gate="true"
@@ -279,6 +304,10 @@ export function App() {
         <QuitDialog />
         <StorageUnreachableNotice hidden={route === '/settings' || route.startsWith('/settings?')} />
         <PrivacyConsentModal open={showPrivacyModal} />
+        <PasscodeSuggestion
+          blocked={route === '/setup' || !setupGateResolved || privacyNotice.isPending || showPrivacyModal || recordingActive}
+        />
+        <LockScreen recording={recordingActive} />
         <ImportDropZone />
         {/* One first-run tip at a time; never during onboarding or a recording. */}
         <FirstRunTips

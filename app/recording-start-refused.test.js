@@ -24,6 +24,7 @@ function load() {
   const gate = createStorageGate();
   const mainWindow = { webContents: {} };
   const sandbox = {
+    recordingRefusal: async () => null,
     storageGate: gate, STORAGE_CHANGING_ERROR, mainWindow,
     ipcMain: { handle: (_name, f) => { handler = f; } },
     recordingRequestVersion: 0, stoppedMeetingCount: 0, pendingRecordingStarts: 0, pendingCaptureStop: null,
@@ -111,6 +112,7 @@ test('a change asked for while a start is under way is refused, and works after 
   const started = t.start('manual');
   assert.equal((await handlers['set-storage-path']({}, '/b')).in_use, true);
   assert.deepEqual(saved, []);
+  await new Promise(setImmediate); // the start gets to its target check
   goOn(new Error('far enough'));
   await started;
   assert.equal((await handlers['set-storage-path']({}, '/b')).success, true);

@@ -186,6 +186,8 @@ function createActionsService({
   runSuggest,
   getPolicy = async () => ({ actionsEnabled: true, endpointAllowlist: null, managed: false }),
   log = () => {},
+  // Told after each run that a connected app may have received something.
+  onActionRun = () => {},
   now = () => Date.now(),
   createClient,
   createTransport,
@@ -1186,6 +1188,7 @@ function createActionsService({
       noteId: path.basename(cardsFile(summaryPath), '.json'),
       autoApproved: auto === true,
     });
+    onActionRun(summaryPath);
     log(`[actions] ${logLabel(connection)} ${tool.name} -> ${outcome.result.status}${auto ? ' (always allow)' : ''}`);
     updateCard(summaryPath, cardId, { ...outcome, approvedAt: now() });
     return (await getCards(summaryPath)).find((c) => c.id === cardId);

@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createAccessLog } from '../access-log.js';
 
 import { splitFrontmatter } from './frontmatter.mjs';
 
@@ -77,6 +78,33 @@ export function readConfig(dataDir) {
   } catch {
     throw new ConfigUnreadableError('Steno settings could not be read');
   }
+}
+
+/**
+ * Assistants that use this server send what they read to their own AI company,
+ * so nothing is served until someone confirmed a signed agreement in Sevawell
+ * (app/clinical-store.js). Absent or unreadable means no.
+ */
+export function outsideServicesAllowed(dataDir) {
+  return readClinical(dataDir).outsideServices === true;
+}
+
+function readClinical(dataDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir, 'clinical.json'), 'utf8')) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Adds a read by an assistant to the app's own access record (app/access-log.js). */
+export function recordRead(store, id) {
+  const { logKey } = readClinical(store.dataDir);
+  createAccessLog({
+    dir: path.join(store.dataDir, 'access-log'),
+    key: () => logKey,
+    user: os.userInfo().username,
+  }).append('read-by-app', { file: logKey && typeof id === 'string' ? id : null });
 }
 
 /**
@@ -361,6 +389,9 @@ function listSummaries(root) {
  */
 export function loadStore(opts = {}) {
   const { dataDir, roots, config } = resolveRoots(opts);
+  if (!outsideServicesAllowed(dataDir)) {
+    throw new ToolError('Outside services are off in Sevawell, so notes cannot be read from here. They can be turned on in Settings, Security, once there is a signed agreement with the AI provider.');
+  }
   const scope = readScope(config);
   const folders = loadFolders(roots[0]);
   if (scope.folderAllowlist) {

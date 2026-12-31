@@ -15,7 +15,7 @@ import {
   trimAscii,
 } from './store.mjs';
 import { callTool } from './server.mjs';
-import { makeTempDir, seedStore, writeConfig, writeNote, writeTranscript } from './test-fixtures.mjs';
+import { allowOutsideServices, makeTempDir, seedStore, writeConfig, writeNote, writeTranscript } from './test-fixtures.mjs';
 
 function seeded(config) {
   const dir = makeTempDir();
@@ -56,6 +56,7 @@ describe('location', () => {
     const home = makeTempDir('steno-mcp-home-');
     const dataDir = getUserDataDir({ env: {}, platform: 'linux', home });
     fs.mkdirSync(dataDir, { recursive: true });
+    allowOutsideServices(dataDir);
     const custom = makeTempDir('steno-mcp-custom-');
     writeConfig(dataDir, { storage_path: custom });
     writeNote(custom, 'in-custom', { title: 'Custom', date: '2026-11-01', sections: { Summary: 's' } });
@@ -294,6 +295,7 @@ describe('path escapes', { skip: !canSymlink && 'symlinks unavailable on this ho
 
   test('an output dir symlinked elsewhere is not followed out of the root', () => {
     const root = makeTempDir('steno-mcp-root-');
+    allowOutsideServices(root);
     const outside = makeTempDir('steno-mcp-outside-');
     writeNote(outside, 'elsewhere', { title: 'Elsewhere', date: '2026-11-21', sections: { Summary: 's' } });
     fs.symlinkSync(path.join(outside, 'output'), path.join(root, 'output'), 'dir');
@@ -370,4 +372,21 @@ test('parseMarkdownNote keeps the headings inside My notes in that section, but 
     { heading: 'Transcript', text: 'A' },
     { heading: 'User Notes', text: 'One\n\n## Todo\nThree' },
   ]);
+});
+
+describe('outside services', () => {
+  test('nothing is served until they are allowed, and reads are recorded', async () => {
+    const { dir, env } = seeded();
+    allowOutsideServices(dir, false);
+    assert.equal(callTool('search_meetings', {}, { env }).isError, true);
+    fs.rmSync(path.join(dir, 'clinical.json'));
+    assert.throws(() => loadStore({ env }), ToolError);
+
+    allowOutsideServices(dir);
+    assert.ok(!callTool('get_note', { id: 'acme-kickoff' }, { env }).isError);
+    const [file] = fs.readdirSync(path.join(dir, 'access-log'));
+    const text = fs.readFileSync(path.join(dir, 'access-log', file), 'utf8');
+    assert.match(text, /"action":"read-by-app","note":"[0-9a-f]{16}"/);
+    assert.doesNotMatch(text, /acme/i);
+  });
 });

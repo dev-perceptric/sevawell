@@ -1474,6 +1474,34 @@ type RequestFn<Args extends unknown[], Res> = (...args: Args) => Promise<Res>;
 type SendFn<Args extends unknown[]> = (...args: Args) => void;
 type Subscribe<P = void> = (cb: (payload: P) => void) => () => void;
 
+/** The app lock and the patient-privacy settings (app/clinical-ipc.js). */
+export interface ClinicalStatus {
+  locked: boolean;
+  hasPasscode: boolean;
+  /** No passcode yet, so the app offers to set one. */
+  suggestPasscode: boolean;
+  touchId: boolean;
+  idleMinutes: number;
+  idleChoices: number[];
+  outsideServices: boolean;
+  requireDiskEncryption: boolean;
+}
+
+export interface StorageSafety {
+  disk: 'on' | 'off' | 'unknown';
+  cloudFolder: boolean;
+}
+
+export interface AccessLogEntry {
+  time: string;
+  user: string;
+  action: string;
+  /** Keyed hash of the note's file name. */
+  note?: string;
+  /** The note it belongs to, while that note still exists. */
+  file: string | null;
+}
+
 export interface StenoaiBridge {
   version: number;
 
@@ -1516,6 +1544,20 @@ export interface StenoaiBridge {
     speakerModels: RequestFn<[engine?: DiarizationEngine], SpeakerModelStatusResponse>;
     test: RequestFn<[], Result<Record<string, unknown>>>;
     triggerWizard: RequestFn<[], Result<Record<string, unknown>>>;
+  };
+
+  clinical: {
+    getStatus: RequestFn<[], Result<ClinicalStatus>>;
+    getStorageSafety: RequestFn<[], Result<StorageSafety>>;
+    lock: RequestFn<[], Result<ClinicalStatus>>;
+    unlock: RequestFn<[passcode: string], Result<ClinicalStatus>>;
+    unlockWithTouchId: RequestFn<[], Result<ClinicalStatus>>;
+    setPasscode: RequestFn<[current: string, next: string], Result<ClinicalStatus>>;
+    removePasscode: RequestFn<[current: string], Result<ClinicalStatus>>;
+    setIdleMinutes: RequestFn<[minutes: number], Result<ClinicalStatus>>;
+    setOutsideServices: RequestFn<[allowed: boolean], Result<ClinicalStatus>>;
+    setRequireDiskEncryption: RequestFn<[required: boolean], Result<ClinicalStatus>>;
+    getAccessLog: RequestFn<[summaryFiles: string[]], Result<{ entries: AccessLogEntry[] }>>;
   };
 
   privacy: {
@@ -1622,11 +1664,11 @@ export interface StenoaiBridge {
     recordingAvailable: RequestFn<[summaryFile: string], Result<{ available: boolean }>>;
     saveNotes: RequestFn<[name: string, notes: string], SaveMeetingNotesResponse>;
     exportTranscript: RequestFn<
-      [defaultFilename: string, content: string],
+      [defaultFilename: string, content: string, summaryFile: string],
       Result<{ path: string }>
     >;
     exportNotePdf: RequestFn<
-      [defaultFilename: string, html: string],
+      [defaultFilename: string, html: string, summaryFile: string],
       Result<{ path: string }>
     >;
     regenTitle: RequestFn<[summaryFile: string, name: string], Result<Record<string, never>>>;
@@ -2030,6 +2072,7 @@ export interface StenoaiBridge {
   };
 
   on: {
+    clinicalLockChanged: Subscribe<{ locked: boolean }>;
     debugLog: Subscribe<string>;
     setupFlowTriggered: Subscribe<unknown>;
     toggleRecordingHotkey: Subscribe<void>;
@@ -2145,7 +2188,9 @@ export interface StenoaiBridge {
         payload: string,
         anchor: { x: number; y: number },
         /** kind 'pdf' only: shared as a .txt instead if the PDF render fails. */
-        fallbackText?: string,
+        fallbackText: string | undefined,
+        /** The note, for the access record. */
+        summaryFile: string,
       ],
       /** fallback 'text': the PDF render failed and the note was shared as text. */
       Result<{ fallback?: 'text' }>

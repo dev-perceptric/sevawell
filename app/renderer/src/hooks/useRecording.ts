@@ -4,6 +4,7 @@ import { ipc } from '@/lib/ipc';
 import { unwrap } from '@/lib/result';
 import { meetingsKeys } from './meetingKeys';
 import { meetingStemFromSummaryFile, refreshSpeakerSuggestions } from './useSpeakerSuggestions';
+import { whenUnlocked } from './useClinical';
 import { orgKeys } from './useOrg';
 import {
   bindDraft,
@@ -612,8 +613,8 @@ export function useRecordingProcessingEffects() {
         // usable connection, the auto-suggest setting, org policy, and never
         // over cards the note already has); this only proposes, nothing runs.
         if (!isFailedNote && data.notesGenerated !== false) {
-          void ipc()
-            .actions.suggest(newSummaryFile, { auto: true })
+          void whenUnlocked(qc)
+            .then(() => ipc().actions.suggest(newSummaryFile, { auto: true }))
             .then((res) => {
               if (res.success && !res.skipped) {
                 void qc.invalidateQueries({ queryKey: ['actions', 'cards'] });
@@ -624,14 +625,14 @@ export function useRecordingProcessingEffects() {
         // Nor notes that miss a part recorded since: the run that brings them up
         // to date uploads the note.
         if (body && !isFailedNote && !newMeeting.session_info.notes_stale) {
-          ipc()
-            .org.tryAutoBackup({
+          whenUnlocked(qc)
+            .then(() => ipc().org.tryAutoBackup({
               summaryFile: newSummaryFile,
               title,
               body,
               transcript,
               visibility: 'org',
-            })
+            }))
             .then((res) => {
               if (res.attempted) {
                 qc.invalidateQueries({ queryKey: orgKeys.meetings() });

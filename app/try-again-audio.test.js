@@ -51,6 +51,7 @@ function handler(t, queued, { copy } = {}) {
     resolveRecordingsDir: () => t.recordingsDir,
     copyImportIntoRecordings: copy || (async (from) => { fs.copyFileSync(from, t.copy); return t.copy; }),
     addToProcessingQueue: (...args) => { queued.push(args); return true; },
+    recordingRefusal: async () => null,
     storageGate: createStorageGate(),
     sendDebugLog() {}, trackEvent() {}, classifyErrorReason: () => 'x',
     ipcMain: { handle: (_name, h) => { sandbox.handler = h; } },

@@ -128,7 +128,7 @@ export function ActionsSection() {
           className="mt-4 rounded-lg p-3 text-[13px]"
           style={{ background: 'var(--surface-sunken)', color: 'var(--fg-2)' }}
         >
-          {policy?.reason === 'policy-unavailable'
+          {policy?.reason === 'outside-services-off' ? t('connect.actions.outsideOff') : policy?.reason === 'policy-unavailable'
             ? t('connect.actions.policyUnavailable')
             : t('connect.actions.disabledByOrg')}
         </p>

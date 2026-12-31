@@ -1281,6 +1281,14 @@ function install({ ipcMain, noteWrites }) {
       global.__connectSettings = { ...global.__connectSettings, ...patch };
       return { success: true, ...global.__connectSettings };
     },
+    // The lock and the access record have their own real-handler spec
+    // (clinical-privacy.t2). Here the app is open and set up.
+    'clinical-get-status': async () => ({
+      success: true, locked: false, hasPasscode: true, suggestPasscode: false, touchId: false, idleMinutes: 5,
+      idleChoices: [1, 2, 5, 10, 15], outsideServices: false, requireDiskEncryption: true,
+    }),
+    'clinical-get-storage-safety': async () => ({ success: true, disk: 'on', cloudFolder: false }),
+    'clinical-get-access-log': async () => ({ success: true, entries: [] }),
     'get-privacy-notice-seen': async () => {
       if (delayPrivacyNotice) {
         delayPrivacyNotice = false;

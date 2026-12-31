@@ -15,6 +15,11 @@ export function writeConfig(dir, cfg) {
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(cfg, null, 2));
 }
 
+/** The signed-agreement setting, without which the server answers nothing. */
+export function allowOutsideServices(dir, outsideServices = true) {
+  fs.writeFileSync(path.join(dir, 'clinical.json'), JSON.stringify({ outsideServices, logKey: 'ab'.repeat(32) }));
+}
+
 export function writeFolders(dir, folders) {
   fs.writeFileSync(path.join(dir, 'folders.json'), JSON.stringify({ folders }, null, 2));
 }
@@ -50,6 +55,7 @@ export function writeJsonSummary(dir, stem, doc) {
 
 /** A small, varied store: two folders, three .md notes, one legacy JSON note. */
 export function seedStore(dir) {
+  allowOutsideServices(dir);
   writeFolders(dir, [
     { id: 'f-sales', name: 'Sales', color: '#000', icon: 'folder', order: 0 },
     { id: 'f-eng', name: 'Engineering', color: '#000', icon: 'folder', order: 1 },

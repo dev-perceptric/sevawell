@@ -122,6 +122,20 @@ const stenoai = {
     triggerWizard: () => invoke('trigger-setup-wizard'),
   },
 
+  clinical: {
+    getStatus: () => invoke('clinical-get-status'),
+    getStorageSafety: () => invoke('clinical-get-storage-safety'),
+    lock: () => invoke('clinical-lock'),
+    unlock: (passcode) => invoke('clinical-unlock', passcode),
+    unlockWithTouchId: () => invoke('clinical-unlock-touch-id'),
+    setPasscode: (current, next) => invoke('clinical-set-passcode', current, next),
+    removePasscode: (current) => invoke('clinical-remove-passcode', current),
+    setIdleMinutes: (minutes) => invoke('clinical-set-idle-minutes', minutes),
+    setOutsideServices: (allowed) => invoke('clinical-set-outside-services', allowed),
+    setRequireDiskEncryption: (required) => invoke('clinical-set-require-disk-encryption', required),
+    getAccessLog: (summaryFiles) => invoke('clinical-get-access-log', summaryFiles),
+  },
+
   privacy: {
     getNoticeSeen: () => invoke('get-privacy-notice-seen'),
     markNoticeSeen: () => invoke('set-privacy-notice-seen'),
@@ -205,10 +219,10 @@ const stenoai = {
     deleteReport: (summaryFile, reportId) => invoke('delete-report', summaryFile, reportId),
     updateReport: (summaryFile, reportId, frontmatter, body) =>
       invoke('update-report', summaryFile, reportId, frontmatter, body),
-    exportTranscript: (defaultFilename, content) =>
-      invoke('export-transcript', defaultFilename, content),
-    exportNotePdf: (defaultFilename, html) =>
-      invoke('export-note-pdf', defaultFilename, html),
+    exportTranscript: (defaultFilename, content, summaryFile) =>
+      invoke('export-transcript', defaultFilename, content, summaryFile),
+    exportNotePdf: (defaultFilename, html, summaryFile) =>
+      invoke('export-note-pdf', defaultFilename, html, summaryFile),
   },
 
   meetingTransfer: {
@@ -522,8 +536,8 @@ const stenoai = {
   // be flipped at runtime nor exercised in both directions by a test.
   share: {
     canShare: () => invoke('share-capability'),
-    shareFile: (kind, defaultFilename, payload, anchor, fallbackText) =>
-      invoke('share-note-file', kind, defaultFilename, payload, anchor, fallbackText),
+    shareFile: (kind, defaultFilename, payload, anchor, fallbackText, summaryFile) =>
+      invoke('share-note-file', kind, defaultFilename, payload, anchor, fallbackText, summaryFile),
     // The OS locale with its region, for the PDF's paper size (Letter vs A4).
     systemLocale: () => invoke('share-system-locale'),
   },
@@ -541,6 +555,7 @@ const stenoai = {
 
   // All main-driven events. Every subscribe returns an unsubscribe fn.
   on: {
+    clinicalLockChanged: (cb) => subscribe('clinical-lock-changed', cb),
     debugLog: (cb) => subscribe('debug-log', cb),
     setupFlowTriggered: (cb) => subscribe('trigger-setup-flow', cb),
     toggleRecordingHotkey: (cb) => subscribe('toggle-recording-hotkey', cb),

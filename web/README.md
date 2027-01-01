@@ -37,6 +37,23 @@ edit `/docker/sevawell/web/.env` and run it again. To stop the site:
 
 Afterwards, open the app and choose "Create an account". People need the invite code for that.
 
+### Sign-in codes by email
+
+With a Claritia key, people type their email and get an 8-digit code, and nobody needs an invite or a password.
+
+1. In Claritia, add your domain under Emails, Domains, and wait until its records are verified.
+2. Make a transactional email that starts on the event `sign_in_code`, with the code in it as `{{event.code}}`. Leave "Hide
+   details after sending" on, then publish it.
+3. In Settings, make an API key that can only send events (`events:write`).
+4. Run `install.sh` again and paste the key. It sends you a test code and saves the key only if the code arrives.
+
+If somebody can't get their codes, this moves their account to another email:
+`docker compose -f compose.yaml exec sevawell python -m web.server.store change-email OLD NEW`.
+To go back to passwords, empty `CLARITIA_API_KEY` in `web/.env`, run `install.sh`, and reset each password as below.
+
+Anybody with an email can join, so `SEVAWELL_TOTAL_DAILY_LIMIT` caps the AI requests of all accounts
+together (300 a day). A spending limit at Anthropic and AssemblyAI is a good second safety net.
+
 **Keep a copy of `/docker/sevawell/web/.env` somewhere else.** Saved notes are encrypted with the
 `SEVAWELL_DATA_KEY` in it, and nobody can open them without it. The notes themselves are in the
 Docker volume `sevawell_data`. Nothing backs that up yet.

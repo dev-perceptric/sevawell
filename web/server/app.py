@@ -29,6 +29,8 @@ from web.server import settings as config
 from web.server.accounts import accounts, signed_in
 from web.server.ask import ask
 from web.server.claude import ClaudeError
+from web.server.codes import codes
+from web.server.limits import BodyLimit
 from web.server.live import open_live
 from web.server.notes import write_note
 from web.server.overview import write_overview
@@ -40,8 +42,9 @@ log = logging.getLogger("sevawell")
 DIST = Path(__file__).resolve().parent.parent / "site" / "dist"
 SAMPLES = json.loads((Path(__file__).parent / "samples.json").read_text("utf-8"))
 COOKIE = "sevawell_demo"
-MAX_PART = 4 * 1024 * 1024
-UPLOAD_SECONDS = 15 * 60
+UPLOAD_SECONDS = 5 * 60  # without a new part
+UPLOAD_MOST_SECONDS = 20 * 60
+MAX_WAITING = 600 * 1024 * 1024  # all recordings together: they wait in memory
 COOKIE_SECONDS = 12 * 60 * 60
 HEARTBEAT = 10
 
@@ -126,7 +129,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         log.warning("AI keys are set but SEVAWELL_PASSCODE is not, so live AI stays off")
 
     # With a key but no usable file this stops the server: notes that seem to save must be saved.
-    store = Store(settings.data_dir, settings.data_key) if settings.accounts_on else None
+    store = Store(settings.data_dir, settings.data_key, settings.new_accounts_daily) if settings.accounts_on else None
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
     claude = anthropic.AsyncAnthropic(api_key=settings.anthropic_key) if settings.notes_live else None
@@ -138,6 +141,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     jobs: set[asyncio.Task] = set()
     used: dict = {"day": ""}
     uploads: dict[tuple[str, str], dict] = {}
+    sending: dict[asyncio.Task, int] = {}
 
     def sign(expires: str) -> str:
         return hmac.new(signing_key, expires.encode(), "sha256").hexdigest()
@@ -150,25 +154,31 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     def code_matches(code: str) -> bool:
         return bool(settings.passcode) and hmac.compare_digest(code.strip().encode(), settings.passcode.encode())
 
-    def spend(user: Optional[dict], request: Request, live: bool, made_up: bool) -> None:
+    async def spend(user: Optional[dict], request: Request, live: bool, made_up: bool, speech: bool = False) -> None:
         """Every paid request passes through here."""
         if not live:
             raise HTTPException(503, "The AI isn’t connected on this server yet.")
+        if user:
+            # By email and not by account, so deleting the account does not start the day again.
+            limits = {f"ai {user['email']}": settings.account_daily_limit, "ai": settings.total_daily_limit}
+            if speech:
+                limits |= {f"speech {user['email']}": settings.speech_daily_limit, "speech": settings.total_speech_daily_limit}
+            full = await asyncio.to_thread(store.take, limits)
+            if full:
+                raise HTTPException(429, ("Sevawell has" if full in ("ai", "speech") else "You’ve")
+                                    + " reached today’s limit. It starts again at midnight UTC.")
+            return
+        if not unlocked(request):
+            raise HTTPException(401, "Enter the passcode first.")
+        if not made_up:
+            raise HTTPException(400, "Confirm that this session is made up.")
         today = time.strftime("%Y-%m-%d", time.gmtime())
         if used["day"] != today:
             used.clear()
             used["day"] = today
-        if user:
-            who, most, full = user["id"], settings.account_daily_limit, "You’ve reached today’s limit. It starts again at midnight UTC."
-        else:
-            if not unlocked(request):
-                raise HTTPException(401, "Enter the passcode first.")
-            if not made_up:
-                raise HTTPException(400, "Confirm that this session is made up.")
-            who, most, full = "demo", settings.daily_limit, "The demo has reached its limit for today."
-        if used.get(who, 0) >= most:
-            raise HTTPException(429, full)
-        used[who] = used.get(who, 0) + 1
+        if used.get("demo", 0) >= settings.daily_limit:
+            raise HTTPException(429, "The demo has reached its limit for today.")
+        used["demo"] = used.get("demo", 0) + 1
 
     async def person(request: Request) -> Optional[dict]:
         return await asyncio.to_thread(signed_in, request, store)
@@ -233,6 +243,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         user = await person(request)
         return {
             "accounts": bool(store),
+            "codes": settings.codes_on,
             "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
             "notes": settings.notes_live,
             "speech": settings.speech_live,
@@ -242,7 +253,8 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     async def templates() -> dict:
         return {"templates": list(CLINICAL_TEMPLATES.values()), "notice": CLINICAL_REVIEW_NOTICE}
 
-    app.include_router(accounts(store, code_matches))
+    app.include_router(accounts(store, code_matches, settings.codes_on))
+    app.include_router(codes(settings, store))
 
     @app.post("/api/unlock")
     async def unlock(body: Passcode, request: Request, response: Response) -> dict:
@@ -271,27 +283,30 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             raise HTTPException(401, "Please sign in.")
         if not settings.speech_live:
             raise HTTPException(503, "The AI isn’t connected on this server yet.")
-        data = bytearray()
-        async for chunk in request.stream():
-            data += chunk
-            if len(data) > MAX_PART:
-                raise HTTPException(413, "This part of the recording is too large.")
+        data = await request.body()  # limits.py has checked its size
+        if not data:
+            raise HTTPException(400, "This part of the recording is empty.")
+        if part == 0 and await asyncio.to_thread(store.take, {f"recordings {user['email']}": settings.account_daily_limit}):
+            raise HTTPException(429, "You’ve reached today’s limit. It starts again at midnight UTC.")
         # No waiting from here on, so two requests cannot mix up one recording.
         now, key = time.time(), (user["id"], upload)
-        drop_uploads(lambda _key, u: u["at"] > now - UPLOAD_SECONDS)
+        drop_uploads(lambda _key, u: u["at"] > now - UPLOAD_SECONDS and u["begun"] > now - UPLOAD_MOST_SECONDS)
         if part == 0:
             drop_uploads(lambda k, _u: k != key)
-            if sum(k[0] == user["id"] for k in uploads) >= 3:
+            if sum(k[0] == user["id"] for k in uploads) >= 2:
                 raise HTTPException(429, "Other recordings are still being sent. Try again in a moment.")
-            uploads[key] = {"file": tempfile.TemporaryFile(), "parts": 0, "size": 0, "at": now}
+            uploads[key] = {"file": tempfile.TemporaryFile(), "parts": 0, "size": 0, "at": now, "begun": now}
         found = uploads.get(key)
         if found and part == found["parts"] - 1:
             return {"ok": True}  # Sent twice, because the first answer got lost.
         if not found or part != found["parts"]:
             raise HTTPException(409, "The recording has to be sent again from the start.")
-        if found["size"] + len(data) > settings.max_audio_bytes:
+        if sum(u["size"] for k, u in uploads.items() if k[0] == user["id"]) + len(data) > settings.max_audio_bytes:
             drop_uploads(lambda k, _u: k != key)
             raise HTTPException(413, "This recording is too large. The limit is 200 MB.")
+        if sum(u["size"] for u in uploads.values()) + sum(sending.values()) + len(data) > MAX_WAITING:
+            drop_uploads(lambda k, _u: k != key)
+            raise HTTPException(429, "Sevawell is busy right now. Try again in a few minutes.")
         found["file"].write(data)
         found.update(parts=part + 1, size=found["size"] + len(data), at=now)
         return {"ok": True}
@@ -315,11 +330,21 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     @app.post("/api/transcribe")
     async def transcribe_audio(request: Request, made_up: bool = False, upload: str = "") -> StreamingResponse:
         user = await person(request)
-        key = (user["id"], upload) if user else None
-        if upload and key not in uploads:
-            raise HTTPException(409, "The recording has to be sent again from the start.")
-        spend(user, request, settings.speech_live, made_up)
-        audio = uploads.pop(key)["file"] if upload else await whole_body(request)
+        if user:
+            key = (user["id"], upload)
+            held = uploads.pop(key, None)  # Before any waiting, so a second request cannot take it too.
+            if not held:
+                raise HTTPException(409, "The recording has to be sent again from the start.")
+            try:
+                await spend(user, request, settings.speech_live, made_up, speech=True)
+            except BaseException:
+                held["file"].close()  # The browser still has the recording, and sends it again.
+                raise
+            audio = held["file"]
+        else:
+            await spend(user, request, settings.speech_live, made_up)
+            audio = await whole_body(request)
+        size = audio.seek(0, 2)
         audio.seek(0)
 
         async def run() -> list[dict]:
@@ -331,6 +356,8 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         task = asyncio.create_task(run())
         jobs.add(task)
         task.add_done_callback(jobs.discard)
+        sending[task] = size
+        task.add_done_callback(sending.pop)
 
         async def events() -> AsyncIterator[bytes]:
             while not task.done():
@@ -354,7 +381,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             if body.template not in CLINICAL_TEMPLATES:
                 raise HTTPException(400, "Unknown note format.")
             prompt = CLINICAL_TEMPLATES[body.template]["prompt"]
-        spend(user, request, settings.notes_live, body.made_up)
+        await spend(user, request, settings.notes_live, body.made_up)
 
         async def events() -> AsyncIterator[bytes]:
             written: list[str] = []
@@ -398,13 +425,13 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     @app.post("/api/check")
     async def check(body: CheckRequest, request: Request) -> StreamingResponse:
         user = await person(request)
-        spend(user, request, settings.notes_live if user else settings.extra_live("check"), body.made_up)
+        await spend(user, request, settings.notes_live if user else settings.extra_live("check"), body.made_up)
         return answer("findings", check_note(claude, settings.claude_model, body.note, body.transcript, body.own_notes))
 
     @app.post("/api/ask")
     async def ask_sessions(body: AskRequest, request: Request) -> StreamingResponse:
         user = await person(request)
-        spend(user, request, settings.notes_live if user else settings.extra_live("ask"), body.made_up)
+        await spend(user, request, settings.notes_live if user else settings.extra_live("ask"), body.made_up)
         sessions = [s.model_dump() for s in body.sessions]
         history = [m.model_dump() for m in body.history]
         return answer("answer", ask(claude, settings.claude_model, sessions, body.question, history))
@@ -414,17 +441,19 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         user = await person(request)
         if not user:
             raise HTTPException(401, "Please sign in.")
-        spend(user, request, settings.notes_live, False)
+        await spend(user, request, settings.notes_live, False)
         return answer("overview", write_overview(claude, settings.claude_model, body.transcript, body.own_notes))
 
     @app.post("/api/live")
     async def live(body: LiveRequest, request: Request) -> dict:
         user = await person(request)
-        spend(user, request, settings.speech_live if user else settings.extra_live("live"), body.made_up)
+        await spend(user, request, settings.speech_live if user else settings.extra_live("live"), body.made_up, speech=True)
         try:
             return await open_live(settings)
         except SpeechError as error:
             raise HTTPException(502, str(error)) from error
+
+    app.add_middleware(BodyLimit)
 
     @app.get("/healthz")
     async def health() -> dict:

@@ -1,24 +1,29 @@
 """Signing in, and each person's own saved notes."""
 
+import asyncio
 import json
+import threading
 import time
 from collections import defaultdict, deque
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from web.server.store import SESSION_SECONDS, Conflict, Store
+from web.server.store import SESSION_SECONDS, Conflict, Store, clean_email
 
 COOKIE = "sevawell_session"
-MAX_RECORD = 8_000_000
+# A small body can grow twenty times as it is read, so only two are read at once.
+_reading = threading.BoundedSemaphore(2)
 _WINDOW = 15 * 60
+EMAIL = r"^\s*[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+\s*$"
 
 
 class NewAccount(BaseModel):
     code: str = Field(max_length=200)
     name: str = Field(min_length=1, max_length=100)
-    email: str = Field(max_length=254, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")
+    email: str = Field(max_length=254, pattern=EMAIL)
     password: str = Field(min_length=12, max_length=200)
     # Sevawell is not ready for real patients yet (web/PLAN.md), and each person says they know.
     accepted: bool
@@ -35,7 +40,9 @@ class NewPassword(BaseModel):
 
 
 class ConfirmDelete(BaseModel):
-    password: str = Field(max_length=200)
+    password: str = Field(default="", max_length=200)
+    # Somebody who signs in with a code has no password, so they type their email.
+    email: str = Field(default="", max_length=254)
 
 
 class Record(BaseModel):
@@ -69,7 +76,7 @@ class Tries:
             self._failed[f"{kind}:{value}"].append(time.time())
 
 
-def _address(request: Request) -> str:
+def address_of(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
@@ -82,7 +89,12 @@ def signed_in(request: Request, store: Optional[Store]) -> Optional[dict]:
     return user
 
 
-def accounts(store: Optional[Store], code_matches) -> APIRouter:
+def start_session(store: Store, user: str, request: Request, response: Response) -> None:
+    response.set_cookie(COOKIE, store.start_session(user), max_age=SESSION_SECONDS,
+                        httponly=True, samesite="strict", secure=request.url.scheme == "https")
+
+
+def accounts(store: Optional[Store], code_matches, codes_on: bool = False) -> APIRouter:
     router = APIRouter()
     tries = Tries()
 
@@ -91,6 +103,11 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
             raise HTTPException(503, "Accounts are not set up on this server yet.")
         return store
 
+    def passwords() -> None:
+        # Anybody with an invite code could make a password account with somebody else's email. With codes, that door is shut.
+        if codes_on:
+            raise HTTPException(403, "Sign in with a code from your email.")
+
     def me(request: Request, open_store: Store = Depends(ready)) -> dict:
         user = signed_in(request, open_store)
         if not user:
@@ -98,14 +115,13 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
         return user
 
     def start(user: str, request: Request, response: Response) -> None:
-        response.set_cookie(COOKIE, store.start_session(user), max_age=SESSION_SECONDS,
-                            httponly=True, samesite="strict", secure=request.url.scheme == "https")
+        start_session(store, user, request, response)
 
     # Plain `def`, so checking a password or opening notes never holds up other requests.
 
-    @router.post("/api/account")
+    @router.post("/api/account", dependencies=[Depends(passwords)])
     def create(body: NewAccount, request: Request, response: Response, open_store: Store = Depends(ready)) -> dict:
-        limits = {"code": (_address(request), 10)}
+        limits = {"code": (address_of(request), 10)}
         tries.check(**limits)
         if not code_matches(body.code):
             tries.failed(**limits)
@@ -115,13 +131,13 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
         user = open_store.create_user(body.email, body.name, body.password)
         if not user:
             raise HTTPException(409, "There’s already an account with that email. Try signing in.")
-        open_store.note_access(user, "account created", address=_address(request))
+        open_store.note_access(user, "account created", address=address_of(request))
         start(user, request, response)
         return {"ok": True}
 
-    @router.post("/api/session")
+    @router.post("/api/session", dependencies=[Depends(passwords)])
     def sign_in(body: SignIn, request: Request, response: Response, open_store: Store = Depends(ready)) -> dict:
-        email, address = body.email.strip().lower(), _address(request)
+        email, address = body.email.strip().lower(), address_of(request)
         limits = {"pair": (f"{email} {address}", 10), "address": (address, 30), "email": (email, 50)}
         tries.check(**limits)
         user = open_store.find_user(email, body.password)
@@ -137,7 +153,7 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
         user = signed_in(request, open_store)
         if user:
             open_store.end_session(request.cookies[COOKIE])
-            open_store.note_access(user["id"], "signed out", address=_address(request))
+            open_store.note_access(user["id"], "signed out", address=address_of(request))
         response.delete_cookie(COOKIE)
         return {"ok": True}
 
@@ -149,19 +165,23 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
             # 403 and not 401: this person is still signed in.
             raise HTTPException(403, "That password isn’t right.")
 
-    @router.post("/api/account/password")
+    @router.post("/api/account/password", dependencies=[Depends(passwords)])
     def change_password(body: NewPassword, request: Request, response: Response,
                         user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
         confirm(user, body.current, open_store)
         open_store.set_password(user["id"], body.password)
-        open_store.note_access(user["id"], "password changed", address=_address(request))
+        open_store.note_access(user["id"], "password changed", address=address_of(request))
         start(user["id"], request, response)
         return {"ok": True}
 
     @router.post("/api/account/delete")
     def delete_account(body: ConfirmDelete, response: Response,
                        user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
-        confirm(user, body.password, open_store)
+        if codes_on:
+            if clean_email(body.email) != user["email"]:
+                raise HTTPException(403, "That isn’t the email of this account.")
+        else:
+            confirm(user, body.password, open_store)
         open_store.delete_user(user["id"])
         response.delete_cookie(COOKIE)
         return {"ok": True}
@@ -177,15 +197,22 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
     def log(request: Request, user: dict, action: str, kind: str, record: str = "") -> None:
         # Settings and folders are not anybody's health information.
         if kind == "note":
-            store.note_access(user["id"], action, record, _address(request))
+            store.note_access(user["id"], action, record, address_of(request))
 
     @router.get("/api/records/{kind}")
     def list_records(kind: str, request: Request, full: bool = False,
-                     user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
+                     user: dict = Depends(me), open_store: Store = Depends(ready)) -> StreamingResponse:
         valid(kind, "x")
         if full:
             log(request, user, "all notes read", kind)
-        return {"records": open_store.list_records(user["id"], kind, full)}
+
+        def pieces():
+            yield '{"records": ['
+            for index, found in enumerate(open_store.list_records(user["id"], kind, full)):
+                yield (", " if index else "") + json.dumps(found, ensure_ascii=False)
+            yield "]}"
+
+        return StreamingResponse(pieces(), media_type="application/json")
 
     @router.get("/api/records/{kind}/{record}")
     def read(kind: str, record: str, request: Request,
@@ -197,21 +224,21 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
         log(request, user, "note read", kind, record)
         return found
 
-    async def bounded(request: Request) -> Record:
-        """Reads the body itself, so an oversized one is refused before it fills the memory."""
-        raw = bytearray()
-        async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > MAX_RECORD:
-                raise HTTPException(413, "This note is too long to save.")
+    async def record_of(request: Request) -> Record:
+        raw = await request.body()  # limits.py has checked its size
+
+        def parse() -> Record:
+            with _reading:
+                return Record.model_validate(json.loads(raw))
+
         try:
-            return Record.model_validate(json.loads(raw))
+            return await asyncio.to_thread(parse)
         except ValueError as error:
             raise HTTPException(422, "This could not be saved.") from error
 
     @router.put("/api/records/{kind}/{record}")
     def write(kind: str, record: str, request: Request, user: dict = Depends(me),
-              body: Record = Depends(bounded), open_store: Store = Depends(ready)) -> dict:
+              body: Record = Depends(record_of), open_store: Store = Depends(ready)) -> dict:
         valid(kind, record)
         try:
             version = open_store.write_record(user["id"], kind, record, body.version, body.body)

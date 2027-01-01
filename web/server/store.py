@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -26,6 +26,8 @@ SESSION_SECONDS = 12 * 60 * 60
 IDLE_SECONDS = 60 * 60
 KINDS = ("note", "doc")
 MAX_RECORDS = 20_000
+MAX_BYTES = 50_000_000  # the notes of one account
+MAX_FILE = 5_000_000_000  # everybody together, because other apps share the disk
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 # The list of notes shows titles and summaries, so it leaves the long parts out.
 _LONG = ("transcript", "diarised_text", "reports")
@@ -43,6 +45,7 @@ CREATE TABLE IF NOT EXISTS records (
   version INTEGER NOT NULL, updated REAL NOT NULL, body BLOB NOT NULL, PRIMARY KEY (user, kind, id));
 CREATE TABLE IF NOT EXISTS access (
   at REAL NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, record TEXT NOT NULL, address TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name));
 CREATE INDEX IF NOT EXISTS access_by_user ON access (user, at);
 """
 
@@ -82,7 +85,8 @@ def _token_hash(token: str) -> str:
 
 
 class Store:
-    def __init__(self, folder: str, key: str) -> None:
+    def __init__(self, folder: str, key: str, new_daily: int = 50) -> None:
+        self._new_daily = new_daily
         try:
             raw = base64.b64decode(key, validate=True)
         except ValueError:
@@ -90,6 +94,7 @@ class Store:
         if len(raw) != 32:
             raise StoreError("SEVAWELL_DATA_KEY must be 32 bytes in base64. install.sh makes one.")
         self._cipher = AESGCM(raw)
+        self._tag_key = hmac.digest(raw, b"counts", "sha256")
         self._lock = threading.RLock()
         path = Path(folder) / "sevawell.db"
         try:
@@ -135,7 +140,53 @@ class Store:
         rows = self._run("SELECT at, action, record, address FROM access WHERE user=? ORDER BY at DESC LIMIT ?", (user, limit))
         return [dict(zip(("at", "action", "record", "address"), row)) for row in rows]
 
+    def tag(self, name: str) -> str:
+        """A fingerprint that only this server can make."""
+        return hmac.new(self._tag_key, name.encode(), "sha256").hexdigest()
+
+    def take(self, limits: dict[str, int]) -> Optional[str]:
+        """Counts one more of each name today. If one is full, counts nothing and returns its name.
+        On disk, so that neither a restart nor deleting an account starts the day again."""
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        # Names can hold an email address, so only a fingerprint is saved.
+        tags = {name: self.tag(name) for name in limits}
+        with self._lock:
+            for name, most in limits.items():
+                found = self._run("SELECT n FROM counts WHERE day=? AND name=?", (today, tags[name]))
+                if (found[0][0] if found else 0) >= most:
+                    return name
+            self._run("DELETE FROM counts WHERE day<>?", (today,))
+            for tag in tags.values():
+                self._run("INSERT INTO counts VALUES (?, ?, 1) ON CONFLICT (day, name) DO UPDATE SET n=n+1", (today, tag))
+        return None
+
     # Accounts
+
+    def has_account(self, email: str) -> bool:
+        return bool(self._run("SELECT 1 FROM users WHERE email=?", (clean_email(email),)))
+
+    def email_user(self, email: str, expected: str = "", address: str = "") -> Optional[str]:
+        """The account of somebody who just proved this email is theirs. Makes one the first time, unless an
+        account is `expected` or too many people joined today."""
+        email, now = clean_email(email), time.time()
+        with self._lock:
+            rows = self._run("SELECT id, password FROM users WHERE email=?", (email,))
+            if expected and (not rows or rows[0][0] != expected):
+                return None
+            if rows:
+                user, password = rows[0]
+                if password:
+                    # Nobody checked the email of whoever chose this password, so it and its sign-ins stop working.
+                    self._run("UPDATE users SET password='' WHERE id=?", (user,))
+                    self._run("DELETE FROM sessions WHERE user=?", (user,))
+                return user
+            # The last part of the room is kept for people who already have notes here.
+            if self._size() > MAX_FILE * 0.8 or self.take({"new accounts": self._new_daily, f"new accounts from {address}": 10}):
+                return None
+            user = secrets.token_hex(12)
+            self._run("INSERT INTO users VALUES (?, ?, ?, '', ?, ?)", (user, email, email.partition("@")[0], now, now))
+            self.note_access(user, "account created", address=address)
+            return user
 
     def create_user(self, email: str, name: str, password: str) -> Optional[str]:
         """The new account's id, or None if the email already has one."""
@@ -198,18 +249,22 @@ class Store:
 
     # Records
 
+    def _size(self) -> int:
+        pages, free, size = (self._run(f"PRAGMA {name}")[0][0] for name in ("page_count", "freelist_count", "page_size"))
+        return (pages - free) * size  # Deleted notes leave pages behind, which are used again.
+
     @staticmethod
     def valid(kind: str, record: str) -> bool:
         return kind in KINDS and bool(_ID.fullmatch(record))
 
-    def list_records(self, user: str, kind: str, full: bool = False) -> list[dict]:
-        found = []
-        for record, version, body in self._run("SELECT id, version, body FROM records WHERE user=? AND kind=? ORDER BY updated DESC", (user, kind)):
-            opened = self._open(f"{user}/{kind}/{record}", body)
-            if not full:
-                opened = {k: v for k, v in opened.items() if k not in _LONG}
-            found.append({"id": record, "version": version, "body": opened})
-        return found
+    def list_records(self, user: str, kind: str, full: bool = False) -> Iterator[dict]:
+        """One at a time, so a large account never sits in memory as a whole."""
+        for (record,) in self._run("SELECT id FROM records WHERE user=? AND kind=? ORDER BY updated DESC", (user, kind)):
+            found = self.read_record(user, kind, record)
+            if found:
+                if not full:
+                    found["body"] = {k: v for k, v in found["body"].items() if k not in _LONG}
+                yield found
 
     def read_record(self, user: str, kind: str, record: str) -> Optional[dict]:
         rows = self._run("SELECT version, body FROM records WHERE user=? AND kind=? AND id=?", (user, kind, record))
@@ -219,6 +274,12 @@ class Store:
         """Saves over `version` (0 for a new record) and returns the new version."""
         sealed, now = self._seal(f"{user}/{kind}/{record}", body), time.time()
         with self._lock:
+            used = self._run("SELECT coalesce(sum(length(body)), 0) FROM records WHERE user=? AND NOT (kind=? AND id=?)",
+                             (user, kind, record))[0][0]
+            if used + len(sealed) > MAX_BYTES:
+                raise ValueError("This account is full. Delete some notes to make room.")
+            if self._size() > MAX_FILE:
+                raise ValueError("Sevawell has run out of room. Please tell the person who runs it.")
             if version:
                 saved = self._run("UPDATE records SET version=version+1, updated=?, body=? "
                                   "WHERE user=? AND kind=? AND id=? AND version=? RETURNING version",
@@ -242,15 +303,25 @@ class Store:
 
 
 def main(arguments: list[str]) -> int:
-    """python -m web.server.store reset-password EMAIL, for somebody who forgot theirs."""
-    if len(arguments) != 2 or arguments[0] != "reset-password":
-        print("Usage: python -m web.server.store reset-password EMAIL")
+    """python -m web.server.store reset-password EMAIL, for somebody who forgot theirs.
+    python -m web.server.store change-email OLD NEW, for somebody who can't get their codes."""
+    if (arguments[:1], len(arguments)) not in ((["reset-password"], 2), (["change-email"], 3)):
+        print("Usage: python -m web.server.store reset-password EMAIL\n       python -m web.server.store change-email OLD NEW")
         return 2
     store = Store(os.environ.get("SEVAWELL_DATA_DIR", ""), os.environ.get("SEVAWELL_DATA_KEY", ""))
     rows = store._run("SELECT id FROM users WHERE email=?", (clean_email(arguments[1]),))
     if not rows:
         print("No account has that email.")
         return 1
+    if arguments[0] == "change-email":
+        if store.has_account(arguments[2]):
+            print("Another account has the new email.")
+            return 1
+        store._run("UPDATE users SET email=? WHERE id=?", (clean_email(arguments[2]), rows[0][0]))
+        store._run("DELETE FROM sessions WHERE user=?", (rows[0][0],))
+        store.note_access(rows[0][0], "email changed on the server")
+        print("Changed. They can sign in with the new email.")
+        return 0
     password = secrets.token_urlsafe(12)
     store.set_password(rows[0][0], password)
     store.note_access(rows[0][0], "password reset on the server")

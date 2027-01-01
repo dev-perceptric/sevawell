@@ -24,7 +24,16 @@ class Settings:
     app_domain: str = ""
     site_domain: str = ""
     daily_limit: int = 100
-    account_daily_limit: int = 300
+    account_daily_limit: int = 60
+    # Anybody can join with an email address, so this is the most that all accounts can spend together.
+    total_daily_limit: int = 300
+    new_accounts_daily: int = 50
+    # Recordings and live words cost the most, so they have limits of their own within those.
+    speech_daily_limit: int = 30
+    total_speech_daily_limit: int = 120
+    # Claritia emails the sign-in codes. Without a key, people use the invite code and a password.
+    claritia_key: str = ""
+    claritia_url: str = "https://app.tryclaritia.com"
     # Where accounts and notes are saved, and the key they are encrypted with.
     data_dir: str = ""
     data_key: str = ""
@@ -45,6 +54,10 @@ class Settings:
     @property
     def accounts_on(self) -> bool:
         return bool(self.data_dir and self.data_key)
+
+    @property
+    def codes_on(self) -> bool:
+        return bool(self.accounts_on and self.claritia_key)
 
     def extra_live(self, name: str) -> bool:
         return name in self.extras and (self.speech_live if name == "live" else self.notes_live)
@@ -69,6 +82,9 @@ def from_env() -> Settings:
         site_domain=get("SEVAWELL_SITE_DOMAIN").lower(),
         data_dir=get("SEVAWELL_DATA_DIR"),
         data_key=get("SEVAWELL_DATA_KEY"),
+        claritia_key=get("CLARITIA_API_KEY"),
+        claritia_url=get("CLARITIA_BASE_URL", Settings.claritia_url).rstrip("/"),
+        total_daily_limit=int(get("SEVAWELL_TOTAL_DAILY_LIMIT", str(Settings.total_daily_limit))),
         account_daily_limit=int(get("SEVAWELL_ACCOUNT_DAILY_LIMIT", str(Settings.account_daily_limit))),
         daily_limit=int(get("SEVAWELL_DAILY_LIMIT", str(Settings.daily_limit))),
     )

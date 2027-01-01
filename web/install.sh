@@ -93,7 +93,7 @@ put EDGE_NETWORK "${network:-sevawell-web}"; put EDGE_EXTERNAL "$([ -n "$network
 
 ask_secret() {
   [ -z "$(get "$1")" ] || return 0
-  local value; read -rsp "$2 (hidden; Enter to skip): " value < "$TTY"; echo >&2
+  local value=""; read -rsp "$2 (hidden; Enter to skip): " value < "$TTY" || true; echo >&2
   value=$(printf %s "$value" | tr -d '[:space:]')
   [[ "$value" =~ ^[A-Za-z0-9._~+/=-]*$ ]] || die "use only letters, numbers and . _ ~ + / = - . Run this again"
   [ -z "$value" ] || put "$1" "$value"
@@ -111,7 +111,6 @@ ask_secret SEVAWELL_PASSCODE "Invite code, which people need to make an account.
 [ -n "$(get SEVAWELL_PASSCODE)" ] || put SEVAWELL_PASSCODE "$(random b32encode 10 =)"
 ask_secret ANTHROPIC_API_KEY "Anthropic key, which writes the notes"
 ask_secret ASSEMBLYAI_API_KEY "AssemblyAI key, which turns speech into text"
-
 cd "$DIR/web"
 say "building; this takes a few minutes the first time"
 SEVAWELL_VERSION=$(git rev-parse --short=8 HEAD) docker compose -f compose.yaml up -d --build --quiet-pull
@@ -120,6 +119,26 @@ for _ in $(seq 30); do
   sleep 1
 done
 [ -n "${ok:-}" ] || { docker compose -f compose.yaml logs --tail 20 sevawell; die "the app did not start"; }
+
+# Sign-in codes. They replace passwords, so a key that cannot send would lock everybody out: it is saved only after a test.
+if [ -z "$(get CLARITIA_API_KEY)" ]; then
+  claritia=""; read -rsp "Claritia key, which emails the sign-in codes (hidden; Enter to skip): " claritia < "$TTY" || true; echo >&2
+  claritia=$(printf %s "$claritia" | tr -d '[:space:]')
+  [[ "$claritia" =~ ^[A-Za-z0-9._-]*$ ]] || die "a Claritia key has only letters, numbers and . _ -. Run this again"
+  if [ -n "$claritia" ]; then
+    to=""; read -rp "Your own email, for a test code: " to < "$TTY" || true
+    arrived=""
+    if CLARITIA_API_KEY=$claritia docker compose -f compose.yaml exec -T -e CLARITIA_API_KEY sevawell python -m web.server.codes "$to"; then
+      read -rp "Did the code 1234 5678 arrive? It can take a minute. (y/N) " arrived < "$TTY" || true
+    fi
+    if [[ "$arrived" =~ ^[Yy] ]]; then
+      put CLARITIA_API_KEY "$claritia"
+      SEVAWELL_VERSION=$(git rev-parse --short=8 HEAD) docker compose -f compose.yaml up -d --wait
+    else
+      say "the Claritia key was not saved, so sign-in stays as it was. web/README.md says how to set up the email"
+    fi
+  fi
+fi
 if [ -n "$(get ANTHROPIC_API_KEY)$(get ASSEMBLYAI_API_KEY)" ]; then
   say "trying the AI keys"
   if results=$(docker compose -f compose.yaml exec -T sevawell python -m web.server.check_ai 2>/dev/null); then
@@ -185,6 +204,10 @@ if [ -n "${notes_work:-}" ] && [ -z "$had_key" ]; then
   read -rp "Test the notes on made-up sessions now? Usually under a dollar (y/N): " answer < "$TTY"
   if [[ "$answer" == [yY]* ]]; then docker compose -f compose.yaml exec -T sevawell python -m web.quality --run --show || true; fi
 fi
-say "open https://$domain and choose Create an account. Your invite code is: $(get SEVAWELL_PASSCODE)"
+if [ -n "$(get CLARITIA_API_KEY)" ]; then
+  say "open https://$domain and type your email to get a sign-in code"
+else
+  say "open https://$domain and choose Create an account. Your invite code is: $(get SEVAWELL_PASSCODE)"
+fi
 [ -n "$(get ANTHROPIC_API_KEY)" ] && [ -n "$(get ASSEMBLYAI_API_KEY)" ] || say "an AI key is still missing. Run this again when you have it"
 say "important: copy $env_file somewhere safe, away from this server. Without the key in it, nobody can open the saved notes"

@@ -25,6 +25,9 @@ class Upstream:
         self.blocks: list[dict] = [{"type": "text", "text": NOTE}]
         self.token: dict = {}
         self.speech_status = 200
+        self.emails: list[dict] = []
+        self.email_status = 202
+        self.email_answer: dict = {"workflows": 1, "emails": [{"id": "e1", "status": "queued"}]}
         app = self.app
 
         @app.post("/v2/upload")
@@ -51,6 +54,11 @@ class Upstream:
         @app.get("/v2/transcript")
         async def recent():
             return JSONResponse({"transcripts": []}, self.speech_status)
+
+        @app.post("/api/v1/events")
+        async def event(request: Request):
+            self.emails.append(await request.json())
+            return JSONResponse(self.email_answer, self.email_status)
 
         @app.post("/v1/token")
         async def token(request: Request):

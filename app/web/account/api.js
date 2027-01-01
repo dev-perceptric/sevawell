@@ -60,7 +60,7 @@ export async function sendSound(sound) {
             await call(`/api/audio/${id}/${part}`, { method: 'PUT', body: sound.slice(part * PART, (part + 1) * PART) });
             break;
           } catch (error) {
-            if (![0, 502, 503, 504].includes(error.status) || tries >= 4) throw error;
+            if (![0, 408, 502, 503, 504].includes(error.status) || tries >= 4) throw error;
             await wait(1000 * 2 ** tries);
           }
         }

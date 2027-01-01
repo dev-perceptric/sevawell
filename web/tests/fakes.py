@@ -28,62 +28,132 @@ class Upstream:
         self.emails: list[dict] = []
         self.email_status = 202
         self.email_answer: dict = {"workflows": 1, "emails": [{"id": "e1", "status": "queued"}]}
-        # Composio, which holds people's calendar sign-ins.
-        self.setups: list[dict] = []
+        # Zernio, which holds people's calendar sign-ins.
+        self.profiles: dict[str, str] = {}  # id of ours → id of theirs
         self.linked: dict[str, dict] = {}  # connected accounts, by id
         self.links: list[dict] = []
-        self.reads: list[dict] = []
         self.calendar_status = 200
-        self.visits: dict = {"items": []}
+        self.scopes = True
+        self.mailbox = ""  # which of their calendars somebody picks
+        self.visits: list[dict] = []
+        self.reads: list[dict] = []
+        self.stale = False
+        self.slots: list[str] = []
+        self.asked: dict = {}  # the last question about free times
+        self.events: dict[str, dict] = {}
+        self.once: dict[str, str] = {}
+        self.lose_answers = 0
+        self.teams = True
         app = self.app
 
-        def composio(request: Request):
-            return None if request.headers.get("x-api-key") == "composio-key" else JSONResponse(
-                {"error": {"slug": "Auth_Invalid", "message": "secret detail"}}, 401)
+        def zernio(request: Request, account: str = "x"):
+            if request.headers.get("authorization") != "Bearer zernio-key":
+                return JSONResponse({"error": {"code": "invalid_api_key", "message": "secret detail"}}, 401)
+            if request.method in ("POST", "DELETE") and "idempotency-key" not in request.headers and "/calendars/" not in str(request.url) \
+                    and "/connections" not in str(request.url):
+                return JSONResponse({"error": {"code": "missing_required_field"}}, 400)
+            if account != "x" and account not in self.linked:
+                return JSONResponse({"error": {"code": "resource_not_found"}}, 404)
+            if account != "x" and self.calendar_status != 200:
+                return JSONResponse({"error": {"code": "provider_unavailable", "message": "secret detail"}}, self.calendar_status)
+            return None
 
-        @app.get("/api/v3/auth_configs")
-        async def find_setups(request: Request, toolkit_slug: str):
-            return composio(request) or {"items": [s for s in self.setups if s["toolkit"] == toolkit_slug]}
+        @app.get("/v2/profiles")
+        async def find_profiles(request: Request, externalId: str):
+            mine = self.profiles.get(externalId)
+            return zernio(request) or {"data": [{"id": mine, "externalId": externalId}] if mine else []}
 
-        @app.post("/api/v3/auth_configs")
-        async def make_setup(request: Request):
+        @app.post("/v2/profiles")
+        async def make_profile(request: Request):
+            body, refused = await request.json(), zernio(request)
+            if refused:
+                return refused
+            assert body["contentRetention"] == "none"
+            self.profiles[body["externalId"]] = f"p{len(self.profiles)}"
+            return JSONResponse({"id": self.profiles[body["externalId"]]}, 201)
+
+        @app.delete("/v2/profiles/{profile}")
+        async def drop_profile(request: Request, profile: str):
+            if any(a["profile"] == profile for a in self.linked.values()):
+                return JSONResponse({"error": {"code": "invalid_resource_state"}}, 409)
+            self.profiles = {k: v for k, v in self.profiles.items() if v != profile}
+            return zernio(request) or JSONResponse({"id": "job"}, 202)
+
+        @app.post("/v2/connections")
+        async def connect(request: Request):
             body = await request.json()
-            setup = {"id": f"ac_{len(self.setups)}", "name": body["auth_config"]["name"], "toolkit": body["toolkit"]["slug"],
-                     "scopes": body["auth_config"]["credentials"]["scopes"], "status": "ENABLED"}
-            self.setups.append(setup)
-            return composio(request) or JSONResponse({"auth_config": setup}, 201)
+            self.links.append({**body, "status": "awaiting_authorization", "accountIds": []})
+            at = len(self.links) - 1
+            return zernio(request) or JSONResponse(
+                {"id": f"c{at}", "status": "awaiting_authorization", "authUrl": f"{request.base_url}consent/{at}"}, 201)
 
-        @app.post("/api/v3/connected_accounts/link")
-        async def link(request: Request):
-            body = await request.json()
-            account = f"ca_{len(self.links)}"
-            self.links.append(body)
-            self.linked[account] = {"id": account, "status": "INITIATED", "user": body["user_id"]}
-            return composio(request) or JSONResponse(
-                {"redirect_url": f"{request.base_url}consent/{account}", "connected_account_id": account}, 201)
+        @app.get("/consent/{at}")
+        async def consent(at: int):
+            self.agree(at)
+            return RedirectResponse(f"{self.links[at]['redirectUrl']}&connected=google&connectionId=c{at}", 303)
 
-        @app.get("/consent/{account}")
-        async def consent(account: str):
-            """What Google and the person do together, in one step."""
-            self.linked[account]["status"] = "ACTIVE"
-            return RedirectResponse(f"{self.links[int(account[3:])]['callback_url']}&status=success&connected_account_id={account}", 303)
+        @app.get("/v2/connections/{connection}")
+        async def connection(request: Request, connection: str):
+            return zernio(request) or self.links[int(connection[1:])]
 
-        @app.get("/api/v3/connected_accounts/{account}")
-        async def linked(account: str):
-            return self.linked.get(account) or JSONResponse({"error": {"slug": "NotFound"}}, 404)
+        @app.get("/v2/accounts")
+        async def list_accounts(request: Request, profileId: str):
+            return zernio(request) or {"data": [{"id": k} for k, a in self.linked.items() if a["profile"] == profileId]}
 
-        @app.delete("/api/v3/connected_accounts/{account}")
-        async def unlink(account: str):
-            return {"success": True} if self.linked.pop(account, None) else JSONResponse({"error": {"slug": "NotFound"}}, 404)
+        @app.get("/v2/accounts/{account}")
+        async def read_account(request: Request, account: str):
+            found = self.linked.get(account)
+            return zernio(request) or (found if found else JSONResponse({"error": {"code": "resource_not_found"}}, 404))
 
-        @app.post("/api/v3/tools/execute/proxy")
-        async def proxy(request: Request):
-            body = await request.json()
-            self.reads.append(body)
-            account = self.linked.get(body["connected_account_id"])
-            if not account or account["user"] != body["user_id"]:
-                return JSONResponse({"error": {"slug": "NotFound"}}, 404)
-            return {"status": self.calendar_status, "data": self.visits if self.calendar_status == 200 else {"error": "x"}}
+        @app.delete("/v2/accounts/{account}")
+        async def unlink(request: Request, account: str):
+            return zernio(request) or (JSONResponse({"id": "job"}, 202) if self.linked.pop(account, None)
+                                       else JSONResponse({"error": {"code": "resource_not_found"}}, 404))
+
+        @app.get("/v2/calendars")
+        async def list_calendars(request: Request, accountId: str):
+            refused = None if self.scopes else JSONResponse({"error": {"code": "account_scope_missing"}}, 412)
+            return refused or zernio(request, accountId) or {"data": []}
+
+        @app.get("/v2/calendars/events")
+        async def list_events(request: Request, accountId: str):
+            self.reads.append(dict(request.query_params))
+            return zernio(request, accountId) or {"data": self.visits, "pagination": {"hasMore": False}, **({"stale": True} if self.stale else {})}
+
+        @app.post("/v2/calendars/availability-queries")
+        async def availability(request: Request):
+            self.asked = await request.json()
+            busy = [e["start"] for e in self.events.values()]
+            return zernio(request, self.asked["participants"][0]["accountId"]) or {
+                "timeSlots": [{"from": s, "to": s} for s in self.slots if s not in busy]}
+
+        @app.post("/v2/calendars/events")
+        async def create_event(request: Request):
+            body, once = await request.json(), request.headers["idempotency-key"]
+            refused = zernio(request, body["accountId"])
+            if refused:
+                return refused
+            if body.get("conferencing") == "teams" and not self.teams:
+                return JSONResponse({"error": {"code": "invalid_field_value"}}, 400)
+            if once not in self.once:
+                self.once[once] = f"e{len(self.once)}"
+                self.events[self.once[once]] = {**body, "id": self.once[once], "status": "confirmed", "conferencing": {
+                    "provider": "google_meet", "url": "https://meet.google.com/abc"} if body.get("conferencing") else None}
+            if self.lose_answers:
+                self.lose_answers -= 1
+                return JSONResponse({"error": {"code": "provider_unavailable"}}, 504)
+            return JSONResponse(self.events[self.once[once]], 201)
+
+        @app.api_route("/v2/calendars/events/{event}", methods=["GET", "PATCH", "DELETE"])
+        async def one_event(request: Request, event: str):
+            body = await request.json() if request.method == "PATCH" else dict(request.query_params)
+            refused = zernio(request, body.pop("accountId"))
+            if refused or event not in self.events:
+                return refused or JSONResponse({"error": {"code": "resource_not_found"}}, 404)
+            if request.method == "DELETE":
+                return self.events.pop(event)
+            self.events[event].update(body)
+            return self.events[event]
 
         @app.post("/v2/upload")
         async def upload(request: Request):
@@ -149,6 +219,16 @@ class Upstream:
             ]
             return StreamingResponse((f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events),
                                      media_type="text/event-stream")
+
+    def agree(self, at: int = -1) -> str:
+        """What Google and the person do together, in one step."""
+        link = self.links[at]
+        account = next((k for k, a in self.linked.items() if (a["profile"], a["platform"]) == (link["profileId"], link["platform"])
+                        and a["mailbox"] == self.mailbox), f"a{len(self.links)}{self.mailbox}")
+        self.linked[account] = {"id": account, "status": "connected", "needsReconnection": False, "profile": link["profileId"],
+                                "platform": link["platform"], "mailbox": self.mailbox}
+        link.update(status="connected", accountIds=[account])
+        return account
 
 
 app = Upstream().app

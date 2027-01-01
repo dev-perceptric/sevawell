@@ -3,6 +3,7 @@ import {
   LayoutTemplate,
   ChevronDown,
   Cable,
+  CalendarClock,
   CircleUserRound,
   Globe,
   HelpCircle,
@@ -434,6 +435,18 @@ export function Sidebar({
             <LayoutTemplate className="size-[14px]" />
             <span className="flex-1 truncate">{t('sidebar.cookbooks')}</span>
           </button>
+
+          {account && (account.me.calendar.on || account.me.calendar.owner) && (
+            <button
+              type="button"
+              className={cn('sb-row', currentRoute === '/scheduling' && 'active')}
+              aria-current={currentRoute === '/scheduling' ? 'page' : undefined}
+              onClick={() => navigate('/scheduling')}
+            >
+              <CalendarClock className="size-[14px]" />
+              <span className="flex-1 truncate">{t('sidebar.scheduling')}</span>
+            </button>
+          )}
 
           {sharedNotes.enabled && (
             <button

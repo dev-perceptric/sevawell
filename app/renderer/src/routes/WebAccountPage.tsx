@@ -47,7 +47,7 @@ export function WebAccountPage() {
   );
 }
 
-function Section({ title, body, children }: { title: string; body?: string; children: React.ReactNode }) {
+export function Section({ title, body, children }: { title: string; body?: string; children: React.ReactNode }) {
   return (
     <section className="mt-9 border-t pt-6" style={{ borderColor: 'var(--border-subtle)' }}>
       <h2 className="text-[16px] font-medium" style={{ color: 'var(--fg-1)' }}>{title}</h2>
@@ -73,7 +73,7 @@ function Connection({ on, name, body }: { on: boolean; name: string; body: strin
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Runs one request at a time and keeps what went wrong. */
-function useAction() {
+export function useAction() {
   const [working, setWorking] = React.useState(false);
   const [error, setError] = React.useState('');
   const run = async (work: () => Promise<unknown>) => {
@@ -92,7 +92,7 @@ function useAction() {
   return { working, error, run };
 }
 
-function Problem({ children }: { children: string }) {
+export function Problem({ children }: { children: string }) {
   return children ? <p role="alert" className="text-[13px]" style={{ color: 'var(--danger)' }}>{children}</p> : null;
 }
 
@@ -152,7 +152,7 @@ function CodesKey({ account }: { account: WebAccount }) {
   );
 }
 
-function Calendars() {
+export function Calendars() {
   return (
     <>
       <CalendarRow name={t('web.calendar.google')} auth={useGoogleCalendarAuth()} />
@@ -181,7 +181,7 @@ function CalendarRow({ name, auth }: { name: string; auth: ReturnType<typeof use
   );
 }
 
-/** The owner connects Composio here, so the server never has to be opened for it. */
+/** The owner connects Zernio here, so the server never has to be opened for it. */
 function CalendarKey({ account }: { account: WebAccount }) {
   const action = useAction();
   const [open, setOpen] = React.useState(false);

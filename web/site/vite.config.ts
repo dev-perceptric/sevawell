@@ -10,7 +10,7 @@ export default defineConfig({
   build: {
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
-    rollupOptions: { input: ['index.html', 'studio/index.html', 'design/index.html', '404.html'] },
+    rollupOptions: { input: ['index.html', 'studio/index.html', 'design/index.html', 'book/index.html', '404.html'] },
   },
   server: { proxy: { '/api': 'http://127.0.0.1:8000' }, fs: { allow: ['..'] } },
 });

@@ -4,6 +4,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Sandbox } from '@/routes/Sandbox';
 import { Settings } from '@/routes/Settings';
 import { WebAccountPage } from '@/routes/WebAccountPage';
+import { WebScheduling } from '@/routes/WebScheduling';
 import { Setup } from '@/routes/Setup';
 import { Chat } from '@/routes/Chat';
 import { Connect } from '@/routes/Connect';
@@ -256,6 +257,7 @@ export function App() {
     route === '/connect' ||
     route === '/cookbooks' ||
     route.startsWith('/cookbooks?') ||
+    route === '/scheduling' ||
     route === '/settings' ||
     route.startsWith('/settings?') ||
     route === '/setup' ||
@@ -380,6 +382,7 @@ function RouteView({ route }: { route: string }) {
   // Match deep-links like /settings?tab=organisation too — the Settings
   // component reads the tab param off the route on mount.
   if (route === '/settings' || route.startsWith('/settings?')) return webAccount() ? <WebAccountPage /> : <Settings />;
+  if (route === '/scheduling' && webAccount()) return <WebScheduling />;
   if (route === '/setup') return <Setup />;
   if (route === '/recording') return <Recording />;
   // ?recipe=<id> deep links (Cookbooks → Recipes → Run) carry a query.

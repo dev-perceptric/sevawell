@@ -471,6 +471,8 @@ export function openAccount(me) {
     tryCodesKey: (key, invite) => send('POST', '/api/codes-key', { key, invite }),
     useCodesKey: (code) => send('POST', '/api/codes-key/check', { code }),
     useCalendarKey: (key, invite) => send('POST', '/api/calendar-key', { key, invite }),
+    booking: () => get('/api/booking'),
+    saveBooking: (page) => send('PUT', '/api/booking', page),
     canRecordCalls: Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent),
     /** Says that the recording which starts next is of a video call. */
     recordCallNext(on) { callNext = on; },

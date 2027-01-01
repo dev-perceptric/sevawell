@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS records (
   version INTEGER NOT NULL, updated REAL NOT NULL, body BLOB NOT NULL, PRIMARY KEY (user, kind, id));
 CREATE TABLE IF NOT EXISTS access (
   at REAL NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, record TEXT NOT NULL, address TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS booking_pages (
+  user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, slug TEXT NOT NULL UNIQUE, body BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS bookings (
+  id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  starts REAL NOT NULL, ends REAL NOT NULL, changed REAL NOT NULL, body BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name));
 CREATE INDEX IF NOT EXISTS access_by_user ON access (user, at);
 """
@@ -270,6 +275,45 @@ class Store:
 
     def end_session(self, token: str) -> None:
         self._run("DELETE FROM sessions WHERE token=?", (_token_hash(token),))
+
+    # Online booking. Patients have no account: a booking opens with its token, and only a hash of that is kept.
+
+    def booking_page(self, user: str = "", slug: str = "") -> Optional[dict]:
+        rows = self._run("SELECT user, slug, body FROM booking_pages WHERE " + ("user=?" if user else "slug=?"), (user or slug,))
+        return {"user": rows[0][0], "slug": rows[0][1], "body": self._open(f"{rows[0][0]}/booking page", rows[0][2])} if rows else None
+
+    def save_booking_page(self, user: str, slug: str, body: dict) -> None:
+        """Keeps the first slug, so a link that was shared goes on working."""
+        self._run("INSERT INTO booking_pages VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET body=excluded.body",
+                  (user, slug, self._seal(f"{user}/booking page", body)))
+
+    def add_booking(self, user: str, token: str, starts: float, ends: float, body: dict) -> str:
+        booking, now = secrets.token_hex(12), time.time()
+        with self._lock:
+            # A visit that is over is in the calendar and in its note, so this copy has no more use.
+            self._run("DELETE FROM bookings WHERE ends < ?", (now - 7 * 24 * 60 * 60,))
+            if self._size() > MAX_FILE:
+                raise ValueError("Sevawell has run out of room.")
+            self._run("INSERT INTO bookings VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (booking, _token_hash(token), user, starts, ends, now, self._seal(f"{user}/booking/{booking}", body)))
+        return booking
+
+    def find_booking(self, token: str) -> Optional[dict]:
+        rows = self._run("SELECT id, user, starts, ends, body FROM bookings WHERE token=?", (_token_hash(token),))
+        if not rows:
+            return None
+        found = dict(zip(("id", "user", "starts", "ends"), rows[0]))
+        return {**found, "body": self._open(f"{found['user']}/booking/{found['id']}", rows[0][4])}
+
+    def change_booking(self, user: str, booking: str, starts: float, ends: float, body: dict) -> None:
+        self._run("UPDATE bookings SET starts=?, ends=?, changed=?, body=? WHERE id=?",
+                  (starts, ends, time.time(), self._seal(f"{user}/booking/{booking}", body), booking))
+
+    def delete_booking(self, booking: str) -> None:
+        self._run("DELETE FROM bookings WHERE id=?", (booking,))
+
+    def just_booked(self, user: str, since: float) -> list[tuple[float, float]]:
+        return self._run("SELECT starts, ends FROM bookings WHERE user=? AND changed > ?", (user, since))
 
     # Records
 

@@ -58,15 +58,20 @@ is there, run `docker compose -f compose.yaml up -d` and then `docker compose -f
 
 ### Calendars
 
-With a Composio key, people can connect Google Calendar or Outlook, see their visits on the home page and start a note from one.
+With a Zernio key, people can connect Google Calendar or Outlook, see their visits on the home page, start a note from one, and take
+bookings online (Scheduling in the sidebar).
 
-1. In Composio, make a project that is only for Sevawell, and copy its API key from the project's settings.
+1. In Zernio, make a team that is only for Sevawell, and copy an API key with full access. Check that it is the owner's or an admin's.
 2. In Sevawell, open the account page of the first account that was made. Under "Calendar setup", paste the key and the invite code.
-   Sevawell makes the two sign-in setups it needs by itself.
+   Sevawell tries it right away.
 
-Google's and Microsoft's screens show Composio's name, and Google's also mentions editing, because that is the smallest access
-Composio offers. Sevawell only reads. Composio's free plan allows 20,000 requests a month, and `SEVAWELL_CALENDAR_DAILY_LIMIT`
-(600 a day) stays under that. If you change to another Composio project, people connect their calendars again.
+Google's and Microsoft's screens show Zernio's name, and mention editing, because booked visits are added to the calendar. Each
+connected calendar counts as one account at Zernio: two are free, and after that it bills by the account.
+`SEVAWELL_ZERNIO_DAILY_LIMIT` (5,000 a day) caps our requests. If you change to another Zernio team, people connect their
+calendars again.
+
+A booking link is public. Patients give a name and an email, and the clinician's calendar emails them the invitation, with a
+private link to move or cancel it. How many visits one person, one address and one page can book in a day is limited.
 
 Anybody with an email can join, so `SEVAWELL_TOTAL_DAILY_LIMIT` caps the AI requests of all accounts
 together (300 a day). A spending limit at Anthropic and AssemblyAI is a good second safety net.
@@ -127,15 +132,17 @@ reset when it restarts. To try accounts, set `SEVAWELL_DATA_DIR`, `SEVAWELL_DATA
 - Notes, transcripts, templates and chats are saved in the account, encrypted (`web/server/store.py`), and
   never logged. Deleting one removes it. Who opened or changed what is kept in the account's activity.
 - A document added to a chat is read on our server by a separate program and then gone. Its text is saved, encrypted, with the chat.
-- Composio holds the sign-in to a connected calendar and passes visit names, times and call links through to us. We keep them in
-  memory for up to six hours. Composio knows people by a random id. Disconnecting, or deleting the account, ends the access.
+- Zernio holds the sign-in to a connected calendar and passes visit names, times and call links through to us. We keep them in
+  memory for up to six hours. Zernio knows people by a random id. Disconnecting, or deleting the account, ends the access.
+- A booking (name, email, time and kind of visit) goes through Zernio into the clinician's calendar, and from there to the patient by
+  email. We keep it encrypted until about a week after the visit.
 - Follow-up emails are drafted by Claude. The clinician sends them from their own email.
 - In the studio and the demo, they stay in the browser tab.
 - Claude Opus 5.6 needs 30-day retention at Anthropic.
 
 ## Before real patients
 
-A second sign-in step, backups, client consent, a signed agreement (BAA) with AssemblyAI, Anthropic, Composio and the host, an
+A second sign-in step, backups, client consent, a signed agreement (BAA) with AssemblyAI, Anthropic, Zernio and the host, an
 outside security review, and testing by clinicians.
 
 See [PLAN.md](PLAN.md) for the order we do this in, and for the AI that is built but switched off.

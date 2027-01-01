@@ -1,3 +1,21 @@
+/** Online booking, the way web/server/scheduling.py keeps it. */
+export interface BookingPage {
+  on: boolean;
+  name: string;
+  intro: string;
+  timezone: string;
+  calendar: 'google' | 'outlook';
+  types: Array<{ id: string; name: string; minutes: number; video: boolean }>;
+  /** 0 is Sunday. */
+  hours: Array<{ day: number; start: string; end: string }>;
+  /** Hours. */
+  notice: number;
+  days: number;
+  /** Minutes. */
+  gap: number;
+}
+export interface Booking { page: BookingPage | null; link: string; calendars: Array<'google' | 'outlook'> }
+
 /** What app/web/start.js puts on the page when the interface runs in a browser. */
 export interface WebAccount {
   mode: 'account';
@@ -12,8 +30,10 @@ export interface WebAccount {
   /** The owner tests a Claritia key, then types the code it sent to turn sign-in codes on. */
   tryCodesKey: (key: string, invite: string) => Promise<unknown>;
   useCodesKey: (code: string) => Promise<unknown>;
-  /** The owner connects Composio, so that people can see their calendar. */
+  /** The owner connects Zernio, so that people can see their calendar. */
   useCalendarKey: (key: string, invite: string) => Promise<unknown>;
+  booking: () => Promise<Booking>;
+  saveBooking: (page: BookingPage) => Promise<Booking>;
   /** This browser can share the sound of a tab. */
   canRecordCalls: boolean;
   recordCallNext: (on: boolean) => void;

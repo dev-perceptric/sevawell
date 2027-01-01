@@ -19,7 +19,7 @@ export class ApiError extends Error {
   constructor(message: string, readonly status = 0) { super(message); }
 }
 
-async function call(url: string, init?: RequestInit): Promise<Response> {
+export async function call(url: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(url, init);
@@ -58,7 +58,7 @@ async function follow(response: Response, signal?: AbortSignal, onText?: (text: 
   throw new ApiError('The connection dropped before this finished. Try again.');
 }
 
-const json = (body: unknown, signal?: AbortSignal): RequestInit => ({
+export const json = (body: unknown, signal?: AbortSignal): RequestInit => ({
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal,
 });
 

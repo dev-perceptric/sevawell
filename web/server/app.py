@@ -10,6 +10,7 @@ import asyncio
 import hmac
 import json
 import logging
+import re
 import secrets
 import tempfile
 import time
@@ -38,6 +39,7 @@ from web.server.live import open_live
 from web.server.notes import write_note
 from web.server.overview import TITLE, write_overview
 from web.server.review import check_note
+from web.server.scheduling import scheduling
 from web.server.speech import SpeechError, transcribe
 from web.server.store import Store
 
@@ -236,7 +238,12 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             elif request.url.path == "/demo/":
                 # The same page. app/web/start.js sees the address and opens the sample clinic.
                 request.scope["path"] = "/app/"
+            elif re.fullmatch(r"/book/[^/]+/?|/visit/?", request.url.path):
+                # One page, for choosing a time and for changing it later. It reads its own address.
+                request.scope["path"] = "/book/"
             response = await call_next(request)
+            if request.url.path.startswith(("/book/", "/visit")):
+                response.headers["X-Robots-Tag"] = "noindex"
         for name, value in headers.items():
             response.headers.setdefault(name, value)
         if request.url.scheme == "https":
@@ -267,7 +274,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             "codes": sender.on(),
             # Whoever set the server up can turn sign-in codes on from their account page.
             "owner": owner and not sender.fixed,
-            # And connect Composio there, so that people can see their calendar.
+            # And connect Zernio there, so that people can see their calendar.
             "calendar": {"on": held.on(), "owner": owner},
             "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
             "notes": settings.notes_live,
@@ -281,6 +288,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     app.include_router(accounts(store, code_matches, sender.on, held.forget))
     app.include_router(codes(sender, store, code_matches))
     app.include_router(calendars(held, settings, store, code_matches))
+    app.include_router(scheduling(held, settings, store))
 
     @app.post("/api/unlock")
     async def unlock(body: Passcode, request: Request, response: Response) -> dict:

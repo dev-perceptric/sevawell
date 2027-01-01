@@ -9,6 +9,20 @@ const at = (id) => `file-${id}`;
 /** The ids of every document that these chats hold. */
 export const held = (sessions) => new Set((sessions ?? []).flatMap((chat) => chat.messages ?? []).flatMap((m) => m.attachments ?? []).map((a) => a.id));
 
+/**
+ * Notes which chat each document belongs to, and returns the documents whose chat is gone. A message that is
+ * missing says nothing: another window may not have seen it yet.
+ */
+export function settleFiles(body) {
+  const chats = new Set(body.sessions.map((chat) => chat.id));
+  const files = { ...body.files };
+  for (const chat of body.sessions) for (const id of held([chat])) files[id] = chat.id;
+  const gone = Object.keys(files).filter((id) => !chats.has(files[id]));
+  for (const id of gone) delete files[id];
+  body.files = files;
+  return gone;
+}
+
 export function documents(docs) {
   const fresh = new Map(); // id → text that no saved chat holds yet
 

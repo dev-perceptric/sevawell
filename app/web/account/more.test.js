@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { documents, held } from './documents.js';
+import { documents, settleFiles } from './documents.js';
 import { fromFile, toFile } from './notefile.js';
 import { nameSpeakers, speakersIn } from './speakers.js';
 
@@ -11,6 +11,9 @@ describe('speakers', () => {
     expect(speakersIn(TEXT)).toEqual(['Speaker A', 'Speaker B']);
     expect(speakersIn('[00:01] [You] Hi\n[00:02] [Others] Hi')).toEqual([]);
     expect(speakersIn(undefined)).toEqual([]);
+    const begun = performance.now();
+    speakersIn('\n'.repeat(1_000_000));
+    expect(performance.now() - begun).toBeLessThan(1000);
   });
 
   it('names them in the whole note', () => {
@@ -77,7 +80,13 @@ describe('documents', () => {
     await files.keep(sessions(one.id));
     expect(saved.size).toBe(1);
     expect(await files.forQuestion([one], 10)).toEqual([{ title: 'a.txt', text: 'xxxxxxxxxx', cut: true }]);
-    await files.drop(held(sessions(one.id)));
+    const body = { sessions: [{ id: 'chat', messages: sessions(one.id)[0].messages }] };
+    expect(settleFiles(body)).toEqual([]);
+    body.sessions = [{ id: 'chat', messages: [] }]; // a window that hasn't seen the document
+    expect(settleFiles(body)).toEqual([]);
+    body.sessions = [];
+    expect(settleFiles(body)).toEqual([one.id]);
+    await files.drop([one.id]);
     await expect(files.forQuestion([one], 10)).rejects.toThrow('isn’t here any more');
   });
 });

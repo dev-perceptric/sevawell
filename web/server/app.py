@@ -169,6 +169,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     sender = Sender(settings, store)
     held = Calendars(settings, store)
+    reading, readers = asyncio.Semaphore(1), set()  # documents: one at a time, and one for each person
 
     def code_matches(code: str) -> bool:
         return bool(settings.passcode) and hmac.compare_digest(code.strip().encode(), settings.passcode.encode())
@@ -494,12 +495,25 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             raise HTTPException(401, "Please sign in.")
         # In a header, because addresses end up in the logs of whatever stands in front of this server.
         name = unquote(request.headers.get("x-sevawell-file", ""))[:255]
-        if await asyncio.to_thread(store.take, {f"documents {user['email']}": 100}):
-            raise HTTPException(429, "You’ve reached today’s limit. It starts again at midnight UTC.")
+        if user["id"] in readers:
+            raise HTTPException(429, "Your last document is still being read. Try again in a moment.")
+        readers.add(user["id"])
         try:
-            return await asyncio.to_thread(read_document, name, await request.body())
+            if await asyncio.to_thread(store.take, {f"documents {user['email']}": 100}):
+                raise HTTPException(429, "You’ve reached today’s limit. It starts again at midnight UTC.")
+            data = await request.body()
+            # Waits here and not in a thread, because every other request needs those threads.
+            await asyncio.wait_for(reading.acquire(), 15)
+            try:
+                return await asyncio.to_thread(read_document, name, data)
+            finally:
+                reading.release()
+        except TimeoutError as error:
+            raise HTTPException(503, "Sevawell is busy with another document. Try again in a moment.") from error
         except DocumentError as error:
             raise HTTPException(422, str(error)) from error
+        finally:
+            readers.discard(user["id"])
 
     @app.post("/api/live")
     async def live(body: LiveRequest, request: Request) -> dict:

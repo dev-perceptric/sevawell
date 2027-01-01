@@ -8,7 +8,7 @@ import { webAccount } from '@/lib/web';
 import { t } from '@/i18n';
 
 /** Says who is who in a transcript. The desktop app knows voices (SpeakerReviewPanel); this only needs a name. */
-export function WebSpeakerNames({ summaryFile, transcript, waiting }: { summaryFile: string; transcript: string; waiting: boolean }) {
+export function WebSpeakerNames({ summaryFile, transcript, waiting, saveEdits }: { summaryFile: string; transcript: string; waiting: boolean; saveEdits: () => Promise<boolean> }) {
   const qc = useQueryClient();
   const account = webAccount();
   const [open, setOpen] = React.useState(false);
@@ -25,6 +25,8 @@ export function WebSpeakerNames({ summaryFile, transcript, waiting }: { summaryF
     setWorking(true);
     setError('');
     try {
+      // Or an edit that is saved later would put the old names back.
+      if (!(await saveEdits())) throw new Error(t('web.speakers.unsaved'));
       await account!.nameSpeakers(summaryFile, Object.fromEntries(speakers.map((name, i) => [name, String(data.get(`speaker-${i}`) ?? '')])));
       await qc.invalidateQueries({ queryKey: meetingsKeys.all });
       setOpen(false);

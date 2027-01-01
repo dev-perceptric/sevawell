@@ -2208,7 +2208,7 @@ function DetailContent({
               )}
             </section>
           )}
-          <WebSpeakerNames summaryFile={summaryFile} transcript={meeting.diarised_text ?? ''} waiting={backgroundWriterActive || streamPhase !== 'idle'} />
+          <WebSpeakerNames summaryFile={summaryFile} transcript={meeting.diarised_text ?? ''} waiting={backgroundWriterActive || streamPhase !== 'idle'} saveEdits={flushEdits} />
           {lockedHint && streamPhase === 'idle' && (
             <p
               className="text-[13px] leading-[1.5]"

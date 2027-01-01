@@ -41,7 +41,19 @@ export async function record({ onSound, onLost, call = false, onCallLost = () =>
     shared?.getTracks().forEach((track) => track.stop());
     throw error;
   }
-  const context = new AudioContext();
+  const release = () => { for (const track of [...microphone.getTracks(), ...(shared?.getTracks() ?? [])]) track.stop(); };
+  let context;
+  try {
+    context = new AudioContext();
+    return await capture({ context, microphone, shared, release, onSound, onLost, onCallLost });
+  } catch (error) {
+    release();
+    void context?.close().catch(() => {});
+    throw error;
+  }
+}
+
+async function capture({ context, microphone, shared, release, onSound, onLost, onCallLost }) {
   let source = context.createMediaStreamSource(microphone);
   let stream = microphone;
   if (shared) {
@@ -52,7 +64,8 @@ export async function record({ onSound, onLost, call = false, onCallLost = () =>
     both.connect(mixed);
     source = both;
     stream = mixed.stream;
-    await context.resume(); // A context that sleeps would record silence.
+    // A context that sleeps would record silence.
+    await Promise.race([context.resume(), new Promise((_, reject) => { setTimeout(() => reject(new Error('The sound did not start')), 5000); })]);
   }
   const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   const media = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 48_000 });
@@ -90,6 +103,7 @@ export async function record({ onSound, onLost, call = false, onCallLost = () =>
   microphone.getAudioTracks()[0].addEventListener('ended', () => { if (!stopping) onLost(); });
   shared?.getAudioTracks()[0].addEventListener('ended', () => { if (!stopping) onCallLost(); });
   media.start(1000);
+  if (shared?.getAudioTracks()[0].readyState === 'ended') onCallLost(); // Sharing stopped while the microphone was asked for.
 
   let before = 0;
   let since = performance.now();
@@ -125,7 +139,7 @@ export async function record({ onSound, onLost, call = false, onCallLost = () =>
       document.removeEventListener('visibilitychange', stayAwake);
       void awake?.release();
       void context.close();
-      for (const track of [...microphone.getTracks(), ...(shared?.getTracks() ?? [])]) track.stop();
+      release();
       return new Blob(chunks, { type: media.mimeType });
     },
   };

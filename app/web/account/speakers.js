@@ -1,5 +1,5 @@
 /** Giving the voices in a transcript a name. The machine calls them Speaker A, Speaker B and so on. */
-const LINE = /^(\s*\[\d{1,3}:\d{2}(?::\d{2})?\]\s*)\[([^\]\n]+)\]/gm;
+const LINE = /^([ \t]*\[\d{1,3}:\d{2}(?::\d{2})?\][ \t]*)\[([^\]\n]+)\]/gm;
 const MADE = /^Speaker [A-Z0-9]{1,2}$/;
 const LIVE = ['You', 'Others'];
 
@@ -9,6 +9,8 @@ const clean = (name) => String(name ?? '').replace(/[[\]\s]+/g, ' ').trim().slic
 
 /** Changes the note it is given. `names` is { "Speaker A": "Clinician" }. */
 export function nameSpeakers(note, names) {
+  // Perhaps in another window, which would put the old names back.
+  if (note.session_info?.processing) throw new Error('This note is still being written. Try again once it’s done.');
   const wanted = new Map(Object.entries(names).map(([from, to]) => [from, clean(to)]).filter(([from, to]) => to && to !== from));
   if (!wanted.size) return;
   const marked = (text) => text?.replace(LINE, (all, before, name) => (wanted.has(name) ? `${before}[${wanted.get(name)}]` : all));

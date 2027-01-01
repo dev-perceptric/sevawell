@@ -1600,6 +1600,7 @@
   "web.speakers.patient": "Patient",
   "web.speakers.family": "Family member",
   "web.speakers.placeholder": "For example, Clinician",
+  "web.speakers.unsaved": "Your last edit isn’t saved yet. Please try again in a moment.",
   "web.speakers.save": "Save the names",
   "web.followUp.action": "Write a follow-up email",
   "web.followUp.title": "Follow-up email",

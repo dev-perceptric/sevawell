@@ -10,7 +10,7 @@ import { notify } from '../notice.js';
 import { download, printNote } from '../print.js';
 import { actAs, get, job, send, whenSignedOut } from './api.js';
 import { calendar as makeCalendar } from './calendar.js';
-import { documents as makeDocuments, held as heldBy } from './documents.js';
+import { documents as makeDocuments, settleFiles } from './documents.js';
 import { formats as makeFormats } from './formats.js';
 import { fromFile, toFile } from './notefile.js';
 import { records } from './records.js';
@@ -37,7 +37,7 @@ export function openAccount(me) {
   const docs = records('doc');
   const formats = makeFormats(docs);
   const visits = makeVisits({ notes, formats, broadcast, notify, can: () => me });
-  const calendar = makeCalendar({ broadcast });
+  const calendar = makeCalendar({ broadcast, notify });
   const files = makeDocuments(docs);
   let callNext = false; // the next recording is of a video call
   const leaving = new Map(); // id → a deleted note that can still come back
@@ -276,14 +276,12 @@ export function openAccount(me) {
       let gone = [];
       await files.keep(data.sessions);
       await docs.change('chats', (body) => {
-        const before = heldBy(body.sessions);
         const saved = new Map((body.sessions ?? []).map((chat) => [chat.id, chat]));
         body.sessions = [
           ...data.sessions.map((chat) => (saved.get(chat.id)?.updatedAt > chat.updatedAt ? saved.get(chat.id) : chat)),
           ...[...saved.values()].filter((chat) => !here.has(chat.id) && !chats.has(chat.id)),
         ];
-        const after = heldBy(body.sessions);
-        gone = [...before].filter((id) => !after.has(id));
+        gone = settleFiles(body);
       }, {});
       for (const id of here) chats.add(id);
       await files.drop(gone);
@@ -316,7 +314,13 @@ export function openAccount(me) {
 
   // Calendar. Without a key on the server there is nothing to connect, so the home page doesn't offer it.
 
-  ours({ 'get-calendar-events': async () => (me.calendar.on ? calendar.events() : { events: [] }) });
+  ours({
+    'get-calendar-events': async () => {
+      // An empty list would tell people that their day is clear.
+      if (!me.calendar.on) throw new Error('Calendars aren’t connected on this server yet.');
+      return calendar.events();
+    },
+  });
   for (const provider of ['google', 'outlook']) {
     ours({
       [`${provider}-auth-start`]: () => calendar.connect(provider),
@@ -469,7 +473,7 @@ export function openAccount(me) {
     useCalendarKey: (key, invite) => send('POST', '/api/calendar-key', { key, invite }),
     canRecordCalls: Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent),
     /** Says that the recording which starts next is of a video call. */
-    recordCallNext() { callNext = true; },
+    recordCallNext(on) { callNext = on; },
     speakersIn: (note) => speakersIn(note.diarised_text),
     async nameSpeakers(file, names) {
       const id = idOf(file);

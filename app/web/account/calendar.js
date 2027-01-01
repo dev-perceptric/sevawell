@@ -3,7 +3,8 @@ import { call, get, send } from './api.js';
 
 const WAIT = 10 * 60 * 1000;
 
-export function calendar({ broadcast }) {
+export function calendar({ broadcast, notify }) {
+  let told = ''; // the calendars we last said could not be read
   const waiting = new Map(); // provider → how to end the wait
   // The other tab tells us how it went (routes/WebCalendarDone.tsx).
   const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('sevawell-calendar');
@@ -51,7 +52,10 @@ export function calendar({ broadcast }) {
       broadcast(`${provider}-auth-changed`, {});
     },
     async events() {
-      const { connected, visits } = await get('/api/calendar/visits');
+      const { connected, visits, unread } = await get('/api/calendar/visits');
+      const names = unread.map((provider) => (provider === 'google' ? 'Google' : 'Outlook')).join(' and ');
+      if (names && names !== told) notify(`Your ${names} calendar couldn’t be read, so some visits may be missing. Sevawell will keep trying.`);
+      told = names;
       return connected ? { events: visits } : { success: false, needsAuth: true };
     },
   };

@@ -47,7 +47,7 @@ class CalendarTests(AccountCase):
         self.assertEqual(refused.status_code, 502)
         self.assertNotIn("secret", refused.text)
         self.assertEqual(other.post("/api/calendar/google").status_code, 404)
-        self.assertEqual(other.get("/api/calendar/visits").json(), {"connected": True, "visits": []})
+        self.assertEqual(other.get("/api/calendar/visits").status_code, 404)
         self.up.setups.clear()
         self.assertEqual(self.turn_on(owner).status_code, 200)
         self.assertEqual(self.turn_on(owner).status_code, 200)
@@ -64,12 +64,12 @@ class CalendarTests(AccountCase):
     def test_connecting_and_seeing_visits(self) -> None:
         ana = self.person()
         self.turn_on(ana)
-        self.assertEqual(ana.get("/api/calendar/visits").json(), {"connected": False, "visits": []})
+        self.assertEqual(ana.get("/api/calendar/visits").json(), {"connected": False, "visits": [], "unread": []})
         self.up.visits = GOOGLE
         self.assertEqual(self.finish(ana, self.connect(ana)).json(), {"provider": "google"})
         self.assertEqual(ana.get("/api/calendar").json(), {"on": True, "google": True, "outlook": False})
         answer = ana.get("/api/calendar/visits").json()
-        self.assertEqual(answer, {"connected": True, "visits": [
+        self.assertEqual(answer, {"connected": True, "unread": [], "visits": [
             {"id": "4", "title": "Away", "start": "2027-01-04T00:00:00", "end": "2027-01-05T00:00:00", "is_all_day": True},
             {"id": "1", "title": "Ana, knee", "start": "2027-01-04T09:00:00-05:00", "end": "2027-01-04T09:30:00-05:00", "is_all_day": False,
              "meeting_url": "https://clinic.zoom.us/j/123?pwd=x"}]})
@@ -94,17 +94,28 @@ class CalendarTests(AccountCase):
     def test_a_link_only_works_for_whoever_opened_it(self) -> None:
         ana, ben = self.person(), self.person("ben@example.com")
         self.turn_on(ana)
+        for stranger, said in ((self.person(""), 401), (ben, 410)):
+            state = self.connect(ana)
+            self.assertEqual(self.finish(stranger, state).status_code, said)
+            self.assertEqual((self.finish(ana, state).status_code, self.up.linked), (410, {}))
+        # Even when the one who sent the link was faster.
         state = self.connect(ana)
-        self.assertEqual(self.finish(self.person(""), state).status_code, 401)
+        self.assertEqual(self.finish(ana, state).status_code, 200)
         self.assertEqual(self.finish(ben, state).status_code, 410)
+        self.assertEqual((ana.get("/api/calendar").json()["google"], self.up.linked), (False, {}))
         self.assertEqual(self.finish(ana, "é").status_code, 410)
+        state = self.connect(ana)
         with mock.patch.object(calendar.time, "time", return_value=time.time() + 700):
             self.assertEqual(self.finish(ana, state).status_code, 410)
+            ana.get("/api/calendar/visits")  # Cleans up what ran out.
+        self.assertEqual(self.up.linked, {})
+        state = self.connect(ana)
         self.assertEqual(self.finish(ana, state).status_code, 200)
         self.assertEqual(self.finish(ana, state).status_code, 410)
         state = self.connect(ben)
-        self.up.linked["ca_1"]["status"] = "FAILED"
+        list(self.up.linked.values())[-1]["status"] = "FAILED"
         self.assertEqual(self.finish(ben, state).status_code, 409)
+        self.assertEqual(len(self.up.linked), 1)
         self.assertFalse(ben.get("/api/calendar").json()["google"])
 
     def test_a_page_cannot_say_which_calendar_is_its_own(self) -> None:
@@ -125,6 +136,7 @@ class CalendarTests(AccountCase):
         self.assertEqual(sorted(self.up.linked), ["ca_0", "ca_2"])
         self.assertEqual(ana.delete("/api/calendar/google").status_code, 200)
         self.assertFalse(ana.get("/api/calendar").json()["google"])
+        self.connect(ben, "outlook")  # Agreed to, but never finished.
         user = ben.get("/api/me").json()["user"]["id"]
         self.assertEqual(ben.post("/api/account/delete", json={"password": "a long enough password"}).status_code, 200)
         self.assertEqual((self.up.linked, self.app.state.store.secret(f"calendar {user}")), ({}, ""))
@@ -139,11 +151,11 @@ class CalendarTests(AccountCase):
         self.up.calendar_status = 401  # Refused, but Composio still has the sign-in.
         self.assertEqual(ana.get("/api/calendar/visits").status_code, 502)
         self.up.linked["ca_0"]["status"] = "EXPIRED"
-        self.assertEqual(ana.get("/api/calendar/visits").json(), {"connected": False, "visits": []})
+        self.assertEqual(ana.get("/api/calendar/visits").json(), {"connected": False, "visits": [], "unread": []})
         self.assertFalse(ana.get("/api/calendar").json()["google"])
 
     def test_reads_are_limited(self) -> None:
-        ana = self.person("", self.make_app(calendar_daily_limit=1))
+        ana = self.person("", self.make_app(calendar_daily_limit=2))
         self.join(ana)
         self.turn_on(ana)
         self.up.visits = GOOGLE
@@ -152,6 +164,43 @@ class CalendarTests(AccountCase):
         with mock.patch.object(calendar.time, "time", return_value=time.time() + 400):
             self.assertEqual(ana.get("/api/calendar/visits").json(), first)
         self.assertEqual(len(self.up.reads), 1)
+
+    def test_a_day_is_not_clear_when_we_do_not_know(self) -> None:
+        ana = self.person()
+        self.turn_on(ana)
+        self.up.visits = GOOGLE
+        for provider in ("google", "outlook"):
+            self.finish(ana, self.connect(ana, provider))
+        read = calendar.read_visits
+
+        def only_google(composio, provider, *who):
+            if provider == "outlook":
+                raise calendar.CalendarError(500, "x")
+            return read(composio, provider, *who)
+        with mock.patch.object(calendar, "read_visits", only_google):
+            answer = ana.get("/api/calendar/visits").json()
+        self.assertEqual((len(answer["visits"]), answer["unread"]), (2, ["outlook"]))
+        self.up.visits = {"items": [], "value": []}
+        self.assertEqual(ana.get("/api/calendar/visits").json(), {"connected": True, "visits": [], "unread": []})
+        fresh = self.person("ben@example.com")
+        self.finish(fresh, self.connect(fresh))
+        with mock.patch.object(self.app.state.store, "take", return_value="calendars"):
+            self.assertEqual(fresh.get("/api/calendar/visits").status_code, 429)
+
+    def test_leaving_while_a_calendar_connects(self) -> None:
+        ana = self.person()
+        self.turn_on(ana)
+        state, user = self.connect(ana), ana.get("/api/me").json()["user"]["id"]
+        call, store = calendar.Composio.call, self.app.state.store
+
+        def leaves(composio, method, path, **options):
+            found = call(composio, method, path, **options)
+            if method == "GET" and "connected_accounts" in path and store.has_account("ana@example.com"):
+                self.assertEqual(ana.post("/api/account/delete", json={"password": "a long enough password"}).status_code, 200)
+            return found
+        with mock.patch.object(calendar.Composio, "call", leaves):
+            self.assertEqual(self.finish(ana, state).status_code, 409)
+        self.assertEqual((self.up.linked, store.secret(f"calendar {user}")), ({}, ""))
 
 
 def word(text: str) -> bytes:
@@ -184,9 +233,27 @@ class DocumentTests(AccountCase):
             self.assertIn("too long", self.send(client, "a.txt", b"x").json()["detail"])
         with mock.patch.object(documents, "READER", "import resource; resource.setrlimit(resource.RLIMIT_AS, ({memory}, {memory})); x = bytearray(900_000_000)"):
             self.assertIn("smaller", self.send(client, "a.txt", b"x").json()["detail"])
+        loud = "import sys; sys.stderr.write('x' * 50_000_000); print('{{}}')"
+        with mock.patch.object(documents, "READER", loud), mock.patch.object(documents.subprocess, "run", wraps=documents.subprocess.run) as run:
+            self.send(client, "a.txt", b"x")
+            self.assertEqual(run.call_args.kwargs["stderr"], documents.subprocess.DEVNULL)
         with mock.patch.object(documents, "READER", "import os, json; print(json.dumps(dict(success=True, text=str(dict(os.environ)))))"):
             with mock.patch.dict("os.environ", {"SEVAWELL_DATA_KEY": "the key"}):
                 self.assertNotIn("the key", self.send(client, "a.txt", b"x").text)
+
+
+class BusyTests(AccountCase):
+    def test_slow_documents_hold_nobody_else_up(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        people = [self.person(f"p{n}@example.com") for n in range(4)]
+        other = self.person("other@example.com")
+        with mock.patch.object(documents, "READER", "import time; time.sleep(2); print('{{}}')"), ThreadPoolExecutor(8) as pool:
+            sent = [pool.submit(client.post, "/api/document", content=b"x", headers={"x-sevawell-file": "a.txt"}) for client in people * 2]
+            time.sleep(.5)
+            began = time.time()
+            self.assertEqual(other.get("/api/me").status_code, 200)
+            self.assertLess(time.time() - began, 1)
+            self.assertIn(429, [answer.result().status_code for answer in sent])  # One at a time for each person.
 
 
 class WritingTests(AccountCase):

@@ -9,7 +9,6 @@ import logging
 import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +16,6 @@ MAX_FILE = 10 * 1024 * 1024
 SECONDS = 40  # Traefik gives a request a minute
 MEMORY = 400 * 1024 * 1024
 TYPES = (".pdf", ".docx", ".txt", ".md", ".csv")
-_reading = threading.BoundedSemaphore(1)
 log = logging.getLogger("sevawell.documents")
 
 READER = """
@@ -40,19 +38,16 @@ def read_document(name: str, data: bytes) -> dict:
     suffix = Path(name).suffix.lower()
     if suffix not in TYPES:
         raise DocumentError("Sevawell can read PDF, Word (.docx), text, Markdown and CSV files.")
-    if not _reading.acquire(timeout=15):
-        raise DocumentError("Sevawell is busy right now. Try again in a moment.")
     try:
         with tempfile.NamedTemporaryFile(suffix=suffix) as file:
             file.write(data)
             file.flush()
             done = subprocess.run(
                 [sys.executable, "-I", "-X", "utf8", "-c", READER.format(memory=MEMORY, seconds=SECONDS), str(ROOT), file.name],
-                capture_output=True, timeout=SECONDS, env={}, check=False)
+                # What it complains about could hold more of the file than fits in our memory.
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=SECONDS, env={}, check=False)
     except subprocess.TimeoutExpired as error:
         raise DocumentError("This document takes too long to read. Try a shorter one.") from error
-    finally:
-        _reading.release()
     try:
         found = json.loads(done.stdout)
     except ValueError as error:

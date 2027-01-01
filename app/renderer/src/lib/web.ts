@@ -16,7 +16,7 @@ export interface WebAccount {
   useCalendarKey: (key: string, invite: string) => Promise<unknown>;
   /** This browser can share the sound of a tab. */
   canRecordCalls: boolean;
-  recordCallNext: () => void;
+  recordCallNext: (on: boolean) => void;
   speakersIn: (note: { diarised_text?: string }) => string[];
   nameSpeakers: (summaryFile: string, names: Record<string, string>) => Promise<void>;
   followUp: (summaryFile: string) => Promise<{ subject: string; body: string }>;

@@ -147,7 +147,12 @@ class Calendars:
         self.url, self.store = settings.composio_url, store
         saved = store.secret("composio") if store else ""
         self.setup = json.loads(saved) if saved else {}
-        self.waiting: dict[str, dict] = {}  # links that were opened and not finished yet, by person
+        # Sign-in links by their state: who opened it, for which account at Composio, and until when it counts.
+        # Saved, so that a restart does not leave a sign-in at Composio that nobody knows about.
+        links = store.secret("calendar links") if store else ""
+        self.links: dict[str, dict] = json.loads(links) if links else {}
+        self.leaving: set[str] = set()  # people whose account is being deleted
+        self.reading: set[str] = set()
         self.kept: dict[str, tuple[float, dict]] = {}
         self.lock = threading.Lock()
 
@@ -169,18 +174,53 @@ class Calendars:
         saved = self.store.secret(f"calendar {user}")
         return json.loads(saved) if saved else {}
 
-    def change(self, user: str, provider: str, account: str, only: str = "") -> str:
-        """Returns what was connected before. With `only`, changes nothing if that is not it any more."""
+    def change(self, user: str, provider: str, account: str, only: str = "") -> Optional[str]:
+        """Returns what was connected before, or None if nothing changed. With `only`, changes nothing if that
+        is not it any more."""
         with self.lock:
             mine = self.of(user)
             before = mine.pop(provider, "")
-            if only and before != only:
-                return ""
+            if (only and before != only) or (account and user in self.leaving):
+                return None
             if account:
                 mine[provider] = account
             self.store.set_secret(f"calendar {user}", json.dumps(mine) if mine else "")
             self.kept.pop(user, None)
         return before
+
+    def save_links(self) -> None:
+        self.store.set_secret("calendar links", json.dumps(self.links) if self.links else "")
+
+    def end(self, which) -> None:
+        """Ends these links, and any sign-in somebody gave through them. Tries again later if Composio fails."""
+        now = time.time()
+        with self.lock:
+            due = {state: link for state, link in self.links.items() if which(link)}
+            for link in due.values():
+                link.update(over=True, until=now + 60 * 60)
+            if due:
+                self.save_links()
+        for state, link in due.items():
+            self.change(link["user"], link["provider"], "", only=link["account"])
+            try:
+                self.remove(link["account"])
+            except CalendarError as error:
+                log.error("A calendar sign-in could not be ended at Composio: %s", error)
+                continue
+            with self.lock:
+                self.links.pop(state, None)
+                self.save_links()
+
+    def sweep(self) -> None:
+        """Ends links that ran out. Somebody may have agreed at Google and never come back."""
+        now = time.time()
+        with self.lock:
+            finished = [state for state, link in self.links.items() if link["done"] and not link["over"] and link["until"] < now]
+            for state in finished:
+                del self.links[state]
+            if finished:
+                self.save_links()
+        self.end(lambda link: link["until"] < now)
 
     def remove(self, account: str) -> None:
         """Composio forgets the sign-in, and tells Google or Microsoft to end it."""
@@ -194,20 +234,25 @@ class Calendars:
         """For an account that is being deleted. That must work even when Composio does not."""
         if not self.on():
             return
+        with self.lock:
+            self.leaving.add(user)
+        self.end(lambda link: link["user"] == user)
         for provider, account in self.of(user).items():
             try:
                 self.remove(account)
             except CalendarError as error:
                 log.error("A %s calendar could not be disconnected from Composio: %s", provider, error)
+        with self.lock:
+            self.kept.pop(user, None)
 
-    def visits(self, user: str) -> tuple[list[dict], bool]:
-        """Everything coming up, and whether any calendar could not be read."""
-        visits, failed = [], False
+    def visits(self, user: str) -> tuple[list[dict], list[str]]:
+        """Everything coming up, and which calendars could not be read."""
+        visits, failed = [], []
         for provider, account in self.of(user).items():
             try:
                 visits += read_visits(self.composio, provider, account, user)
             except CalendarError as error:
-                failed = True
+                failed.append(provider)
                 if error.status not in (400, 401, 403, 404, 410):
                     log.error("A %s calendar could not be read: %s", provider, error)
                 elif self.ended(account):
@@ -266,34 +311,50 @@ def calendars(held: Calendars, settings: Settings, store: Optional[Store], code_
         return {"on": held.on(), **{provider: provider in mine for provider in PROVIDERS}}
 
     @router.post("/api/calendar/finish")
-    def finish(body: Finish, request: Request, user: dict = Depends(ready)) -> dict:
-        """The browser comes back here from Google or Microsoft. It has to be the one that left, so nobody
-        can send their link to somebody else and then read that person's calendar."""
+    def finish(body: Finish, request: Request) -> dict:
+        """The browser comes back here from Google or Microsoft. It has to be the one that left. If it is not,
+        somebody was sent another person's link, so the sign-in they just gave is ended."""
+        user = signed_in(request, store)
+        ran_out = HTTPException(410, "This link has run out. Start again from Sevawell.")
         with held.lock:
-            found = held.waiting.get(user["id"])
-            if not found or not secrets.compare_digest(found["state"].encode(), body.state.encode()) or found["until"] < time.time():
-                raise HTTPException(410, "This link has run out. Start again from Sevawell.")
-            del held.waiting[user["id"]]
+            link = held.links.get(body.state)
+            theirs = bool(link and user and link["user"] == user["id"])
+            fresh = theirs and not link["done"] and not link["over"] and link["until"] > time.time()
+            if fresh:
+                link["done"] = True
+                held.save_links()
+        if link and not theirs:
+            held.end(lambda other: other is link)
+        if not user:
+            raise HTTPException(401, "Please sign in.")
+        if not fresh:
+            raise ran_out
         try:
-            active = held.composio.call("GET", f"/connected_accounts/{found['account']}").get("status") == "ACTIVE"
+            active = held.on() and held.composio.call("GET", f"/connected_accounts/{link['account']}").get("status") == "ACTIVE"
         except CalendarError as error:
             log.error("A new calendar could not be checked: %s", error)
             active = False
-        if not active:
+        before = held.change(user["id"], link["provider"], link["account"]) if active else None
+        if before is None:
+            held.end(lambda other: other is link)
             raise HTTPException(409, "The calendar wasn’t connected. You can try again from Sevawell.")
-        before = held.change(user["id"], found["provider"], found["account"])
-        store.note_access(user["id"], f"{found['provider']} calendar connected", address=address_of(request))
-        if before and before != found["account"]:
+        if link["over"]:  # It was ended for one of the reasons above while we were asking.
+            held.change(user["id"], link["provider"], "", only=link["account"])
+            raise ran_out
+        store.note_access(user["id"], f"{link['provider']} calendar connected", address=address_of(request))
+        if before and before != link["account"]:
             try:
                 held.remove(before)
             except CalendarError as error:
                 log.error("An old calendar could not be disconnected from Composio: %s", error)
-        return {"provider": found["provider"]}
+        return {"provider": link["provider"]}
 
     @router.post("/api/calendar/{provider}")
     def connect(provider: Provider, request: Request, user: dict = Depends(ready)) -> dict:
-        if store.take({f"calendar links {user['email']}": 20}):
+        if store.take({f"calendar links {user['email']}": 20, "calendars": settings.calendar_daily_limit}):
             raise HTTPException(429, "You’ve tried this many times today. Please try again tomorrow.")
+        held.sweep()
+        held.end(lambda link: link["user"] == user["id"] and not link["done"])
         state = secrets.token_urlsafe(24)
         home = f"https://{settings.app_domain}/" if settings.app_domain else f"{request.base_url}app/"
         try:
@@ -303,10 +364,10 @@ def calendars(held: Calendars, settings: Settings, store: Optional[Store], code_
         except (CalendarError, KeyError) as error:
             log.error("A calendar link could not be made: %s", error)
             raise HTTPException(502, "The calendar sign-in couldn’t be opened. Please try again in a moment.") from error
-        now = time.time()
         with held.lock:
-            held.waiting = {who: w for who, w in held.waiting.items() if w["until"] > now}
-            held.waiting[user["id"]] = {"state": state, "provider": provider, "account": account, "until": now + LINK_SECONDS}
+            held.links[state] = {"user": user["id"], "provider": provider, "account": account, "until": time.time() + LINK_SECONDS,
+                                 "done": False, "over": False}
+            held.save_links()
         return {"url": url}
 
     @router.delete("/api/calendar/{provider}")
@@ -324,27 +385,47 @@ def calendars(held: Calendars, settings: Settings, store: Optional[Store], code_
 
     @router.get("/api/calendar/visits")
     def visits(user: dict = Depends(me)) -> dict:
-        """`connected` is false when the home page should offer to connect a calendar."""
+        """`connected` is false when the home page should offer to connect a calendar. `unread` names the ones
+        that could not be read, so that a day is never called clear when we don't know."""
+        who = user["id"]
         if not held.on():
-            return {"connected": True, "visits": []}
-        if not held.of(user["id"]):
-            return {"connected": False, "visits": []}
-        now, (until, answer) = time.time(), held.kept.get(user["id"], (0, None))
+            raise HTTPException(404, "Calendars are not connected on this server yet.")
+        held.sweep()
+        mine = held.of(who)
+        if not mine:
+            return {"connected": False, "visits": [], "unread": []}
+        now, (until, answer) = time.time(), held.kept.get(who, (0, None))
         if until > now:
             return answer
-        if store.take({f"calendar {user['email']}": 200, "calendars": settings.calendar_daily_limit}):
-            return answer or {"connected": True, "visits": []}
-        found, failed = held.visits(user["id"])
-        if failed and not found:
-            if not held.of(user["id"]):
-                return {"connected": False, "visits": []}
+        with held.lock:
+            busy = who in held.reading
+            held.reading.add(who)
+        if busy:
             if answer:
                 return answer
-            raise HTTPException(502, "Your calendar couldn’t be read. Sevawell will try again soon.")
-        answer = {"connected": True, "visits": found}
-        with held.lock:
-            held.kept = {who: k for who, k in held.kept.items() if k[0] > now - DAY / 4}
-            held.kept[user["id"]] = (now + KEEP_SECONDS, answer)
-        return answer
+            raise HTTPException(503, "Your calendar is still being read. Please try again in a moment.")
+        try:
+            for _ in mine:
+                if store.take({f"calendar {user['email']}": 200, "calendars": settings.calendar_daily_limit}):
+                    if answer:
+                        return answer
+                    raise HTTPException(429, "Your calendar can’t be read again today. It starts again at midnight UTC.")
+            found, unread = held.visits(who)
+            if not held.of(who):
+                return {"connected": False, "visits": [], "unread": []}
+            if unread and not found:
+                if answer:
+                    return answer
+                raise HTTPException(502, "Your calendar couldn’t be read. Sevawell will try again soon.")
+            new = {"connected": True, "visits": found, "unread": unread}
+            with held.lock:
+                held.kept = {other: k for other, k in held.kept.items() if k[0] > now - DAY / 4}
+                # Nothing is kept for somebody who disconnected a calendar or left while we were reading.
+                if not unread and held.of(who) == mine and who not in held.leaving:
+                    held.kept[who] = (now + KEEP_SECONDS, new)
+            return new
+        finally:
+            with held.lock:
+                held.reading.discard(who)
 
     return router

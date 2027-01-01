@@ -264,8 +264,9 @@ function RecordingOptionsPopover({
               disabled={disabled}
               onClick={() => {
                 setOpen(false);
-                account.recordCallNext();
-                void recording.startRecording().catch(() => {}); // startRecording has said what went wrong
+                account.recordCallNext(true);
+                // startRecording says itself what went wrong.
+                void recording.startRecording().catch(() => {}).finally(() => account.recordCallNext(false));
               }}
               className="flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors hover:bg-[color:var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
               style={{ borderColor: 'var(--border-subtle)' }}

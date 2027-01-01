@@ -102,6 +102,8 @@ function Editor({ account, booking }: { account: WebAccount; booking: Booking })
     setPage((now) => ({ ...now, on }));
     setDone(on === was ? t('web.booking.saved') : on ? t('web.booking.turnedOn') : t('web.booking.turnedOff'));
     queries.setQueriesData({ queryKey: ['web-booking'] }, saved);
+    // What is kept for other calendars is out of date now.
+    queries.removeQueries({ queryKey: ['web-booking'], type: 'inactive' });
   });
 
   return (

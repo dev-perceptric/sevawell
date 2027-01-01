@@ -31,6 +31,8 @@ CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
 # What Zernio accepts.
 EMAIL = re.compile(r"(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}")
 TAKEN = "That time was just taken. Please choose another one."
+UNCONFIRMED = "Your visit isn’t confirmed yet. Please try again in a minute."
+UNREADABLE = "calendar_unreadable"
 GONE = "This visit isn’t booked any more."
 CLOSED = "Online booking is closed right now. Please contact the clinic."
 
@@ -84,7 +86,7 @@ def name_of(text: str) -> str:
     """A name goes into an email that the clinician's calendar sends, so it can hold no web address, phone
     number or anything else that is not a name."""
     name = " ".join(re.sub(r"\.(?=\S)", ". ", unicodedata.normalize("NFKC", text)).split())
-    if not 0 < len(name) <= 80 or not all(c in " .,'’‘-‐()·" or unicodedata.category(c)[0] in "LM" for c in name):
+    if not 0 < len(name) <= 80 or not all(c in " .,'’‘-‐()·・\u200c\u200d" or unicodedata.category(c)[0] in "LM" for c in name):
         raise HTTPException(422, "Please write your name with letters only, and keep it under 80 letters.")
     return name
 
@@ -192,7 +194,7 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
         gap = page["gap"] * 60
         try:
             if any(one.get("error") or one["busy"] is None or any(c.get("error") for c in one["calendars"]) for one in read["data"]):
-                raise CalendarError(0, "a calendar that cannot be read")
+                raise CalendarError(0, UNREADABLE)
             busy = [(moment(b["start"]), moment(b["end"])) for one in read["data"] for b in one["busy"]]
             busy += store.just_booked(user, now - JUST_BOOKED)
             starts = sorted({moment(slot["from"]) for slot in found["timeSlots"]})
@@ -256,6 +258,9 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
                 with turn(user["id"]):
                     ask(user["id"], page, page["types"][0]["minutes"])
             except CalendarError as error:
+                if error.reason == UNREADABLE:
+                    raise HTTPException(409, "One of the calendars shown in your Google Calendar or Outlook can’t be read, so Sevawell can’t "
+                                             "tell when you’re free. Hide or remove it there, then try again.") from error
                 raise failed("Booking hours could not be tried", error,
                              "Your calendar couldn’t be checked with these hours, so nothing was saved. Please try again in a moment.") from error
         words = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:40].strip("-")
@@ -303,27 +308,28 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
                      "description": f"Visit with {page['name']}.\n\nTo move or cancel it: {home(request)}visit/#"}
             if visit["video"]:
                 event["conferencing"] = {"google": "google_meet", "outlook": "teams"}[page["calendar"]]
-            saved = {"calendar": page["calendar"], "event": "", "asked": event, "slug": found["slug"], "type": visit, "name": name, "link": ""}
+            saved = {"calendar": page["calendar"], "event": "", "asked": event, "slug": found["slug"], "type": visit, "name": name, "link": "",
+                     "token": token}  # only until it is confirmed, so that we can go on asking after a restart
             try:
                 booking = store.add_booking(user, token, start, end, saved)
             except ValueError as error:
                 raise HTTPException(503, CLOSED) from error
             try:
-                settle({"id": booking, "user": user, "starts": start, "ends": end, "body": saved}, token)
+                settle({"id": booking, "user": user, "starts": start, "ends": end, "body": saved})
             except HTTPException:
                 if not store.find_booking(token):
                     store.give_back(list(limits))
                     raise
                 # Nobody knows yet whether it worked. The time stays taken, and the patient's page asks again.
-                threading.Thread(target=ask_later, args=(token,), daemon=True).start()
+                ask_later()
         return {"token": token}
 
-    def settle(found: dict, token: str) -> None:
+    def settle(found: dict) -> None:
         """Puts a new booking into the calendar. Asking again for the same one never makes a second visit, so this
         goes on until the answer is clear, and can be called again later."""
         saved, until = found["body"], time.time() + TRY_SECONDS
         while True:
-            event = {**saved["asked"], "description": saved["asked"]["description"] + token}
+            event = {**saved["asked"], "description": saved["asked"]["description"] + saved["token"]}
             try:
                 made = held.zernio.call("POST", "/calendars/events", once=f"{found['id']}-{event.get('conferencing', 'plain')}", json=event)
                 saved.update(event=made["id"], link=link_of(made) or "")
@@ -334,31 +340,46 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
                 # This mailbox has no Teams. The visit matters more than its link.
                 log.error("A visit is booked without its call link: %s", error)
                 del saved["asked"]["conferencing"]
-                store.change_booking(found["user"], found["id"], found["starts"], found["ends"], saved)
+                store.change_booking(found["user"], found["id"], found["starts"], found["ends"], saved, pending=True)
                 continue
-            unsure = error.status in (0, 408, 500, 502, 503, 504) or error.reason == "idempotency_conflict"
+            if not saved.get("unsure") and (error.status in (0, 408) or error.status >= 500 or error.reason == "idempotency_conflict"):
+                # From here on no refusal can tell us that an earlier try did not work.
+                saved["unsure"] = True
+                store.change_booking(found["user"], found["id"], found["starts"], found["ends"], saved, pending=True)
             wait = max(error.wait, 1)
-            if not unsure:
+            if not saved.get("unsure"):
                 store.delete_booking(found["id"])
                 raise failed("A visit could not be booked", error, "This time couldn’t be booked. Please try again in a moment.")
             if time.time() + wait + 15 > until:  # 15 seconds is the longest that one request takes
-                raise failed("A visit is not confirmed yet", error, "Your visit isn’t confirmed yet. Please try again in a minute.")
+                raise failed("A visit is not confirmed yet", error, UNCONFIRMED)
             time.sleep(wait)
-        del saved["asked"]
+        for done in ("asked", "token", "unsure"):
+            saved.pop(done, None)
         store.change_booking(found["user"], found["id"], found["starts"], found["ends"], saved)
         store.note_access(found["user"], "visit booked online")
         changed(found["user"])
 
-    def ask_later(token: str) -> None:
-        for wait in (20, 60, 180, 600):
-            time.sleep(wait)
+    asking = threading.Lock()
+
+    def ask_later() -> None:
+        """Goes on asking about visits that are not confirmed, until each has an answer or has begun."""
+        def ask_all() -> None:
+            waits = iter((20, 60, 180))
             try:
-                booking_of(token)
-                return
-            except HTTPException as error:
-                if error.status_code == 404:
-                    return
-        log.error("A visit was never confirmed. Its clinician may have it in the calendar without a link that works.")
+                while True:
+                    time.sleep(next(waits, 600))
+                    pending = store.pending_bookings()
+                    for saved in pending:
+                        try:
+                            booking_of(saved["token"])
+                        except HTTPException:
+                            pass  # settle has logged why
+                    if not pending:
+                        return
+            finally:
+                asking.release()
+        if asking.acquire(blocking=False):
+            threading.Thread(target=ask_all, daemon=True).start()
 
     def booking_of(token: str) -> dict:
         found = store.find_booking(token)
@@ -366,7 +387,9 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
             with turn(found["user"], alone=True):
                 found = store.find_booking(token)
                 if found and not found["body"]["event"]:
-                    settle(found, token)
+                    if found["starts"] <= time.time():
+                        raise HTTPException(409, "We couldn’t confirm this visit. Please contact the clinic.")
+                    settle(found)
                     found = store.find_booking(token)
         if not found:
             raise HTTPException(404, GONE)
@@ -452,4 +475,6 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
             changed(found["user"])
         return {"ok": True}
 
+    if store.pending_bookings():
+        ask_later()
     return router

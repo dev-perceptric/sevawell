@@ -5,7 +5,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 from web.server import scheduling
-from web.server.calendar import Zernio, stamp
+from web.server.calendar import CalendarError, Zernio, stamp
 from web.tests.test_more import CalendarCase
 
 PAGE = {"on": True, "name": "Maya Chen, PT", "intro": "", "timezone": "America/New_York", "calendar": "google",
@@ -100,6 +100,7 @@ class BookingTests(CalendarCase):
             self.assertEqual(self.book(page, name=name).status_code, 422, name)
         for email in ("no", "a@b", "a@example.com, b@example.com", "é@example.com", "a..b@example.com", ".a@example.com"):
             self.assertEqual(self.book(page, email=email).status_code, 422, email)
+        self.assertEqual(scheduling.name_of("علی\u200cرضا"), "علی\u200cرضا")
         self.assertIn("name", self.book(page, name="<").json()["detail"])
         self.assertEqual(self.book(page, name="Dr. J.Núñez-O’Brien evil.com").status_code, 200)
         self.assertEqual(self.up.events["e0"]["title"], "First visit: Dr. J. Núñez-O’Brien evil. com")
@@ -136,7 +137,7 @@ class BookingTests(CalendarCase):
         self.assertEqual(self.visitor.get(f"{page}/times?type=first").json()["times"], [self.ten, self.noon])
         self.assertEqual(self.book(page).status_code, 409)
         self.up.broken = {"error": {"code": "x"}}  # Then nobody knows, so nothing is offered.
-        self.assertEqual((self.book(page, start=self.ten).status_code, self.save().status_code), (502, 502))
+        self.assertEqual((self.book(page, start=self.ten).status_code, self.save().status_code), (502, 409))
 
     def test_a_booking_that_zernio_is_slow_to_confirm(self) -> None:
         page = self.open()
@@ -145,11 +146,33 @@ class BookingTests(CalendarCase):
                 mock.patch.object(scheduling.threading, "Thread"):
             token = self.book(page).json()["token"]
             self.assertEqual(self.visitor.post("/api/visit", json={"token": token}).status_code, 502)
-        self.assertEqual(self.book(page, email="c@example.com").status_code, 409)  # The time stays taken.
+        later = time.time() + 3600
+        with mock.patch.object(scheduling.time, "time", return_value=later), mock.patch.dict(self.up.events, clear=True):
+            self.assertEqual(self.book(page, email="c@example.com").status_code, 409)  # The time stays taken.
+        with mock.patch.object(scheduling.time, "time", return_value=time.time() + 10 * 86400):
+            self.assertEqual(self.visitor.post("/api/visit", json={"token": token}).status_code, 409)  # Too late to add it.
+        with mock.patch.object(scheduling.threading, "Thread") as thread:
+            self.make_app()
+        thread.assert_called_once()  # A restart does not forget it.
         self.up.lose_answers = 0
         self.assertEqual(self.visitor.post("/api/visit", json={"token": token}).json()["start"], self.nine)
         self.assertEqual(len(self.up.events), 1)
         self.assertIn(token, self.up.events["e0"]["description"])
+
+    def test_a_refusal_after_an_unclear_answer_is_not_a_no(self) -> None:
+        page, call = self.open(), Zernio.call
+        for first in (0, 524):
+            answers = [first, 429, 403]
+
+            def unclear(zernio, method, path, **options):
+                if (method, path) != ("POST", "/calendars/events") or not answers:
+                    return call(zernio, method, path, **options)
+                call(zernio, method, path, **options)
+                raise CalendarError(answers.pop(0), "x")
+            with mock.patch("web.server.calendar.Zernio.call", unclear), mock.patch.object(scheduling.time, "sleep"):
+                token = self.book(page, start=self.ten if first else self.nine).json()["token"]
+            self.assertEqual(self.visitor.post("/api/visit", json={"token": token}).status_code, 200)
+        self.assertEqual(len(self.up.events), 2)
 
     def test_connecting_the_calendar_again_keeps_the_bookings(self) -> None:
         token = self.book(self.open()).json()["token"]

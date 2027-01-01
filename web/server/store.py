@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS booking_pages (
   user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, slug TEXT NOT NULL UNIQUE, body BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS bookings (
   id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  starts REAL NOT NULL, ends REAL NOT NULL, changed REAL NOT NULL, body BLOB NOT NULL);
+  starts REAL NOT NULL, ends REAL NOT NULL, changed REAL NOT NULL, pending INTEGER NOT NULL, body BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name));
 CREATE INDEX IF NOT EXISTS access_by_user ON access (user, at);
 """
@@ -294,13 +294,14 @@ class Store:
                   (user, slug, self._seal(f"{user}/booking page", body)))
 
     def add_booking(self, user: str, token: str, starts: float, ends: float, body: dict) -> str:
+        """Pending until change_booking says that it is in the calendar."""
         booking, now = secrets.token_hex(12), time.time()
         with self._lock:
             # A visit that is over is in the calendar and in its note, so this copy has no more use.
             self._run("DELETE FROM bookings WHERE ends < ?", (now - 7 * 24 * 60 * 60,))
             if self._size() > MAX_FILE:
                 raise ValueError("Sevawell has run out of room.")
-            self._run("INSERT INTO bookings VALUES (?, ?, ?, ?, ?, ?, ?)",
+            self._run("INSERT INTO bookings VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
                       (booking, _token_hash(token), user, starts, ends, now, self._seal(f"{user}/booking/{booking}", body)))
         return booking
 
@@ -311,15 +312,20 @@ class Store:
         found = dict(zip(("id", "user", "starts", "ends"), rows[0]))
         return {**found, "body": self._open(f"{found['user']}/booking/{found['id']}", rows[0][4])}
 
-    def change_booking(self, user: str, booking: str, starts: float, ends: float, body: dict) -> None:
-        self._run("UPDATE bookings SET starts=?, ends=?, changed=?, body=? WHERE id=?",
-                  (starts, ends, time.time(), self._seal(f"{user}/booking/{booking}", body), booking))
+    def change_booking(self, user: str, booking: str, starts: float, ends: float, body: dict, pending: bool = False) -> None:
+        self._run("UPDATE bookings SET starts=?, ends=?, changed=?, pending=?, body=? WHERE id=?",
+                  (starts, ends, time.time(), pending, self._seal(f"{user}/booking/{booking}", body), booking))
 
     def delete_booking(self, booking: str) -> None:
         self._run("DELETE FROM bookings WHERE id=?", (booking,))
 
     def just_booked(self, user: str, since: float) -> list[tuple[float, float]]:
-        return self._run("SELECT starts, ends FROM bookings WHERE user=? AND changed > ?", (user, since))
+        """Times that the calendar may not show as busy yet."""
+        return self._run("SELECT starts, ends FROM bookings WHERE user=? AND (changed > ? OR pending)", (user, since))
+
+    def pending_bookings(self) -> list[dict]:
+        rows = self._run("SELECT id, user, body FROM bookings WHERE pending AND starts > ?", (time.time(),))
+        return [self._open(f"{user}/booking/{booking}", body) for booking, user, body in rows]
 
     # Records
 

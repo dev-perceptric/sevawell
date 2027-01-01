@@ -61,7 +61,8 @@ class AccountCase(ServerCase):
 class AccountTests(AccountCase):
     def test_without_a_key_there_are_no_accounts(self) -> None:
         client = self.client(unlock=False)
-        self.assertEqual(client.get("/api/me").json(), {"accounts": False, "codes": False, "owner": False, "user": None, "notes": True, "speech": True})
+        self.assertEqual(client.get("/api/me").json(), {"accounts": False, "codes": False, "owner": False,
+                                                     "calendar": {"on": False, "owner": False}, "user": None, "notes": True, "speech": True})
         self.assertEqual(self.join(client).status_code, 503)
         self.assertEqual(client.get("/api/records/note").status_code, 503)
 

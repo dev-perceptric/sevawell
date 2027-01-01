@@ -20,13 +20,13 @@ async function problem(response) {
   return response.status === 422 ? 'Something in this isn’t filled in the right way.' : 'The server couldn’t do this. Please try again.';
 }
 
-export async function call(path, { method = 'GET', json, body, signal, ask = true, keepalive = false } = {}) {
+export async function call(path, { method = 'GET', json, body, signal, ask = true, keepalive = false, headers } = {}) {
   for (let tries = 0; ; tries += 1) {
     let response;
     try {
       response = await fetch(path, {
         method, signal, keepalive, credentials: 'same-origin',
-        headers: { ...(user && { 'X-Sevawell-User': user }), ...(json !== undefined && { 'Content-Type': 'application/json' }) },
+        headers: { ...(user && { 'X-Sevawell-User': user }), ...(json !== undefined && { 'Content-Type': 'application/json' }), ...headers },
         ...(json !== undefined && { body: JSON.stringify(json) }),
         ...(body !== undefined && { body }),
       });

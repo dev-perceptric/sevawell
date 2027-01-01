@@ -15,7 +15,7 @@ import tempfile
 import time
 from collections import deque
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from typing import AsyncIterator, Awaitable, BinaryIO, Literal, Optional
 
 import anthropic
@@ -28,12 +28,15 @@ from src.templates import CLINICAL_REVIEW_NOTICE, CLINICAL_TEMPLATES, MAX_PROMPT
 from web.server import settings as config
 from web.server.accounts import accounts, signed_in
 from web.server.ask import ask
+from web.server.calendar import Calendars, calendars
 from web.server.claude import ClaudeError
 from web.server.codes import Sender, codes
+from web.server.documents import DocumentError, read_document
+from web.server.followup import write_followup
 from web.server.limits import BodyLimit
 from web.server.live import open_live
 from web.server.notes import write_note
-from web.server.overview import write_overview
+from web.server.overview import TITLE, write_overview
 from web.server.review import check_note
 from web.server.speech import SpeechError, transcribe
 from web.server.store import Store
@@ -54,7 +57,7 @@ HEADERS = {
         "media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; "
         "frame-ancestors 'none'"
     ),
-    "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+    "Permissions-Policy": "microphone=(self), display-capture=(self), camera=(), geolocation=()",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
@@ -96,16 +99,29 @@ class EarlierMessage(BaseModel):
     content: str = Field(min_length=1, max_length=20_000)
 
 
+class Attached(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=400_000)
+    cut: bool = False
+
+
+class FollowUpRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=200_000)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
     history: list[EarlierMessage] = Field(default=[], max_length=20)
-    sessions: list[PastSession] = Field(min_length=1, max_length=20)
+    sessions: list[PastSession] = Field(default=[], max_length=20)
+    attached: list[Attached] = Field(default=[], max_length=5)
     made_up: bool = False
 
     @model_validator(mode="after")
     def not_too_long(self) -> "AskRequest":
         # Every question sends all of these, so this is also its highest price.
-        if sum(len(s.text) for s in self.sessions) > 600_000:
+        if not self.sessions and not self.attached:
+            raise ValueError("There is nothing to look through.")
+        if sum(len(s.text) for s in [*self.sessions, *self.attached]) > 600_000:
             raise ValueError("Choose fewer sessions.")
         return self
 
@@ -152,6 +168,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
                 and hmac.compare_digest(signature, sign(expires)) and int(expires) > time.time())
 
     sender = Sender(settings, store)
+    held = Calendars(settings, store)
 
     def code_matches(code: str) -> bool:
         return bool(settings.passcode) and hmac.compare_digest(code.strip().encode(), settings.passcode.encode())
@@ -243,11 +260,14 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     async def me(request: Request) -> dict:
         """What the app needs before it can start."""
         user = await person(request)
+        owner = bool(user) and await asyncio.to_thread(store.is_owner, user["id"])
         return {
             "accounts": bool(store),
             "codes": sender.on(),
             # Whoever set the server up can turn sign-in codes on from their account page.
-            "owner": bool(user) and not sender.fixed and await asyncio.to_thread(store.is_owner, user["id"]),
+            "owner": owner and not sender.fixed,
+            # And connect Composio there, so that people can see their calendar.
+            "calendar": {"on": held.on(), "owner": owner},
             "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
             "notes": settings.notes_live,
             "speech": settings.speech_live,
@@ -257,8 +277,9 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     async def templates() -> dict:
         return {"templates": list(CLINICAL_TEMPLATES.values()), "notice": CLINICAL_REVIEW_NOTICE}
 
-    app.include_router(accounts(store, code_matches, sender.on))
+    app.include_router(accounts(store, code_matches, sender.on, held.forget))
     app.include_router(codes(sender, store, code_matches))
+    app.include_router(calendars(held, settings, store, code_matches))
 
     @app.post("/api/unlock")
     async def unlock(body: Passcode, request: Request, response: Response) -> dict:
@@ -438,7 +459,8 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         await spend(user, request, settings.notes_live if user else settings.extra_live("ask"), body.made_up)
         sessions = [s.model_dump() for s in body.sessions]
         history = [m.model_dump() for m in body.history]
-        return answer("answer", ask(claude, settings.claude_model, sessions, body.question, history))
+        attached = [d.model_dump() for d in body.attached]
+        return answer("answer", ask(claude, settings.claude_model, sessions, body.question, history, attached))
 
     @app.post("/api/overview")
     async def overview(body: OverviewRequest, request: Request) -> StreamingResponse:
@@ -447,6 +469,37 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             raise HTTPException(401, "Please sign in.")
         await spend(user, request, settings.notes_live, False)
         return answer("overview", write_overview(claude, settings.claude_model, body.transcript, body.own_notes))
+
+    @app.post("/api/title")
+    async def title(body: OverviewRequest, request: Request) -> StreamingResponse:
+        user = await person(request)
+        if not user:
+            raise HTTPException(401, "Please sign in.")
+        await spend(user, request, settings.notes_live, False)
+        return answer("title", write_overview(claude, settings.claude_model, body.transcript, body.own_notes, TITLE))
+
+    @app.post("/api/followup")
+    async def followup(body: FollowUpRequest, request: Request) -> StreamingResponse:
+        user = await person(request)
+        if not user:
+            raise HTTPException(401, "Please sign in.")
+        await spend(user, request, settings.notes_live, False)
+        return answer("email", write_followup(claude, settings.claude_model, body.note))
+
+    @app.post("/api/document")
+    async def document(request: Request) -> dict:
+        """Only reads the file. The page saves its text, encrypted, with the chat it belongs to."""
+        user = await person(request)
+        if not user:
+            raise HTTPException(401, "Please sign in.")
+        # In a header, because addresses end up in the logs of whatever stands in front of this server.
+        name = unquote(request.headers.get("x-sevawell-file", ""))[:255]
+        if await asyncio.to_thread(store.take, {f"documents {user['email']}": 100}):
+            raise HTTPException(429, "You’ve reached today’s limit. It starts again at midnight UTC.")
+        try:
+            return await asyncio.to_thread(read_document, name, await request.body())
+        except DocumentError as error:
+            raise HTTPException(422, str(error)) from error
 
     @app.post("/api/live")
     async def live(body: LiveRequest, request: Request) -> dict:

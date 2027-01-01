@@ -32,6 +32,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { MeetingsShell } from '@/components/MeetingsShell';
 import { SpeakerReviewPanel } from '@/components/SpeakerReviewPanel';
+import { WebFollowUp } from '@/components/WebFollowUp';
+import { WebSpeakerNames } from '@/components/WebSpeakerNames';
+import { webAccount } from '@/lib/web';
 import { SuggestedActions } from '@/components/actions/SuggestedActions';
 import { ObsidianNotice } from '@/components/ObsidianNotice';
 import {
@@ -103,7 +106,7 @@ import { actionsKeys, useActionsOverview } from '@/hooks/useActions';
 import { actionErrorMessage } from '@/lib/actionErrors';
 import { BRAND_LOGOS, MULTICOLOR_LOGOS } from '@/routes/connect/brandLogos';
 import { ResultError, unwrap } from '@/lib/result';
-import { cn, isWeb } from '@/lib/utils';
+import { cn, isWeb, isWebDemo } from '@/lib/utils';
 import { navigate, setNavigationGuard } from '@/lib/router';
 import { NoteMarkdown, ReportProperties, splitFrontmatter, stripReasoning } from '@/lib/markdown';
 import {
@@ -1209,6 +1212,7 @@ function DetailContent({
   const onMyNotesUnsaved = React.useCallback((unsaved: boolean) => {
     myNotesUnsaved.current = unsaved;
   }, []);
+  const [followUpOpen, setFollowUpOpen] = React.useState(false);
   const [sendingTo, setSendingTo] = React.useState<string | null>(null);
   const [sentTo, setSentTo] = React.useState<{ key: string; outcome: 'sent' | 'review' } | null>(null);
   const sendToApp = async (
@@ -1647,6 +1651,24 @@ function DetailContent({
                   <Download className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
                   {t('meeting.saveTranscriptAs')}
                 </button>
+                {webAccount() && (
+                  <>
+                  <MenuDivider />
+                  <button
+                    type="button"
+                    className={MENU_ENTRY_CLASS}
+                    style={{ color: 'var(--fg-1)' }}
+                    onClick={() => {
+                      setShareOpen(false);
+                      setFollowUpOpen(true);
+                    }}
+                    disabled={!canExportNotesPdf || notesExportBlocked}
+                  >
+                    <Mail className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
+                    {t('web.followUp.action')}
+                  </button>
+                  </>
+                )}
                 {/* Send to: everywhere the note can go from here. The native
                     share sheet (macOS only, and rendered only when the main
                     process says a sheet exists) is where Slack, Mail and
@@ -1832,7 +1854,7 @@ function DetailContent({
                   <FolderIcon className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
                   {t('meeting.viewContainingFolder')}
                 </button>
-                {!isWeb && <button
+                {!isWebDemo && <button
                   type="button"
                   className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-[color:var(--surface-hover)] disabled:opacity-50"
                   style={{ color: 'var(--fg-1)' }}
@@ -2186,6 +2208,7 @@ function DetailContent({
               )}
             </section>
           )}
+          <WebSpeakerNames summaryFile={summaryFile} transcript={meeting.diarised_text ?? ''} waiting={backgroundWriterActive || streamPhase !== 'idle'} />
           {lockedHint && streamPhase === 'idle' && (
             <p
               className="text-[13px] leading-[1.5]"
@@ -2426,6 +2449,8 @@ function DetailContent({
           onUnsaved={onMyNotesUnsaved}
         />
       )}
+
+      <WebFollowUp summaryFile={followUpOpen ? summaryFile : null} onClose={() => setFollowUpOpen(false)} />
 
       <Dialog open={unshareOpen} onOpenChange={setUnshareOpen}>
         <DialogContent className="max-w-sm">

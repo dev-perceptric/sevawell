@@ -242,6 +242,7 @@ class Store:
         with self._lock:
             self._run("DELETE FROM users WHERE id=?", (user,))
             self._run("DELETE FROM access WHERE user=?", (user,))
+            self.set_secret(f"calendar {user}", "")
             # Without this, deleted notes would wait in the write-ahead file.
             self._run("PRAGMA wal_checkpoint(TRUNCATE)")
 

@@ -3,7 +3,7 @@
 import json
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 
 NOTE = ("## Subjective\n\n- Practice on **four** nights.\n\n## Objective\n\n- /r/ in words: 16/20\n"
         "  - Model on the first few\n\n## Assessment\n\nNot documented\n\n## Plan\n\n1. Same cards")
@@ -28,7 +28,62 @@ class Upstream:
         self.emails: list[dict] = []
         self.email_status = 202
         self.email_answer: dict = {"workflows": 1, "emails": [{"id": "e1", "status": "queued"}]}
+        # Composio, which holds people's calendar sign-ins.
+        self.setups: list[dict] = []
+        self.linked: dict[str, dict] = {}  # connected accounts, by id
+        self.links: list[dict] = []
+        self.reads: list[dict] = []
+        self.calendar_status = 200
+        self.visits: dict = {"items": []}
         app = self.app
+
+        def composio(request: Request):
+            return None if request.headers.get("x-api-key") == "composio-key" else JSONResponse(
+                {"error": {"slug": "Auth_Invalid", "message": "secret detail"}}, 401)
+
+        @app.get("/api/v3/auth_configs")
+        async def find_setups(request: Request, toolkit_slug: str):
+            return composio(request) or {"items": [s for s in self.setups if s["toolkit"] == toolkit_slug]}
+
+        @app.post("/api/v3/auth_configs")
+        async def make_setup(request: Request):
+            body = await request.json()
+            setup = {"id": f"ac_{len(self.setups)}", "name": body["auth_config"]["name"], "toolkit": body["toolkit"]["slug"],
+                     "scopes": body["auth_config"]["credentials"]["scopes"], "status": "ENABLED"}
+            self.setups.append(setup)
+            return composio(request) or JSONResponse({"auth_config": setup}, 201)
+
+        @app.post("/api/v3/connected_accounts/link")
+        async def link(request: Request):
+            body = await request.json()
+            account = f"ca_{len(self.links)}"
+            self.links.append(body)
+            self.linked[account] = {"id": account, "status": "INITIATED", "user": body["user_id"]}
+            return composio(request) or JSONResponse(
+                {"redirect_url": f"{request.base_url}consent/{account}", "connected_account_id": account}, 201)
+
+        @app.get("/consent/{account}")
+        async def consent(account: str):
+            """What Google and the person do together, in one step."""
+            self.linked[account]["status"] = "ACTIVE"
+            return RedirectResponse(f"{self.links[int(account[3:])]['callback_url']}&status=success&connected_account_id={account}", 303)
+
+        @app.get("/api/v3/connected_accounts/{account}")
+        async def linked(account: str):
+            return self.linked.get(account) or JSONResponse({"error": {"slug": "NotFound"}}, 404)
+
+        @app.delete("/api/v3/connected_accounts/{account}")
+        async def unlink(account: str):
+            return {"success": True} if self.linked.pop(account, None) else JSONResponse({"error": {"slug": "NotFound"}}, 404)
+
+        @app.post("/api/v3/tools/execute/proxy")
+        async def proxy(request: Request):
+            body = await request.json()
+            self.reads.append(body)
+            account = self.linked.get(body["connected_account_id"])
+            if not account or account["user"] != body["user_id"]:
+                return JSONResponse({"error": {"slug": "NotFound"}}, 404)
+            return {"status": self.calendar_status, "data": self.visits if self.calendar_status == 200 else {"error": "x"}}
 
         @app.post("/v2/upload")
         async def upload(request: Request):

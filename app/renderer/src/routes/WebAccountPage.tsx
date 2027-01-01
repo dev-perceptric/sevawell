@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { t } from '@/i18n';
+import { useGoogleCalendarAuth, useOutlookCalendarAuth } from '@/hooks/useCalendarEvents';
 import { webAccount, type WebAccount } from '@/lib/web';
 
 /** Settings for somebody who uses Sevawell in a browser. The desktop app's are about a computer. */
@@ -25,6 +26,10 @@ export function WebAccountPage() {
           <Connection on={speech} name={t('web.account.speech')} body={speech ? t('web.account.speechOn') : t('web.account.speechOff')} />
           <Connection on={notes} name={t('web.account.notes')} body={notes ? t('web.account.notesOn') : t('web.account.notesOff')} />
         </Section>
+
+        {account.me.calendar.on && <Section title={t('web.calendar.title')} body={t('web.calendar.body')}><Calendars /></Section>}
+
+        {account.me.calendar.owner && <Section title={t('web.calendarKey.title')} body={account.me.calendar.on ? t('web.calendarKey.on') : t('web.calendarKey.body')}><CalendarKey account={account} /></Section>}
 
         {account.me.owner && <Section title={t('web.owner.title')} body={account.me.codes ? t('web.owner.on') : t('web.owner.body')}><CodesKey account={account} /></Section>}
 
@@ -142,6 +147,57 @@ function CodesKey({ account }: { account: WebAccount }) {
         <Button type="submit" size="sm" disabled={action.working}>{t('web.owner.turnOn')}</Button>
         <Button type="button" variant="outline" size="sm" disabled={action.working} onClick={() => setStep('key')}>{t('web.owner.again')}</Button>
       </div>
+      <Problem>{action.error}</Problem>
+    </form>
+  );
+}
+
+function Calendars() {
+  return (
+    <>
+      <CalendarRow name={t('web.calendar.google')} auth={useGoogleCalendarAuth()} />
+      <CalendarRow name={t('web.calendar.outlook')} auth={useOutlookCalendarAuth()} />
+    </>
+  );
+}
+
+function CalendarRow({ name, auth }: { name: string; auth: ReturnType<typeof useGoogleCalendarAuth> }) {
+  const on = auth.status.data?.connected === true;
+  const problem = [auth.connect.error, auth.disconnect.error, auth.status.error].map((e) => e?.message).find((m) => m && m !== 'Cancelled');
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[14px]" style={{ color: 'var(--fg-1)' }}>{on ? t('web.calendar.connected', { name }) : name}</p>
+        {auth.connect.isPending ? (
+          <Button variant="outline" size="sm" onClick={() => auth.cancel.mutate()}>{t('web.calendar.cancel', { name })}</Button>
+        ) : on ? (
+          <Button variant="outline" size="sm" disabled={auth.disconnect.isPending} onClick={() => auth.disconnect.mutate()}>{t('web.calendar.disconnect', { name })}</Button>
+        ) : (
+          <Button variant="outline" size="sm" disabled={auth.status.isPending} onClick={() => auth.connect.mutate()}>{t('web.calendar.connect', { name })}</Button>
+        )}
+      </div>
+      <Problem>{problem ?? ''}</Problem>
+    </div>
+  );
+}
+
+/** The owner connects Composio here, so the server never has to be opened for it. */
+function CalendarKey({ account }: { account: WebAccount }) {
+  const action = useAction();
+  const [open, setOpen] = React.useState(false);
+  if (!open) return <div><Button variant="outline" size="sm" onClick={() => setOpen(true)}>{account.me.calendar.on ? t('web.calendarKey.change') : t('web.calendarKey.start')}</Button></div>;
+  return (
+    <form
+      className="grid max-w-[340px] gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        if (await action.run(() => account.useCalendarKey(String(data.get('key')), String(data.get('invite'))))) location.reload();
+      }}
+    >
+      <Field label={t('web.calendarKey.key')}><Input name="key" type="password" autoComplete="off" autoFocus required /></Field>
+      <Field label={t('web.owner.invite')}><Input name="invite" type="password" autoComplete="off" required /></Field>
+      <div><Button type="submit" size="sm" disabled={action.working}>{t('web.owner.turnOn')}</Button></div>
       <Problem>{action.error}</Problem>
     </form>
   );

@@ -10,6 +10,15 @@ import '@fontsource-variable/hanken-grotesk';
 import '@/globals.css';
 
 async function start() {
+  const state = new URLSearchParams(location.search).get('calendar');
+  if (state) {
+    // Out of the address, so that going back or reloading does not use the link twice.
+    history.replaceState(null, '', location.pathname);
+    const [{ CalendarDone }, { applyInitialTheme }] = await Promise.all([import('@/routes/WebCalendarDone'), import('@/hooks/useTheme')]);
+    applyInitialTheme();
+    ReactDOM.createRoot(document.getElementById('root')!).render(<CalendarDone state={state} />);
+    return;
+  }
   const what = await whatIsThis().catch(() => 'unreachable' as const);
   if (what === 'demo' || what === 'account') {
     open(what);

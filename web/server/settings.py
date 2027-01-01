@@ -35,6 +35,10 @@ class Settings:
     # Without a key, people use the invite code and a password.
     claritia_key: str = ""
     claritia_url: str = "https://app.tryclaritia.com"
+    # Composio reads calendars. The owner enters its key on their account page (calendar.py). Its free plan
+    # allows 20,000 requests a month.
+    composio_url: str = "https://backend.composio.dev"
+    calendar_daily_limit: int = 600
     # Where accounts and notes are saved, and the key they are encrypted with.
     data_dir: str = ""
     data_key: str = ""
@@ -81,6 +85,8 @@ def from_env() -> Settings:
         data_key=get("SEVAWELL_DATA_KEY"),
         claritia_key=get("CLARITIA_API_KEY"),
         claritia_url=get("CLARITIA_BASE_URL", Settings.claritia_url).rstrip("/"),
+        composio_url=get("COMPOSIO_BASE_URL", Settings.composio_url).rstrip("/"),
+        calendar_daily_limit=int(get("SEVAWELL_CALENDAR_DAILY_LIMIT", str(Settings.calendar_daily_limit))),
         total_daily_limit=int(get("SEVAWELL_TOTAL_DAILY_LIMIT", str(Settings.total_daily_limit))),
         account_daily_limit=int(get("SEVAWELL_ACCOUNT_DAILY_LIMIT", str(Settings.account_daily_limit))),
         daily_limit=int(get("SEVAWELL_DAILY_LIMIT", str(Settings.daily_limit))),

@@ -9,14 +9,27 @@ import { updateReportInSidecar } from '../../report-body.js';
 import { notify } from '../notice.js';
 import { download, printNote } from '../print.js';
 import { actAs, get, job, send, whenSignedOut } from './api.js';
+import { calendar as makeCalendar } from './calendar.js';
+import { documents as makeDocuments, held as heldBy } from './documents.js';
 import { formats as makeFormats } from './formats.js';
+import { fromFile, toFile } from './notefile.js';
 import { records } from './records.js';
-import { idOf, visits as makeVisits, words } from './visits.js';
+import { nameSpeakers, speakersIn } from './speakers.js';
+import { fileOf, idOf, visits as makeVisits, words } from './visits.js';
 
 const UNDO = 8000;
 const IDLE = 30 * 60 * 1000;
 const EDITABLE = ['summary', 'participants', 'key_points', 'action_items', 'discussion_areas'];
-const NOT_HERE = 'This isn’t available in the web app.';
+
+/** Asks for files. Resolves with none when the person changes their mind. */
+function choose(accept, multiple = false) {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept, multiple });
+    input.onchange = () => resolve([...input.files]);
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}
 
 export function openAccount(me) {
   actAs(me.user.id);
@@ -24,6 +37,9 @@ export function openAccount(me) {
   const docs = records('doc');
   const formats = makeFormats(docs);
   const visits = makeVisits({ notes, formats, broadcast, notify, can: () => me });
+  const calendar = makeCalendar({ broadcast });
+  const files = makeDocuments(docs);
+  let callNext = false; // the next recording is of a video call
   const leaving = new Map(); // id → a deleted note that can still come back
   const chats = new Set(); // chats this window has seen, so one that is missing was deleted here
   const asking = new Map(); // a question's id → how to stop it
@@ -43,7 +59,6 @@ export function openAccount(me) {
       });
     }
   };
-  const refuse = (message) => async () => { throw new Error(message); };
 
   // Notes
 
@@ -120,7 +135,10 @@ export function openAccount(me) {
       broadcast('processing-complete', { success: true, summaryFile: file, sessionName: name, message: '', notesGenerated: true });
       return { message: 'Done' };
     },
-    'regen-meeting-title': refuse(NOT_HERE),
+    'regen-meeting-title': async (file) => {
+      if (!me.notes) throw new Error('Writing titles isn’t connected yet. Add the Anthropic key on your server to turn it on.');
+      await visits.retitle(idOf(file));
+    },
     'generate-report-meeting': async (file, templateId) => {
       const sessionName = (await notes.read(idOf(file)))?.session_info.name;
       try {
@@ -158,25 +176,44 @@ export function openAccount(me) {
     },
     'export-note-pdf': async (filename, html) => { await printNote(html, filename); },
     'export-transcript': async (filename, text) => { download(filename, text); },
-    'export-meeting-package': refuse(NOT_HERE),
-    'import-meeting-package': refuse(NOT_HERE),
+    'export-meeting-package': async (file) => {
+      const note = await notes.read(idOf(file));
+      if (!note) throw new Error('This note isn’t here any more.');
+      const saved = toFile(note);
+      download(saved.filename, saved.text, 'application/json');
+    },
+    'import-meeting-package': async (path) => {
+      const file = path ? visits.take(path) : (await choose('.sevawell'))[0];
+      if (!file) return { cancelled: true };
+      const id = visits.newId();
+      const note = await fromFile(file, { id, summaryFile: fileOf(id) });
+      await notes.change(id, (body) => { Object.assign(body, note); }, {});
+      broadcast('meeting-transfer-imported', { summaryFile: fileOf(id) });
+      return {};
+    },
   });
 
   // Recording
 
   ours({
-    'start-recording-ui': (name, _trigger, appendTo) => visits.start(String(name ?? '').trim() || 'Note', appendTo),
+    // Nothing is waited for before visits.start: a browser only shares a tab straight after a click.
+    'start-recording-ui': (name, _trigger, appendTo) => {
+      const call = callNext;
+      callNext = false;
+      return visits.start(String(name ?? '').trim() || 'Note', appendTo, call);
+    },
     'stop-recording-ui': () => visits.stop(),
     'pause-recording-ui': async () => visits.pause(),
     'resume-recording-ui': async () => visits.resume(),
     'get-queue-status': async () => visits.queue(),
     'get-live-transcript-state': async () => visits.preview(),
-    'select-audio-file': () => new Promise((resolve, reject) => {
-      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/*,video/mp4,video/quicktime,.m4a,.caf,.aiff,.flac' });
-      input.onchange = () => (input.files[0] ? resolve({ filePath: visits.hold(input.files[0]) }) : reject(new Error('Nothing chosen')));
-      input.oncancel = () => reject(new Error('Nothing chosen'));
-      input.click();
-    }),
+    // A page can't listen for keys while another window is in front.
+    'get-record-hotkey': async () => ({ enabled: false, registered: false, accelerator: '' }),
+    'select-audio-file': async () => {
+      const [file] = await choose('audio/*,video/mp4,video/quicktime,.m4a,.caf,.aiff,.flac');
+      if (!file) throw new Error('Nothing chosen');
+      return { filePath: visits.hold(file) };
+    },
     'process-recording': async (path, name) => {
       try {
         await visits.bring(path, name);
@@ -236,14 +273,20 @@ export function openAccount(me) {
     // The interface sends every chat it knows. Another window may have added some, or gone on with one.
     'save-chat-sessions': async (data) => {
       const here = new Set(data.sessions.map((chat) => chat.id));
+      let gone = [];
+      await files.keep(data.sessions);
       await docs.change('chats', (body) => {
+        const before = heldBy(body.sessions);
         const saved = new Map((body.sessions ?? []).map((chat) => [chat.id, chat]));
         body.sessions = [
           ...data.sessions.map((chat) => (saved.get(chat.id)?.updatedAt > chat.updatedAt ? saved.get(chat.id) : chat)),
           ...[...saved.values()].filter((chat) => !here.has(chat.id) && !chats.has(chat.id)),
         ];
+        const after = heldBy(body.sessions);
+        gone = [...before].filter((id) => !after.has(id));
       }, {});
       for (const id of here) chats.add(id);
+      await files.drop(gone);
     },
     // So the interface says that text goes to a cloud service, which is true here.
     'get-ai-provider': async () => ({ ai_provider: 'cloud', cloud_provider: 'anthropic', cloud_api_key_set: true, cloud_api_url: '', cloud_model: '', model: '', remote_ollama_url: '' }),
@@ -254,11 +297,34 @@ export function openAccount(me) {
     },
     'show-transcript-ready-notification': async ({ title, summaryFile }) => notify(`The transcript of ${title} is ready. Open it.`, () => broadcast('navigate-to-meeting', { summaryFile })),
   });
-  const noDocuments = async () => {
-    notify('The web app can’t read your own documents yet. You can ask about your notes here.');
-    return { cancelled: true, attachments: [], errors: [] };
-  };
-  ours({ 'chat-attachment-pick': noDocuments, 'chat-attachment-add': noDocuments });
+  ours({
+    'chat-attachment-pick': async (room) => {
+      const chosen = await choose('.pdf,.docx,.txt,.md,.csv', true);
+      const most = Math.min(Number.isInteger(room) && room > 0 ? room : 5, 5);
+      const result = await files.addAll(chosen.slice(0, most));
+      if (chosen.length > most) result.errors.push({ name: '', code: 'too-many', error: '' });
+      return { cancelled: !chosen.length, ...result };
+    },
+    'chat-attachment-add': async (paths) => files.addAll(paths.map((path) => visits.take(path)).filter(Boolean).slice(0, 5)),
+    'chat-attachment-remove': async (id) => ({ removed: files.forget(id) }),
+    'chat-attachment-read': async (id) => {
+      const text = await files.text(id);
+      if (text === null) throw new Error('This document isn’t here any more.');
+      return { text };
+    },
+  });
+
+  // Calendar. Without a key on the server there is nothing to connect, so the home page doesn't offer it.
+
+  ours({ 'get-calendar-events': async () => (me.calendar.on ? calendar.events() : { events: [] }) });
+  for (const provider of ['google', 'outlook']) {
+    ours({
+      [`${provider}-auth-start`]: () => calendar.connect(provider),
+      [`${provider}-auth-cancel`]: () => calendar.cancel(provider),
+      [`${provider}-auth-status`]: async () => (me.calendar.on ? calendar.status(provider) : { connected: false }),
+      [`${provider}-auth-disconnect`]: () => calendar.disconnect(provider),
+    });
+  }
 
   // Questions
 
@@ -284,7 +350,7 @@ export function openAccount(me) {
     };
     return all.map((note, i) => ({ note, i, s: score(note) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 20).map((x) => x.note);
   }
-  async function material({ scope, file, folder, question }) {
+  async function material({ scope, file, folder, question, alone }) {
     if (scope === 'live') {
       const now = visits.soFar();
       if (!now?.text) throw new Error('Nothing has been written down yet. Try again in a moment.');
@@ -297,16 +363,28 @@ export function openAccount(me) {
       chosen = closest(folder ? all.filter((n) => n.folders?.includes(folder)) : all, question);
     }
     const sessions = chosen.map((n) => ({ title: n.session_info.name.slice(0, 200) || 'Visit', date: dayOf(n), text: asText(n, chosen.length === 1) })).filter((s) => s.text.trim());
+    if (!sessions.length && alone) return [];
     if (!sessions.length) throw new Error(folder ? 'There are no notes in this folder yet.' : 'There are no notes to look through yet. Record a visit first.');
     return sessions;
   }
-  function written(parts, sessions) {
+  /** The server takes 600,000 letters. Documents get at least half, because somebody chose them. */
+  function fitting(sessions) {
+    let room = 300_000;
+    return sessions.map((s) => {
+      const text = s.text.slice(0, room);
+      room -= text.length;
+      return { ...s, text };
+    }).filter((s) => s.text);
+  }
+  function written(parts, sessions, attached) {
+    const sources = [...sessions.map((s) => `${s.title}, ${s.date}`), ...attached.map((d) => d.title)];
     const text = parts.map((p) => p.text).join('');
     const quotes = new Map(parts.flatMap((p) => p.quotes).map((q) => [q.text, q]));
     const shown = [...quotes.values()].slice(0, 5);
     if (!shown.length) return text;
-    const from = (q) => (sessions.length > 1 ? ` (${sessions[q.session]?.title}, ${sessions[q.session]?.date})` : '');
-    return `${text}\n\n**From your notes**\n\n${shown.map((q) => `> ${q.text.replace(/\s*\n+\s*/g, ' ')}${from(q)}`).join('\n\n')}`;
+    const from = (q) => (sources.length > 1 ? ` (${sources[q.session]})` : '');
+    const title = !attached.length ? 'From your notes' : sessions.length ? 'From your notes and documents' : 'From your documents';
+    return `${text}\n\n**${title}**\n\n${shown.map((q) => `> ${q.text.replace(/\s*\n+\s*/g, ' ')}${from(q)}`).join('\n\n')}`;
   }
   async function ask(queryId, request) {
     const stop = new AbortController();
@@ -314,11 +392,14 @@ export function openAccount(me) {
     const question = String(request.question ?? '').slice(0, 2000);
     try {
       if (!me.notes) throw new Error('Answers aren’t connected yet. Add the Anthropic key on your server to turn them on.');
-      const sessions = await material({ ...request, question });
+      const chosen = (request.attachments ?? []).slice(0, 5);
+      const all = await material({ ...request, question, alone: chosen.length > 0 });
+      const sessions = chosen.length ? fitting(all) : all;
+      const attached = await files.forQuestion(chosen, 600_000 - sessions.reduce((n, s) => n + s.text.length, 0));
       const history = (request.history ?? []).filter((m) => m.content?.trim()).slice(-20).map((m) => ({ role: m.role, content: m.content.slice(0, 20_000) }));
-      const { answer } = await job('/api/ask', { json: { question, sessions, history }, signal: stop.signal });
+      const { answer } = await job('/api/ask', { json: { question, sessions, attached, history }, signal: stop.signal });
       if (stop.signal.aborted) return;
-      broadcast('query-chunk', { queryId, chunk: written(answer, sessions) });
+      broadcast('query-chunk', { queryId, chunk: written(answer, sessions, attached) });
       broadcast('query-done', { queryId, success: true });
     } catch (error) {
       if (!stop.signal.aborted) broadcast('query-done', { queryId, success: false, error: visits.failure(error) });
@@ -365,7 +446,7 @@ export function openAccount(me) {
     if (ending) void endSession().then(() => { ending = false; }, () => {});
   }, 20_000);
   // The server forgets a sign-in after an hour without requests, and a recording makes none.
-  setInterval(() => { if (visits.busy) void get('/api/records/doc').catch(() => {}); }, 5 * 60 * 1000);
+  setInterval(() => { if (visits.busy) void get('/api/account/access').catch(() => {}); }, 5 * 60 * 1000);
 
   window.addEventListener('beforeunload', (event) => { if (visits.unsaved) event.preventDefault(); });
   window.addEventListener('pagehide', () => { for (const id of [...leaving.keys()]) void commit(id, { keepalive: true, ask: false }).catch(() => {}); });
@@ -385,6 +466,23 @@ export function openAccount(me) {
     changePassword: (current, password) => send('POST', '/api/account/password', { current, password }),
     tryCodesKey: (key, invite) => send('POST', '/api/codes-key', { key, invite }),
     useCodesKey: (code) => send('POST', '/api/codes-key/check', { code }),
+    useCalendarKey: (key, invite) => send('POST', '/api/calendar-key', { key, invite }),
+    canRecordCalls: Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent),
+    /** Says that the recording which starts next is of a video call. */
+    recordCallNext() { callNext = true; },
+    speakersIn: (note) => speakersIn(note.diarised_text),
+    async nameSpeakers(file, names) {
+      const id = idOf(file);
+      if (visits.working(id)) throw new Error('This note is still being written. Try again once it’s done.');
+      await notes.change(id, (note) => nameSpeakers(note, names));
+    },
+    /** A draft for the patient. What the clinician typed for themselves stays out of it. */
+    async followUp(file) {
+      if (!me.notes) throw new Error('Drafts aren’t connected yet. Add the Anthropic key on your server to turn them on.');
+      const note = await notes.read(idOf(file));
+      if (!note?.summary && !note?.reports?.length) throw new Error('This note has no summary yet. Write the notes first, then try again.');
+      return (await job('/api/followup', { json: { note: asText({ ...note, user_notes: '' }, false) } })).email;
+    },
     async deleteAccount(proof) {
       await send('POST', '/api/account/delete', me.codes ? { email: proof } : { password: proof });
       location.assign('/');

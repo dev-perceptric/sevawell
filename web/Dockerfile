@@ -20,7 +20,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY web/requirements.txt web/requirements.txt
 RUN pip install --no-cache-dir -r web/requirements.txt
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
-COPY src/__init__.py src/templates.py src/
+COPY src/__init__.py src/templates.py src/attachments.py src/
 COPY web/__init__.py web/
 COPY web/server web/server
 COPY web/quality web/quality

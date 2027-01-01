@@ -28,14 +28,17 @@ SCHEMA = {
 }
 
 
-async def write_overview(client: anthropic.AsyncAnthropic, model: str, transcript: str, own_notes: str = "") -> dict:
+TITLE = {"type": "object", "properties": {"title": SCHEMA["properties"]["title"]}, "required": ["title"], "additionalProperties": False}
+
+
+async def write_overview(client: anthropic.AsyncAnthropic, model: str, transcript: str, own_notes: str = "", schema: dict = SCHEMA) -> dict:
     with plain_errors():
         async with client.messages.stream(
             model=model,
             max_tokens=16000,
             system=SYSTEM,
             thinking={"type": "adaptive"},
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
             messages=[{"role": "user", "content": session_text(transcript, own_notes)}],
         ) as stream:
             message = await stream.get_final_message()

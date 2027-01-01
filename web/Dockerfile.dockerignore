@@ -3,6 +3,7 @@
 !THIRD_PARTY_NOTICES.md
 !src/__init__.py
 !src/templates.py
+!src/attachments.py
 !web
 !app
 app/assets

@@ -1,4 +1,4 @@
-/** One recording from this device's microphone. The sound stays in memory until it is sent. */
+/** One recording from this device's microphone, and from a video call in another tab if that is asked for. The sound stays in memory until it is sent. */
 
 const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
@@ -9,17 +9,57 @@ export function microphoneProblem(error) {
   return 'The microphone couldn’t be started. Close other apps that use it, then try again.';
 }
 
-export async function record({ onSound, onLost }) {
+/** The sound of the tab that holds the call. Browsers only share it together with the picture, which nobody looks at. */
+async function callSound() {
+  let shared;
+  try {
+    shared = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 1 }, audio: { suppressLocalAudioPlayback: false }, systemAudio: 'include', selfBrowserSurface: 'exclude',
+    });
+  } catch {
+    throw new CallProblem('The recording didn’t start, because no tab was shared. Choose the tab with your call, then press Share.');
+  }
+  for (const track of shared.getVideoTracks()) track.enabled = false;
+  if (!shared.getAudioTracks().length) {
+    shared.getTracks().forEach((track) => track.stop());
+    throw new CallProblem('The call’s sound wasn’t shared. Use Chrome or Edge, choose the tab with your call, and turn on “Also share tab audio”.');
+  }
+  return shared;
+}
+
+export class CallProblem extends Error {}
+
+export async function record({ onSound, onLost, call = false, onCallLost = () => {} }) {
   if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('unsupported');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } });
+  // First, because a browser only asks for this straight after a click.
+  const shared = call ? await callSound() : null;
+  let microphone;
+  try {
+    // In a call, the other person also comes out of the speakers, and would be heard twice.
+    microphone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: call, noiseSuppression: true } });
+  } catch (error) {
+    shared?.getTracks().forEach((track) => track.stop());
+    throw error;
+  }
+  const context = new AudioContext();
+  let source = context.createMediaStreamSource(microphone);
+  let stream = microphone;
+  if (shared) {
+    const both = new GainNode(context, { channelCount: 1, channelCountMode: 'explicit' });
+    source.connect(both);
+    context.createMediaStreamSource(new MediaStream(shared.getAudioTracks())).connect(both);
+    const mixed = context.createMediaStreamDestination();
+    both.connect(mixed);
+    source = both;
+    stream = mixed.stream;
+    await context.resume(); // A context that sleeps would record silence.
+  }
   const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   const media = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 48_000 });
   const chunks = [];
   media.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
   const finished = new Promise((resolve) => { media.onstop = resolve; });
 
-  const context = new AudioContext();
-  const source = context.createMediaStreamSource(stream);
   const analyser = context.createAnalyser();
   source.connect(analyser);
   const samples = new Uint8Array(analyser.fftSize);
@@ -47,7 +87,8 @@ export async function record({ onSound, onLost }) {
   stayAwake();
 
   let stopping = false;
-  stream.getAudioTracks()[0].addEventListener('ended', () => { if (!stopping) onLost(); });
+  microphone.getAudioTracks()[0].addEventListener('ended', () => { if (!stopping) onLost(); });
+  shared?.getAudioTracks()[0].addEventListener('ended', () => { if (!stopping) onCallLost(); });
   media.start(1000);
 
   let before = 0;
@@ -84,7 +125,7 @@ export async function record({ onSound, onLost }) {
       document.removeEventListener('visibilitychange', stayAwake);
       void awake?.release();
       void context.close();
-      stream.getTracks().forEach((track) => track.stop());
+      for (const track of [...microphone.getTracks(), ...(shared?.getTracks() ?? [])]) track.stop();
       return new Blob(chunks, { type: media.mimeType });
     },
   };

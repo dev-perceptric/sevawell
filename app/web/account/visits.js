@@ -4,7 +4,7 @@
  */
 import { ApiError, job, sendSound } from './api.js';
 import { live } from './live.js';
-import { microphoneProblem, record } from './recorder.js';
+import { CallProblem, microphoneProblem, record } from './recorder.js';
 
 const STALE = 2 * 60 * 1000;
 const newId = () => `n-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
@@ -171,7 +171,7 @@ export function visits({ notes, formats, broadcast, notify, can }) {
     };
   }
 
-  async function start(name, appendTo) {
+  async function start(name, appendTo, call = false) {
     if (run) throw new Error('A recording is already going on.');
     const before = appendTo && idOf(appendTo);
     if (kept.has(before) || jobs.has(before)) {
@@ -185,11 +185,13 @@ export function visits({ notes, formats, broadcast, notify, can }) {
       if (appendTo && !(await notes.read(idOf(appendTo)))) throw new Error('That note isn’t here any more.');
       try {
         current.sound = await record({
+          call,
+          onCallLost: () => notify('The call’s sound has stopped. Your microphone is still recording.'),
           onSound: (part) => current.preview?.sound(part),
           onLost: () => notify('The microphone was disconnected. Press Stop to keep what was recorded.'),
         });
       } catch (error) {
-        throw new Error(microphoneProblem(error));
+        throw error instanceof CallProblem ? error : new Error(microphoneProblem(error));
       }
     } catch (error) {
       if (run === current) run = null;
@@ -303,6 +305,13 @@ export function visits({ notes, formats, broadcast, notify, can }) {
   }
   const recent = new Map(); // name → a stopped recording whose typed notes may still arrive
 
+  /** A new title for a note, from what is in it. */
+  async function retitle(id) {
+    const { title } = await job('/api/title', { json: material(await notes.read(id)) });
+    if (!title.title.trim()) throw new Error('No title came back. Please try again.');
+    await notes.change(id, (body) => { body.session_info.name = title.title.trim(); });
+  }
+
   async function bring(file, name) {
     const id = newId();
     const title = name.trim() || 'Imported recording';
@@ -329,7 +338,8 @@ export function visits({ notes, formats, broadcast, notify, can }) {
     get recording() { return Boolean(run); },
     get unsaved() { return Boolean(run) || stopping > 0 || jobs.size > 0 || kept.size > 0; },
     level: () => run?.sound?.level() ?? 0,
-    start, stop, honest, report,
+    start, stop, honest, report, retitle, newId,
+    working: (id) => jobs.has(id) || kept.has(id),
     pause: () => run?.sound?.pause(),
     resume: () => run?.sound?.resume(),
     typed(name, text) {
@@ -357,9 +367,13 @@ export function visits({ notes, formats, broadcast, notify, can }) {
       picked.set(path, file);
       return path;
     },
-    async bring(path, name) {
+    take(path) {
       const file = picked.get(path);
       picked.delete(path);
+      return file;
+    },
+    async bring(path, name) {
+      const file = this.take(path);
       if (!file) throw new Error('Choose the file again, please.');
       if (!can().speech) throw new Error('Importing isn’t connected yet. Add the AssemblyAI key on your server to turn it on.');
       if (file.size > 200 * 1024 * 1024) throw new Error('This recording is too large. The limit is 200 MB.');

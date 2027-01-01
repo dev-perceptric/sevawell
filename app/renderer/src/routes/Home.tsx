@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Calendar, ChevronLeft, ChevronRight, RefreshCw, Search, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, isWeb } from '@/lib/utils';
 import { MeetingsShell } from '@/components/MeetingsShell';
 import { UpcomingCard } from '@/components/home/UpcomingCard';
 import { NotesHead, PreviousRow } from '@/components/home/PreviousRow';
@@ -45,7 +45,6 @@ export function Home({ mode }: HomeProps) {
   const hotkeyAccel = recordHotkey.data?.accelerator ?? DEFAULT_RECORD_ACCELERATOR;
   const hotkeyLabel = formatAccelerator(hotkeyAccel);
 
-  const emptyState = !meetings.data?.length;
   const isRecording = recording.status === 'recording' || recording.status === 'paused';
   // Empty-state CTA: start a new recording AND open the live-note editor
   // (/recording) so the user can write notes while it records; a previous note
@@ -446,6 +445,10 @@ export function Home({ mode }: HomeProps) {
   // so the hero only claims "Clear day ahead" when it actually knows.
   const calendarConnected = !!calendar.data && !calendar.data.needsAuth;
 
+  const noNotes = !meetings.data?.length;
+  // On the web, visits from a calendar come before the welcome, so a first note can start from one.
+  const emptyState = noNotes && !(isWeb && calendarConnected && calendar.data?.events.length);
+
   const heroState = React.useMemo(
     () => ({
       status: recording.status,
@@ -737,7 +740,7 @@ export function Home({ mode }: HomeProps) {
                   {t('home.search.clear')}
                 </Button>
               </div>
-            ) : (
+            ) : noNotes ? null : (
               <div className="notes-table">
               <NotesHead />
               {groups.map((g) => (

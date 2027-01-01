@@ -94,7 +94,7 @@ def start_session(store: Store, user: str, request: Request, response: Response)
                         httponly=True, samesite="strict", secure=request.url.scheme == "https")
 
 
-def accounts(store: Optional[Store], code_matches, codes_on=lambda: False) -> APIRouter:
+def accounts(store: Optional[Store], code_matches, codes_on=lambda: False, before_delete=lambda _user: None) -> APIRouter:
     router = APIRouter()
     tries = Tries()
 
@@ -182,6 +182,7 @@ def accounts(store: Optional[Store], code_matches, codes_on=lambda: False) -> AP
                 raise HTTPException(403, "That isn’t the email of this account.")
         else:
             confirm(user, body.password, open_store)
+        before_delete(user["id"])
         open_store.delete_user(user["id"])
         response.delete_cookie(COOKIE)
         return {"ok": True}

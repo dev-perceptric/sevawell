@@ -1,7 +1,9 @@
 /** What app/web/start.js puts on the page when the interface runs in a browser. */
 export interface WebAccount {
   mode: 'account';
-  me: { accounts: boolean; codes: boolean; owner: boolean; user: { id: string; name: string; email: string }; notes: boolean; speech: boolean };
+  me: {
+    accounts: boolean; codes: boolean; owner: boolean; calendar: { on: boolean; owner: boolean }; user: { id: string; name: string; email: string }; notes: boolean; speech: boolean;
+  };
   micLevel: () => number;
   /** Something would be lost if this window closed now. */
   readonly busy: boolean;
@@ -10,6 +12,14 @@ export interface WebAccount {
   /** The owner tests a Claritia key, then types the code it sent to turn sign-in codes on. */
   tryCodesKey: (key: string, invite: string) => Promise<unknown>;
   useCodesKey: (code: string) => Promise<unknown>;
+  /** The owner connects Composio, so that people can see their calendar. */
+  useCalendarKey: (key: string, invite: string) => Promise<unknown>;
+  /** This browser can share the sound of a tab. */
+  canRecordCalls: boolean;
+  recordCallNext: () => void;
+  speakersIn: (note: { diarised_text?: string }) => string[];
+  nameSpeakers: (summaryFile: string, names: Record<string, string>) => Promise<void>;
+  followUp: (summaryFile: string) => Promise<{ subject: string; body: string }>;
   /** The password, or the email of somebody who signs in with a code. */
   deleteAccount: (proof: string) => Promise<void>;
   access: () => Promise<Array<{ at: number; action: string; record: string; address: string }>>;

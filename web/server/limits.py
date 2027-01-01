@@ -7,7 +7,8 @@ from fastapi.responses import JSONResponse
 
 MAX_SMALL = 32_000
 MAX_JSON = 3_000_000
-LARGE = ("/api/records/", "/api/note", "/api/check", "/api/ask", "/api/overview")
+LARGE = ("/api/records/", "/api/note", "/api/check", "/api/ask", "/api/overview", "/api/title", "/api/followup")
+MAX_DOCUMENT = 10 * 1024 * 1024
 MAX_PART = 4 * 1024 * 1024
 MAX_TOGETHER = 100_000_000
 MAX_ADDRESS = 20_000_000  # from one address, so nobody can use up the rest alone
@@ -25,7 +26,7 @@ class BodyLimit:
         if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS") or scope["path"] == "/api/transcribe":
             return await self.app(scope, receive, send)
         path, who = scope["path"], (scope.get("client") or ("",))[0]
-        most = MAX_PART if path.startswith("/api/audio/") else MAX_JSON if path.startswith(LARGE) else MAX_SMALL
+        most = MAX_PART if path.startswith("/api/audio/") else MAX_DOCUMENT if path == "/api/document" else MAX_JSON if path.startswith(LARGE) else MAX_SMALL
         body, problem = bytearray(), None
 
         async def read() -> bool:

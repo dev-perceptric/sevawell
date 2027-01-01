@@ -16,10 +16,11 @@ import { isAudioFile } from '@/hooks/useImportAudio';
 import { isMeetingPackage } from '@/hooks/useMeetingTransfer';
 import { MAX_CHAT_ATTACHMENTS, formatAttachmentChars, pastedDocumentFiles } from '@/lib/chat';
 import { setUnsentAttachments } from '@/lib/unsentAttachments';
+import { isWeb } from '@/lib/utils';
 import { t } from '@/i18n';
 
-/** Mirrors src/attachments.py MAX_FILE_BYTES, for the menu's hint only. */
-const MAX_FILE_MB = 25;
+/** Mirrors src/attachments.py MAX_FILE_BYTES, or web/server/documents.py MAX_FILE, for the menu's hint only. */
+const MAX_FILE_MB = isWeb ? 10 : 25;
 
 export function attachmentKindLabel(kind: ChatAttachment['kind']): string {
   switch (kind) {

@@ -58,7 +58,7 @@ import { consumePendingNewChat } from '@/routes/Chat';
 import { renderMarkdown } from '@/lib/markdown';
 import { aiErrorCode, aiErrorSavedText } from '@/lib/aiError';
 import { AiErrorNotice } from '@/components/chat/AiErrorNotice';
-import { isWeb } from '@/lib/utils';
+import { isWeb, isWebDemo } from '@/lib/utils';
 import { t } from '@/i18n';
 import { isComposingKey } from '@/lib/ime';
 
@@ -597,7 +597,7 @@ export function ChatConversation({ sessionId }: ChatConversationProps) {
           />
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-1">
-              {!isWeb && <AttachMenu onUpload={attach.pick} disabled={!ready || isStreaming || isOrgScope(scopeFolderId)} busy={attach.busy} />}
+              {!isWebDemo && <AttachMenu onUpload={attach.pick} disabled={!ready || isStreaming || isOrgScope(scopeFolderId)} busy={attach.busy} />}
               <FolderScopePicker value={scopeFolderId} onChange={(scope) => {
                 if (!session) return;
                 setScopeFolderId(scope);

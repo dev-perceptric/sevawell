@@ -48,8 +48,8 @@ export async function printNote(html, filename) {
 }
 
 /** A text file the browser downloads. */
-export function download(filename, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+export function download(filename, text, type = 'text/markdown') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   Object.assign(document.createElement('a'), { href: url, download: filename }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

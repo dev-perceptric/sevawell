@@ -4,19 +4,21 @@ import { meetingsKeys } from '@/hooks/meetingKeys';
 import { ipc } from '@/lib/ipc';
 import { hasUnsentAttachments } from '@/lib/unsentAttachments';
 import { navigate } from '@/lib/router';
+import { isWeb } from '@/lib/utils';
+import { t } from '@/i18n';
 
 export const MEETING_TRANSFER_COPY = {
-  importAction: 'Import Sevawell package…',
-  importDescription: 'Open a Sevawell note package from another device.',
+  importAction: isWeb ? t('web.noteFile.open') : 'Import Sevawell package…',
+  importDescription: isWeb ? t('web.noteFile.openHint') : 'Open a Sevawell note package from another device.',
   importBlocked: 'Wait until recording and processing have finished.',
-  exportAction: 'Share Sevawell package…',
+  exportAction: isWeb ? t('web.noteFile.save') : 'Share Sevawell package…',
   drop: 'Drop audio or a Sevawell package to import',
   importedAside: 'The meeting was imported. You can find it in your notes. This chat stays open because it has files you have not sent yet.',
-  failed: 'Sevawell package transfer failed',
+  failed: isWeb ? t('web.noteFile.failed') : 'Sevawell package transfer failed',
 } as const;
 
 export function isMeetingPackage(name: string) {
-  return name.toLowerCase().endsWith('.stenomeeting');
+  return name.toLowerCase().endsWith(isWeb ? '.sevawell' : '.stenomeeting');
 }
 
 function showFailure(error: unknown) {

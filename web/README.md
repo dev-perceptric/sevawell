@@ -56,6 +56,18 @@ If somebody can't get their codes, this moves their account to another email:
 To go back to passwords, run `python -m web.server.store codes-off` the same way, empty `CLARITIA_API_KEY` in `web/.env` if it
 is there, run `docker compose -f compose.yaml up -d` and then `docker compose -f compose.yaml restart sevawell`, and reset each password as below.
 
+### Calendars
+
+With a Composio key, people can connect Google Calendar or Outlook, see their visits on the home page and start a note from one.
+
+1. In Composio, make a project that is only for Sevawell, and copy its API key from the project's settings.
+2. In Sevawell, open the account page of the first account that was made. Under "Calendar setup", paste the key and the invite code.
+   Sevawell makes the two sign-in setups it needs by itself.
+
+Google's and Microsoft's screens show Composio's name, and Google's also mentions editing, because that is the smallest access
+Composio offers. Sevawell only reads. Composio's free plan allows 20,000 requests a month, and `SEVAWELL_CALENDAR_DAILY_LIMIT`
+(600 a day) stays under that. If you change to another Composio project, people connect their calendars again.
+
 Anybody with an email can join, so `SEVAWELL_TOTAL_DAILY_LIMIT` caps the AI requests of all accounts
 together (300 a day). A spending limit at Anthropic and AssemblyAI is a good second safety net.
 
@@ -114,12 +126,16 @@ reset when it restarts. To try accounts, set `SEVAWELL_DATA_DIR`, `SEVAWELL_DATA
 - Live words go from the browser straight to AssemblyAI, with a token that works once.
 - Notes, transcripts, templates and chats are saved in the account, encrypted (`web/server/store.py`), and
   never logged. Deleting one removes it. Who opened or changed what is kept in the account's activity.
+- A document added to a chat is read on our server by a separate program and then gone. Its text is saved, encrypted, with the chat.
+- Composio holds the sign-in to a connected calendar and passes visit names, times and call links through to us. We keep them in
+  memory for up to six hours. Composio knows people by a random id. Disconnecting, or deleting the account, ends the access.
+- Follow-up emails are drafted by Claude. The clinician sends them from their own email.
 - In the studio and the demo, they stay in the browser tab.
 - Claude Opus 5.6 needs 30-day retention at Anthropic.
 
 ## Before real patients
 
-A second sign-in step, backups, client consent, a signed agreement (BAA) with AssemblyAI, Anthropic and the host, an
+A second sign-in step, backups, client consent, a signed agreement (BAA) with AssemblyAI, Anthropic, Composio and the host, an
 outside security review, and testing by clinicians.
 
 See [PLAN.md](PLAN.md) for the order we do this in, and for the AI that is built but switched off.

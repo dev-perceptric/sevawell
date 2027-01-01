@@ -18,7 +18,8 @@ import {
 import { useRecording, type RecordingStatus } from '@/hooks/useRecording';
 import { useImportAudio } from '@/hooks/useImportAudio';
 import { useRoute, navigate } from '@/lib/router';
-import { cn, isMac, isWeb } from '@/lib/utils';
+import { cn, isMac, isWeb, isWebDemo } from '@/lib/utils';
+import { webAccount } from '@/lib/web';
 import { MEETING_TRANSFER_COPY, useImportMeetingPackage } from '@/hooks/useMeetingTransfer';
 import { t } from '@/i18n';
 
@@ -197,6 +198,7 @@ function RecordingOptionsPopover({
   const [open, setOpen] = React.useState(false);
   const importMeeting = useImportMeetingPackage();
   const recording = useRecording();
+  const account = webAccount();
   const transferBlocked = disabled || recording.isLoading || recording.status !== 'idle'
     || recording.reprocessingSummaryFiles.size > 0;
 
@@ -256,6 +258,25 @@ function RecordingOptionsPopover({
             </div>
           )}
 
+          {account?.canRecordCalls && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                setOpen(false);
+                account.recordCallNext();
+                void recording.startRecording().catch(() => {}); // startRecording has said what went wrong
+              }}
+              className="flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors hover:bg-[color:var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <Monitor className="mt-0.5 size-4 flex-shrink-0 text-muted-foreground" />
+              <div className="flex-1 space-y-0.5">
+                <p className="text-sm font-medium">{t('web.call.action')}</p>
+                <p className="text-xs text-muted-foreground">{t('web.call.hint')}</p>
+              </div>
+            </button>
+          )}
           <button
             type="button"
             disabled={disabled}
@@ -276,7 +297,7 @@ function RecordingOptionsPopover({
               </p>
             </div>
           </button>
-          {!isWeb && <button
+          {!isWebDemo && <button
             type="button"
             disabled={transferBlocked || importMeeting.isPending}
             onClick={() => {

@@ -28,7 +28,7 @@ say() { echo "sevawell-update: $*"; }
 skip() { echo "$new" > "$STATE/skip"; say "$*"; }
 
 git fetch -q --depth 1 origin "$new"
-if git diff --quiet "$old" "$new" -- web app src/__init__.py src/templates.py LICENSE THIRD_PARTY_NOTICES.md; then
+if git diff --quiet "$old" "$new" -- web app src/__init__.py src/templates.py src/attachments.py LICENSE THIRD_PARTY_NOTICES.md; then
   skip "$short changes nothing on the website"; exit 0
 fi
 if ! git diff --quiet "$old" "$new" -- web/compose.yaml; then

@@ -111,6 +111,12 @@ ask_secret SEVAWELL_PASSCODE "Invite code, which people need to make an account.
 [ -n "$(get SEVAWELL_PASSCODE)" ] || put SEVAWELL_PASSCODE "$(random b32encode 10 =)"
 ask_secret ANTHROPIC_API_KEY "Anthropic key, which writes the notes"
 ask_secret ASSEMBLYAI_API_KEY "AssemblyAI key, which turns speech into text"
+if [ -z "$(get GOOGLE_CLIENT_SECRET)" ]; then
+  say "for the Continue with Google button, make a web client at https://console.cloud.google.com/auth/clients"
+  say "and give it this return address: https://$domain/api/google/callback"
+fi
+ask_secret GOOGLE_CLIENT_ID "Google client ID"
+ask_secret GOOGLE_CLIENT_SECRET "Google client secret"
 
 cd "$DIR/web"
 say "building; this takes a few minutes the first time"
@@ -185,6 +191,10 @@ if [ -n "${notes_work:-}" ] && [ -z "$had_key" ]; then
   read -rp "Test the notes on made-up sessions now? Usually under a dollar (y/N): " answer < "$TTY"
   if [[ "$answer" == [yY]* ]]; then docker compose -f compose.yaml exec -T sevawell python -m web.quality --run --show || true; fi
 fi
-say "open https://$domain and choose Create an account. Your invite code is: $(get SEVAWELL_PASSCODE)"
+if [ -n "$(get GOOGLE_CLIENT_ID)" ] && [ -n "$(get GOOGLE_CLIENT_SECRET)" ]; then
+  say "open https://$domain and choose Continue with Google"
+else
+  say "open https://$domain and choose Create an account. Your invite code is: $(get SEVAWELL_PASSCODE)"
+fi
 [ -n "$(get ANTHROPIC_API_KEY)" ] && [ -n "$(get ASSEMBLYAI_API_KEY)" ] || say "an AI key is still missing. Run this again when you have it"
 say "important: copy $env_file somewhere safe, away from this server. Without the key in it, nobody can open the saved notes"

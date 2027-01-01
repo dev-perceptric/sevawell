@@ -383,8 +383,8 @@ export function openAccount(me) {
       }
     },
     changePassword: (current, password) => send('POST', '/api/account/password', { current, password }),
-    async deleteAccount(password) {
-      await send('POST', '/api/account/delete', { password });
+    async deleteAccount(proof) {
+      await send('POST', '/api/account/delete', me.user.google ? { email: proof } : { password: proof });
       location.assign('/');
     },
     access: async () => (await get('/api/account/access')).access,

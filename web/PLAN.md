@@ -24,7 +24,7 @@ The AI has been tested with a stand-in only, until the first real keys are added
 
 ### 2. Accounts and saved sessions
 
-- Built: personal logins, password reset by the owner, automatic sign-out, and sign-ins that survive an update.
+- Built: personal logins, with Google or a password, password reset by the owner, automatic sign-out, and sign-ins that survive an update.
 - Built: saved notes, transcripts and chats. Each clinician sees only their own.
 - Built: encrypted storage, a record of who opened, changed or deleted what, and real deletion.
 - Built: recordings are never saved, and are deleted at AssemblyAI once the transcript is ready.

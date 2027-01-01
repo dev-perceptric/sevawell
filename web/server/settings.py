@@ -23,8 +23,15 @@ class Settings:
     # With both set, the first opens the app and the second the landing page.
     app_domain: str = ""
     site_domain: str = ""
+    google_id: str = ""
+    google_secret: str = ""
+    google_url: str = "https://accounts.google.com/o/oauth2/v2/auth"
+    google_token_url: str = "https://oauth2.googleapis.com/token"
     daily_limit: int = 100
-    account_daily_limit: int = 300
+    account_daily_limit: int = 100
+    # Anybody with a Google account can join, so this is the most that all accounts can spend together.
+    total_daily_limit: int = 300
+    new_accounts_daily: int = 50
     # Where accounts and notes are saved, and the key they are encrypted with.
     data_dir: str = ""
     data_key: str = ""
@@ -45,6 +52,10 @@ class Settings:
     @property
     def accounts_on(self) -> bool:
         return bool(self.data_dir and self.data_key)
+
+    @property
+    def google_on(self) -> bool:
+        return bool(self.accounts_on and self.google_id and self.google_secret)
 
     def extra_live(self, name: str) -> bool:
         return name in self.extras and (self.speech_live if name == "live" else self.notes_live)
@@ -69,6 +80,9 @@ def from_env() -> Settings:
         site_domain=get("SEVAWELL_SITE_DOMAIN").lower(),
         data_dir=get("SEVAWELL_DATA_DIR"),
         data_key=get("SEVAWELL_DATA_KEY"),
+        google_id=get("GOOGLE_CLIENT_ID"),
+        google_secret=get("GOOGLE_CLIENT_SECRET"),
+        total_daily_limit=int(get("SEVAWELL_TOTAL_DAILY_LIMIT", str(Settings.total_daily_limit))),
         account_daily_limit=int(get("SEVAWELL_ACCOUNT_DAILY_LIMIT", str(Settings.account_daily_limit))),
         daily_limit=int(get("SEVAWELL_DAILY_LIMIT", str(Settings.daily_limit))),
     )

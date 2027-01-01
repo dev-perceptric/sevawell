@@ -1,6 +1,8 @@
 """Stand-ins for AssemblyAI and Anthropic, so tests need no keys and cost nothing."""
 
+import base64
 import json
+from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -25,6 +27,8 @@ class Upstream:
         self.blocks: list[dict] = [{"type": "text", "text": NOTE}]
         self.token: dict = {}
         self.speech_status = 200
+        self.google: dict = {}  # what Google says about the person who signs in
+        self.google_asked: dict = {}
         app = self.app
 
         @app.post("/v2/upload")
@@ -51,6 +55,12 @@ class Upstream:
         @app.get("/v2/transcript")
         async def recent():
             return JSONResponse({"transcripts": []}, self.speech_status)
+
+        @app.post("/google/token")
+        async def google_token(request: Request):
+            self.google_asked = dict(parse_qsl((await request.body()).decode()))
+            body = base64.urlsafe_b64encode(json.dumps(self.google).encode()).decode().rstrip("=")
+            return {"id_token": f"x.{body}.x"}
 
         @app.post("/v1/token")
         async def token(request: Request):

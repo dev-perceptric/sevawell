@@ -26,9 +26,10 @@ from pydantic import BaseModel, Field, model_validator
 
 from src.templates import CLINICAL_REVIEW_NOTICE, CLINICAL_TEMPLATES, MAX_PROMPT_LEN
 from web.server import settings as config
-from web.server.accounts import accounts, signed_in
+from web.server.accounts import accounts, signed_in, start_session
 from web.server.ask import ask
 from web.server.claude import ClaudeError
+from web.server.google import google
 from web.server.live import open_live
 from web.server.notes import write_note
 from web.server.overview import write_overview
@@ -126,7 +127,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         log.warning("AI keys are set but SEVAWELL_PASSCODE is not, so live AI stays off")
 
     # With a key but no usable file this stops the server: notes that seem to save must be saved.
-    store = Store(settings.data_dir, settings.data_key) if settings.accounts_on else None
+    store = Store(settings.data_dir, settings.data_key, settings.new_accounts_daily) if settings.accounts_on else None
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
     claude = anthropic.AsyncAnthropic(api_key=settings.anthropic_key) if settings.notes_live else None
@@ -168,6 +169,10 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             who, most, full = "demo", settings.daily_limit, "The demo has reached its limit for today."
         if used.get(who, 0) >= most:
             raise HTTPException(429, full)
+        if user:
+            if used.get("accounts", 0) >= settings.total_daily_limit:
+                raise HTTPException(429, "Sevawell has reached its limit for today. It starts again at midnight UTC.")
+            used["accounts"] = used.get("accounts", 0) + 1
         used[who] = used.get(who, 0) + 1
 
     async def person(request: Request) -> Optional[dict]:
@@ -233,7 +238,9 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         user = await person(request)
         return {
             "accounts": bool(store),
-            "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
+            "user": user and {"id": user["id"], "name": user["name"], "email": user["email"],
+                              "google": user["google"]},
+            "google": settings.google_on,
             "notes": settings.notes_live,
             "speech": settings.speech_live,
         }
@@ -243,6 +250,12 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         return {"templates": list(CLINICAL_TEMPLATES.values()), "notice": CLINICAL_REVIEW_NOTICE}
 
     app.include_router(accounts(store, code_matches))
+
+    def came_from_google(user: str, request: Request, response: Response) -> None:
+        store.note_access(user, "signed in", address=request.client.host if request.client else "")
+        start_session(store, user, request, response)
+
+    app.include_router(google(settings, store, came_from_google))
 
     @app.post("/api/unlock")
     async def unlock(body: Passcode, request: Request, response: Response) -> dict:

@@ -35,7 +35,13 @@ It uses `/docker/sevawell`, containers named `sevawell` and a timer named
 edit `/docker/sevawell/web/.env` and run it again. To stop the site:
 `cd /docker/sevawell/web && sudo docker compose down`.
 
-Afterwards, open the app and choose "Create an account". People need the invite code for that.
+Afterwards, open the app and choose "Continue with Google". That button needs a Google client ID and
+secret: make a web client at https://console.cloud.google.com/auth/clients with the return address
+`https://app.example.com/api/google/callback`, and publish the app there so that anybody can sign in.
+Without them, people create an account with the invite code and a password.
+
+Anybody can join with Google, so `SEVAWELL_TOTAL_DAILY_LIMIT` caps the AI requests of all accounts
+together (300 a day). A spending limit at Anthropic and AssemblyAI is a good second safety net.
 
 **Keep a copy of `/docker/sevawell/web/.env` somewhere else.** Saved notes are encrypted with the
 `SEVAWELL_DATA_KEY` in it, and nobody can open them without it. The notes themselves are in the

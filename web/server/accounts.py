@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from web.server.store import SESSION_SECONDS, Conflict, Store
+from web.server.store import SESSION_SECONDS, Conflict, Store, clean_email
 
 COOKIE = "sevawell_session"
 MAX_RECORD = 8_000_000
@@ -35,7 +35,9 @@ class NewPassword(BaseModel):
 
 
 class ConfirmDelete(BaseModel):
-    password: str = Field(max_length=200)
+    password: str = Field(default="", max_length=200)
+    # Somebody who signs in with Google has no password, so they type their email.
+    email: str = Field(default="", max_length=254)
 
 
 class Record(BaseModel):
@@ -82,6 +84,11 @@ def signed_in(request: Request, store: Optional[Store]) -> Optional[dict]:
     return user
 
 
+def start_session(store: Store, user: str, request: Request, response: Response) -> None:
+    response.set_cookie(COOKIE, store.start_session(user), max_age=SESSION_SECONDS,
+                        httponly=True, samesite="strict", secure=request.url.scheme == "https")
+
+
 def accounts(store: Optional[Store], code_matches) -> APIRouter:
     router = APIRouter()
     tries = Tries()
@@ -98,8 +105,7 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
         return user
 
     def start(user: str, request: Request, response: Response) -> None:
-        response.set_cookie(COOKIE, store.start_session(user), max_age=SESSION_SECONDS,
-                            httponly=True, samesite="strict", secure=request.url.scheme == "https")
+        start_session(store, user, request, response)
 
     # Plain `def`, so checking a password or opening notes never holds up other requests.
 
@@ -161,7 +167,11 @@ def accounts(store: Optional[Store], code_matches) -> APIRouter:
     @router.post("/api/account/delete")
     def delete_account(body: ConfirmDelete, response: Response,
                        user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
-        confirm(user, body.password, open_store)
+        if user["google"]:
+            if clean_email(body.email) != user["email"]:
+                raise HTTPException(403, "That isn’t the email of this account.")
+        else:
+            confirm(user, body.password, open_store)
         open_store.delete_user(user["id"])
         response.delete_cookie(COOKIE)
         return {"ok": True}

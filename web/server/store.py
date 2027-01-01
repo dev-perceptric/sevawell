@@ -26,6 +26,7 @@ SESSION_SECONDS = 12 * 60 * 60
 IDLE_SECONDS = 60 * 60
 KINDS = ("note", "doc")
 MAX_RECORDS = 20_000
+MAX_BYTES = 300_000_000 # for one account
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 # The list of notes shows titles and summaries, so it leaves the long parts out.
 _LONG = ("transcript", "diarised_text", "reports")
@@ -49,6 +50,10 @@ CREATE INDEX IF NOT EXISTS access_by_user ON access (user, at);
 
 class StoreError(Exception):
     """The saved data cannot be opened. The message is for whoever runs the server."""
+
+
+class Refused(Exception):
+    """Somebody cannot join or sign in. Holds a short reason, which the sign-in page explains."""
 
 
 class Conflict(Exception):
@@ -82,7 +87,8 @@ def _token_hash(token: str) -> str:
 
 
 class Store:
-    def __init__(self, folder: str, key: str) -> None:
+    def __init__(self, folder: str, key: str, new_daily: int = 50) -> None:
+        self._new_daily = new_daily
         try:
             raw = base64.b64decode(key, validate=True)
         except ValueError:
@@ -98,6 +104,9 @@ class Store:
             # secure_delete writes zeros over what is deleted.
             self._db.executescript(
                 "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000;" + SCHEMA)
+            if "google" not in [row[1] for row in self._db.execute("PRAGMA table_info(users)")]:
+                self._db.execute("ALTER TABLE users ADD COLUMN google TEXT")
+            self._db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_google ON users (google)")
         except (sqlite3.Error, OSError) as error:
             raise StoreError(f"{path} cannot be opened: {error}") from error
         self._check_key()
@@ -142,20 +151,46 @@ class Store:
         user, now = secrets.token_hex(12), time.time()
         saved = hash_password(password)
         try:
-            self._run("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)", (user, clean_email(email), name.strip(), saved, now, now))
+            self._run("INSERT INTO users (id, email, name, password, accepted, created) VALUES (?, ?, ?, ?, ?, ?)",
+                      (user, clean_email(email), name.strip(), saved, now, now))
         except sqlite3.IntegrityError:
             return None
         return user
 
+    def google_user(self, google: str, email: str, name: str, owns_email: bool) -> str:
+        """The account of somebody Google has just vouched for. Makes one the first time."""
+        email, now = clean_email(email), time.time()
+        with self._lock:
+            rows = self._run("SELECT id FROM users WHERE google=?", (google,))
+            if rows:
+                return rows[0][0]
+            rows = self._run("SELECT id, google FROM users WHERE email=?", (email,))
+            if rows:
+                if rows[0][1] or not owns_email:
+                    raise Refused("taken")
+                # Nobody checked who made this account, so their password and open sessions stop working.
+                self._run("UPDATE users SET google=?, password='' WHERE id=?", (google, rows[0][0]))
+                self._run("DELETE FROM sessions WHERE user=?", (rows[0][0],))
+                self.note_access(rows[0][0], "connected to Google")
+                return rows[0][0]
+            if self._run("SELECT count(*) FROM users WHERE created > ?", (now - 86400,))[0][0] >= self._new_daily:
+                raise Refused("full")
+            user = secrets.token_hex(12)
+            self._run("INSERT INTO users (id, email, name, password, accepted, created, google) VALUES (?, ?, ?, '', ?, ?, ?)",
+                      (user, email, name.strip(), now, now, google))
+            self.note_access(user, "account created")
+            return user
+
     def find_user(self, email: str, password: str) -> Optional[str]:
         rows = self._run("SELECT id, password FROM users WHERE email=?", (clean_email(email),))
         # An unknown email takes as long as a wrong password, so neither gives the other away.
-        matches = password_matches(password, rows[0][1] if rows else _NOBODY)
+        # An account that signs in with Google has no password.
+        matches = password_matches(password, (rows and rows[0][1]) or _NOBODY)
         return rows[0][0] if rows and matches else None
 
     def check_password(self, user: str, password: str) -> bool:
         rows = self._run("SELECT password FROM users WHERE id=?", (user,))
-        return bool(rows) and password_matches(password, rows[0][0])
+        return bool(rows and rows[0][0]) and password_matches(password, rows[0][0])
 
     def set_password(self, user: str, password: str) -> None:
         """Also signs the account out everywhere."""
@@ -185,13 +220,13 @@ class Store:
             return None
         now, hashed = time.time(), _token_hash(token)
         rows = self._run(
-            "SELECT u.id, u.email, u.name, s.seen FROM sessions s JOIN users u ON u.id = s.user "
+            "SELECT u.id, u.email, u.name, s.seen, u.password = '' FROM sessions s JOIN users u ON u.id = s.user "
             "WHERE s.token=? AND s.created >= ? AND s.seen >= ?", (hashed, now - SESSION_SECONDS, now - IDLE_SECONDS))
         if not rows:
             return None
         if now - rows[0][3] > 30:
             self._run("UPDATE sessions SET seen=? WHERE token=?", (now, hashed))
-        return dict(zip(("id", "email", "name"), rows[0]))
+        return {**dict(zip(("id", "email", "name"), rows[0])), "google": bool(rows[0][4])}
 
     def end_session(self, token: str) -> None:
         self._run("DELETE FROM sessions WHERE token=?", (_token_hash(token),))
@@ -219,6 +254,10 @@ class Store:
         """Saves over `version` (0 for a new record) and returns the new version."""
         sealed, now = self._seal(f"{user}/{kind}/{record}", body), time.time()
         with self._lock:
+            used = self._run("SELECT coalesce(sum(length(body)), 0) FROM records WHERE user=? AND NOT (kind=? AND id=?)",
+                             (user, kind, record))[0][0]
+            if used + len(sealed) > MAX_BYTES:
+                raise ValueError("This account is full. Delete some notes to make room.")
             if version:
                 saved = self._run("UPDATE records SET version=version+1, updated=?, body=? "
                                   "WHERE user=? AND kind=? AND id=? AND version=? RETURNING version",

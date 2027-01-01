@@ -26,7 +26,7 @@ export function WebAccountPage() {
           <Connection on={notes} name={t('web.account.notes')} body={notes ? t('web.account.notesOn') : t('web.account.notesOff')} />
         </Section>
 
-        <Section title={t('web.account.password')} body={t('web.account.passwordBody')}><ChangePassword account={account} /></Section>
+        {!user.google && <Section title={t('web.account.password')} body={t('web.account.passwordBody')}><ChangePassword account={account} /></Section>}
 
         <Section title={t('web.account.data')} body={t('web.account.dataBody')}>
           <Action label={t('web.account.download')} run={() => account.exportAll()} />
@@ -158,11 +158,15 @@ function DeleteAccount({ account }: { account: WebAccount }) {
       className="grid max-w-[340px] gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const password = String(new FormData(event.currentTarget).get('password'));
-        void action.run(() => account.deleteAccount(password));
+        const proof = String(new FormData(event.currentTarget).get('proof'));
+        void action.run(() => account.deleteAccount(proof));
       }}
     >
-      <Field label={t('web.field.password')}><Input name="password" type="password" autoComplete="current-password" autoFocus required /></Field>
+      {account.me.user.google ? (
+        <Field label={t('web.account.typeEmail')}><Input name="proof" type="email" autoComplete="off" autoFocus required /></Field>
+      ) : (
+        <Field label={t('web.field.password')}><Input name="proof" type="password" autoComplete="current-password" autoFocus required /></Field>
+      )}
       <div><Button type="submit" variant="destructive" size="sm" disabled={action.working}>{t('web.account.deleteConfirm')}</Button></div>
       <Problem>{action.error}</Problem>
     </form>

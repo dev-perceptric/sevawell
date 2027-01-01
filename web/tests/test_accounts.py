@@ -7,8 +7,10 @@ import json
 import re
 import secrets
 import tempfile
+import time
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from starlette.testclient import TestClient
 
@@ -23,7 +25,7 @@ KEY = base64.b64encode(secrets.token_bytes(32)).decode()
 NOTE = {"session_info": {"name": "Knee"}, "summary": "Short", "transcript": "She said her knee hurts", "reports": [1]}
 
 
-class AccountTests(ServerCase):
+class AccountCase(ServerCase):
     def setUp(self) -> None:
         super().setUp()
         folder = tempfile.TemporaryDirectory()
@@ -50,9 +52,11 @@ class AccountTests(ServerCase):
         return client.post("/api/account", json={"code": "open sesame", "name": "Ana", "email": "ana@example.com",
                                                  "password": PASSWORD, "accepted": True, **changes})
 
+
+class AccountTests(AccountCase):
     def test_without_a_key_there_are_no_accounts(self) -> None:
         client = self.client(unlock=False)
-        self.assertEqual(client.get("/api/me").json(), {"accounts": False, "user": None, "notes": True, "speech": True})
+        self.assertEqual(client.get("/api/me").json(), {"accounts": False, "google": False, "user": None, "notes": True, "speech": True})
         self.assertEqual(self.join(client).status_code, 503)
         self.assertEqual(client.get("/api/records/note").status_code, 503)
 
@@ -63,7 +67,7 @@ class AccountTests(ServerCase):
             self.assertEqual(self.join(client, **changes).status_code, code)
         self.assertIsNone(client.get("/api/me").json()["user"])
         self.assertEqual(self.join(client, email=" Ana@Example.com ").status_code, 200)
-        self.assertEqual(client.get("/api/me").json()["user"], {"id": mock.ANY, "name": "Ana", "email": "ana@example.com"})
+        self.assertEqual(client.get("/api/me").json()["user"], {"id": mock.ANY, "name": "Ana", "email": "ana@example.com", "google": False})
         self.assertEqual(self.join(client).status_code, 409)
 
     def test_signing_in_and_out(self) -> None:
@@ -251,3 +255,72 @@ class AccountTests(ServerCase):
         client.cookies.clear()
         self.assertEqual(part(0, b"x"), 401)
 
+    def test_all_accounts_share_a_daily_limit(self) -> None:
+        app = self.make_app(total_daily_limit=1)
+        codes = [self.person(f"{name}@example.com", app).post("/api/live", json={}).status_code for name in ("a", "b")]
+        self.assertEqual(codes, [200, 429])
+
+
+class GoogleTests(AccountCase):
+    def make_app(self, **changes):
+        return super().make_app(**{"google_id": "client", "google_secret": "shh", "google_url": "https://google.invalid/auth",
+                                   "google_token_url": self.base["assemblyai_url"] + "/google/token", **changes})
+
+    def google(self, client, query: str = "", change=None, **says) -> str:
+        """Goes to Google and back. Returns the address where the person ends up."""
+        asked = client.get(f"/api/google/start{query}", follow_redirects=False).headers["location"]
+        sent = {k: v[0] for k, v in parse_qs(urlsplit(asked).query).items()}
+        self.up.google = {"iss": "https://accounts.google.com", "aud": "client", "exp": time.time() + 60, "sub": "g1",
+                          "nonce": sent["nonce"], "email": "Bo@gmail.com", "email_verified": True, "name": "Bo", **says}
+        back = {"state": sent["state"], "code": "c1", **(change or {})}
+        return client.get("/api/google/callback", params=back, follow_redirects=False).headers["location"]
+
+    def test_joining_and_coming_back_with_google(self) -> None:
+        client = self.person("")
+        self.assertEqual(self.google(client), "/app/")
+        me = client.get("/api/me").json()["user"]
+        self.assertEqual(me, {"id": mock.ANY, "name": "Bo", "email": "bo@gmail.com", "google": True})
+        self.assertEqual((self.up.google_asked["client_secret"], self.up.google_asked["code"]), ("shh", "c1"))
+        other = self.person("")
+        self.assertEqual(self.google(other, "?popup=true", email="new@gmail.com"), "/signed-in.html")
+        self.assertEqual(other.get("/api/me").json()["user"]["id"], me["id"])
+        # There is no password to guess, and the email confirms a delete.
+        self.assertEqual(other.post("/api/session", json={"email": "bo@gmail.com", "password": ""}).status_code, 401)
+        self.assertEqual(other.post("/api/account/delete", json={"password": ""}).status_code, 403)
+        self.assertEqual(other.post("/api/account/delete", json={"email": "BO@gmail.com"}).status_code, 200)
+        self.assertIsNone(client.get("/api/me").json()["user"])
+
+    def test_answers_that_are_not_for_this_browser_are_refused(self) -> None:
+        for says, change, problem in (({}, {"state": "x"}, "expired"), ({}, {"code": ""}, "cancelled"), ({"nonce": "x"}, {}, "failed"),
+                                      ({"aud": "x"}, {}, "failed"), ({"iss": "x"}, {}, "failed"), ({"exp": 1}, {}, "failed"),
+                                      ({"email_verified": False}, {}, "unverified")):
+            client = self.person("")
+            self.assertEqual(self.google(client, change=change, **says), f"/app/?problem={problem}")
+            self.assertIsNone(client.get("/api/me").json()["user"])
+
+    def test_google_takes_over_an_account_only_when_it_runs_the_mailbox(self) -> None:
+        early = self.person("bo@gmail.com")
+        early.put("/api/records/note/n1", json={"version": 0, "body": NOTE})
+        client = self.person("")
+        self.assertEqual(self.google(client), "/app/")
+        self.assertEqual(client.get("/api/records/note/n1").json()["body"], NOTE)
+        # Whoever made it without proving the address is out.
+        self.assertIsNone(early.get("/api/me").json()["user"])
+        self.assertEqual(early.post("/api/session", json={"email": "bo@gmail.com", "password": PASSWORD}).status_code, 401)
+        self.person("ana@clinic.example")
+        self.assertEqual(self.google(self.person(""), email="ana@clinic.example", sub="g2"), "/app/?problem=taken")
+        self.assertEqual(self.google(self.person(""), sub="g3"), "/app/?problem=taken")
+
+    def test_new_accounts_stop_at_a_daily_number(self) -> None:
+        app = self.make_app(new_accounts_daily=1)
+        self.assertEqual([self.google(self.person("", app), sub=s, email=f"{s}@gmail.com") for s in ("a", "b")],
+                         ["/app/", "/app/?problem=full"])
+
+    def test_a_database_from_before_google_still_opens(self) -> None:
+        client = self.person()
+        store = self.app.state.store
+        store._run("DROP INDEX users_by_google")
+        store._run("ALTER TABLE users DROP COLUMN google")
+        again = Store(self.folder, KEY)
+        self.addCleanup(again.close)
+        self.assertEqual(again.find_user("ana@example.com", PASSWORD), client.get("/api/me").json()["user"]["id"])

@@ -539,10 +539,10 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         return {"ok": True, "version": settings.version}
 
     @app.exception_handler(404)
-    async def missing(request: Request, _error) -> Response:
+    async def missing(request: Request, error) -> Response:
         page = dist / "404.html"
         if request.url.path.startswith("/api/") or not page.is_file():
-            return JSONResponse({"detail": "Not found"}, 404)
+            return JSONResponse({"detail": error.detail}, 404)
         return FileResponse(page, 404)
 
     if dist.is_dir():

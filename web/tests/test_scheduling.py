@@ -4,7 +4,8 @@ import time
 from unittest import mock
 from urllib.parse import urlsplit
 
-from web.server.calendar import stamp
+from web.server import scheduling
+from web.server.calendar import Zernio, stamp
 from web.tests.test_more import CalendarCase
 
 PAGE = {"on": True, "name": "Maya Chen, PT", "intro": "", "timezone": "America/New_York", "calendar": "google",
@@ -39,7 +40,7 @@ class BookingTests(CalendarCase):
         ben = self.person("ben@example.com")
         self.assertEqual(self.save(ben).status_code, 409)  # No calendar yet.
         for wrong in ({"types": []}, {"hours": [{"day": 1, "start": "17:00", "end": "09:00"}]}, {"hours": PAGE["hours"] * 2},
-                      {"types": PAGE["types"][:1] * 2}, {"timezone": "x\ny"}, {"days": 4000}):
+                      {"types": PAGE["types"][:1] * 2}, {"timezone": "x\ny"}, {"days": 4000}, {"days": 7, "notice": 168}):
             self.assertEqual(self.save(**wrong).status_code, 422)
         path = self.open()
         self.assertRegex(path, r"^/api/book/maya-chen-pt-[0-9a-f]{6}$")
@@ -78,7 +79,8 @@ class BookingTests(CalendarCase):
         self.assertEqual(self.visitor.post("/api/visit/cancel", json={"token": token}).status_code, 200)
         self.assertEqual(self.up.events, {})
         for what in ("", "/cancel"):
-            self.assertEqual(self.visitor.post(f"/api/visit{what}", json={"token": token}).status_code, 404)
+            gone = self.visitor.post(f"/api/visit{what}", json={"token": token})
+            self.assertEqual((gone.status_code, gone.json()["detail"]), (404, scheduling.GONE))
         self.assertIn("visit cancelled online", [row["action"] for row in self.ana.get("/api/account/access").json()["access"]])
 
     def test_only_times_that_were_offered(self) -> None:
@@ -94,11 +96,13 @@ class BookingTests(CalendarCase):
 
     def test_what_a_visitor_types_cannot_carry_a_link(self) -> None:
         page = self.open()
-        for name in ("Win at evil.com", "https://evil.example", "www evil", "a\nb/c", "<b>x</b>", "  ", "x" * 81):
+        for name in ("https://evil.example", "a/c", "<b>x</b>", "  ", "x" * 81, "Call 800 555 0199", "1.1.1.1", "evil。com", "a@b.com"):
             self.assertEqual(self.book(page, name=name).status_code, 422, name)
-        for email in ("no", "a@b", "a@example.com, b@example.com", "é@example.com"):
+        for email in ("no", "a@b", "a@example.com, b@example.com", "é@example.com", "a..b@example.com", ".a@example.com"):
             self.assertEqual(self.book(page, email=email).status_code, 422, email)
-        self.assertEqual(self.book(page, name="Dr. J. Núñez-O’Brien").status_code, 200)
+        self.assertIn("name", self.book(page, name="<").json()["detail"])
+        self.assertEqual(self.book(page, name="Dr. J.Núñez-O’Brien evil.com").status_code, 200)
+        self.assertEqual(self.up.events["e0"]["title"], "First visit: Dr. J. Núñez-O’Brien evil. com")
 
     def test_bookings_are_limited(self) -> None:
         page = self.open(gap=0)
@@ -123,6 +127,48 @@ class BookingTests(CalendarCase):
         self.assertIsNone(self.up.events["e2"]["conferencing"] if "e2" in self.up.events else self.up.events["e1"]["conferencing"])
         self.up.calendar_status = 503
         self.assertEqual(self.book(page, start=self.ten).status_code, 502)
+
+    def test_busy_times_that_zernio_counts_as_free(self) -> None:
+        self.assertEqual(self.finish(self.ana, self.connect(self.ana, "outlook")).status_code, 200)
+        page = self.open(gap=0)
+        self.assertEqual([a.get("calendarIds") for a in self.up.read], [None, ["primary"]])
+        self.up.busy = [{"start": self.nine, "end": self.ten}]
+        self.assertEqual(self.visitor.get(f"{page}/times?type=first").json()["times"], [self.ten, self.noon])
+        self.assertEqual(self.book(page).status_code, 409)
+        self.up.broken = {"error": {"code": "x"}}  # Then nobody knows, so nothing is offered.
+        self.assertEqual((self.book(page, start=self.ten).status_code, self.save().status_code), (502, 502))
+
+    def test_a_booking_that_zernio_is_slow_to_confirm(self) -> None:
+        page = self.open()
+        self.up.lose_answers = 10**9
+        with mock.patch.object(scheduling, "TRY_SECONDS", 17), mock.patch.object(scheduling.time, "sleep"), \
+                mock.patch.object(scheduling.threading, "Thread"):
+            token = self.book(page).json()["token"]
+            self.assertEqual(self.visitor.post("/api/visit", json={"token": token}).status_code, 502)
+        self.assertEqual(self.book(page, email="c@example.com").status_code, 409)  # The time stays taken.
+        self.up.lose_answers = 0
+        self.assertEqual(self.visitor.post("/api/visit", json={"token": token}).json()["start"], self.nine)
+        self.assertEqual(len(self.up.events), 1)
+        self.assertIn(token, self.up.events["e0"]["description"])
+
+    def test_connecting_the_calendar_again_keeps_the_bookings(self) -> None:
+        token = self.book(self.open()).json()["token"]
+        self.ana.delete("/api/calendar/google")
+        self.assertEqual((self.ana.get("/api/booking").json()["page"]["on"], self.up.linked), (False, {}))
+        self.finish(self.ana, self.connect(self.ana))
+        self.assertEqual(self.visitor.post("/api/visit/cancel", json={"token": token}).status_code, 200)
+
+    def test_what_fails_does_not_count(self) -> None:
+        page = self.open()
+        call = Zernio.call
+
+        def refused(zernio, method, path, **options):
+            if (method, path) == ("POST", "/calendars/events"):
+                raise scheduling.CalendarError(403, "x")
+            return call(zernio, method, path, **options)
+        with mock.patch("web.server.calendar.Zernio.call", refused):
+            self.assertEqual([self.book(page).status_code for _ in range(5)], [502] * 5)
+        self.assertEqual(self.book(page).status_code, 200)
 
     def test_when_the_calendar_or_the_page_goes_away(self) -> None:
         page = self.open()

@@ -41,6 +41,8 @@ class Upstream:
         self.slots: list[str] = []
         self.asked: dict = {}  # the last question about free times
         self.events: dict[str, dict] = {}
+        self.busy: list[dict] = []
+        self.broken: dict = {}  # an error on one of somebody's calendars
         self.once: dict[str, str] = {}
         self.lose_answers = 0
         self.teams = True
@@ -127,6 +129,13 @@ class Upstream:
             return zernio(request, self.asked["participants"][0]["accountId"]) or {
                 "timeSlots": [{"from": s, "to": s} for s in self.slots if s not in busy]}
 
+        @app.post("/v2/calendars/free-busy-queries")
+        async def free_busy(request: Request):
+            self.read = (await request.json())["accounts"]
+            busy = self.busy + [{"start": e["start"], "end": e["end"]} for e in self.events.values()]
+            return zernio(request, self.read[0]["accountId"]) or {"data": [
+                {"accountId": a["accountId"], "busy": busy, "calendars": [{"id": "primary", "busy": busy, **self.broken}]} for a in self.read]}
+
         @app.post("/v2/calendars/events")
         async def create_event(request: Request):
             body, once = await request.json(), request.headers["idempotency-key"]
@@ -141,7 +150,8 @@ class Upstream:
                     "provider": "google_meet", "url": "https://meet.google.com/abc"} if body.get("conferencing") else None}
             if self.lose_answers:
                 self.lose_answers -= 1
-                return JSONResponse({"error": {"code": "provider_unavailable"}}, 504)
+                status, code = (504, "provider_unavailable") if self.lose_answers % 2 else (409, "idempotency_conflict")
+                return JSONResponse({"error": {"code": code}}, status, headers={"Retry-After": "0"})
             return JSONResponse(self.events[self.once[once]], 201)
 
         @app.api_route("/v2/calendars/events/{event}", methods=["GET", "PATCH", "DELETE"])

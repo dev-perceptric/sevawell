@@ -166,6 +166,12 @@ class Store:
                 self._run("INSERT INTO counts VALUES (?, ?, 1) ON CONFLICT (day, name) DO UPDATE SET n=n+1", (today, tag))
         return None
 
+    def give_back(self, names: list[str]) -> None:
+        """Takes one off again, for something that did not happen after all."""
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        for name in names:
+            self._run("UPDATE counts SET n=n-1 WHERE day=? AND name=? AND n>0", (today, self.tag(name)))
+
     # Accounts
 
     def _keep_owner(self) -> None:

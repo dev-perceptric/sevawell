@@ -61,7 +61,7 @@ class CalendarTests(CalendarCase):
         self.assertEqual(other.get("/api/calendar/visits").status_code, 404)
         self.assertEqual(self.turn_on(owner).status_code, 200)
         self.assertEqual(self.turn_on(owner).status_code, 200)
-        self.assertEqual(len(self.up.profiles), 1)
+        self.assertEqual(self.up.profiles, {})  # Each try cleaned up after itself.
         self.assertEqual(owner.get("/api/me").json()["calendar"], {"on": True, "owner": True})
         self.assertEqual(other.get("/api/me").json()["calendar"], {"on": True, "owner": False})
         again = self.person("", self.make_app())
@@ -134,7 +134,7 @@ class CalendarTests(CalendarCase):
             with mock.patch.object(calendar.time, "time", return_value=begun + minutes * 60):
                 ana.get("/api/calendar/visits")
         self.assertEqual(self.up.linked, {})
-        self.assertEqual(self.app.state.store.secret("calendar links"), "")
+        self.assertEqual(self.app.state.store.secret("calendar sign-ins"), "")
 
     def test_connecting_the_same_calendar_again_keeps_it(self) -> None:
         ana = self.connected()

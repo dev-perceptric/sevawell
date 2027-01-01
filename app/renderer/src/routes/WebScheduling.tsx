@@ -85,7 +85,6 @@ function Editor({ account, booking }: { account: WebAccount; booking: Booking })
   const queries = useQueryClient();
   const action = useAction();
   const [done, setDone] = React.useState('');
-  const [link, setLink] = React.useState(booking.link);
   const [page, setPage] = React.useState<BookingPage>(() => {
     const saved = booking.page ?? firstPage(account, booking.calendars[0]);
     return booking.calendars.includes(saved.calendar) ? saved : { ...saved, calendar: booking.calendars[0] };
@@ -94,11 +93,11 @@ function Editor({ account, booking }: { account: WebAccount; booking: Booking })
     setDone('');
     setPage((now) => ({ ...now, ...next }));
   };
+  // Turning booking off must always work, so it leaves half-finished changes on the screen out of it.
   const save = (on: boolean) => action.run(async () => {
     setDone('');
     const was = page.on;
-    const saved = await account.saveBooking({ ...page, on });
-    setLink(saved.link);
+    const saved = await account.saveBooking(on || !booking.page ? { ...page, on } : { ...booking.page, on });
     // Only what the server decided: somebody may already be typing again.
     setPage((now) => ({ ...now, on }));
     setDone(on === was ? t('web.booking.saved') : on ? t('web.booking.turnedOn') : t('web.booking.turnedOff'));
@@ -112,9 +111,9 @@ function Editor({ account, booking }: { account: WebAccount; booking: Booking })
         void save(page.on);
       }}
     >
-      {link && (
+      {booking.link && (
         <Section title={t('web.booking.link')} body={page.on ? t('web.booking.linkOn') : t('web.booking.linkOff')}>
-          <LinkRow link={link} on={page.on} />
+          <LinkRow link={booking.link} on={page.on} />
         </Section>
       )}
 

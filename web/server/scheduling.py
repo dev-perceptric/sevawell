@@ -10,12 +10,13 @@ import re
 import secrets
 import threading
 import time
-from collections import defaultdict
+import unicodedata
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from typing import Iterator, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from web.server.accounts import address_of, signed_in
 from web.server.calendar import CalendarError, Calendars, Provider, link_of, moment, stamp
@@ -25,11 +26,10 @@ from web.server.store import Store
 log = logging.getLogger("sevawell.scheduling")
 KEEP_SECONDS = 60
 JUST_BOOKED = 15 * 60  # Outlook can take a while to show a new visit as busy
-# What Zernio accepts.
-EMAIL = r"^\s*[A-Za-z0-9_'+.-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}\s*$"
+TRY_SECONDS = 25  # Traefik ends a request after a minute, and the free times were asked for before
 CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
-# Names go into an email that the clinician's calendar sends, so nobody can put a web address in one.
-NOT_A_NAME = re.compile(r"[<>@/\\\x00-\x1f\x7f]|\bwww\b|\w\.\w{2,}", re.I)
+# What Zernio accepts.
+EMAIL = re.compile(r"(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}")
 TAKEN = "That time was just taken. Please choose another one."
 GONE = "This visit isn’t booked any more."
 CLOSED = "Online booking is closed right now. Please contact the clinic."
@@ -76,16 +76,24 @@ class Page(BaseModel):
 class Booking(BaseModel):
     type: str = Field(max_length=40)
     start: str = Field(max_length=40)
-    name: str = Field(min_length=1, max_length=80)
-    email: str = Field(max_length=254, pattern=EMAIL)
+    name: str = Field(max_length=200)
+    email: str = Field(max_length=300)
 
-    @field_validator("name")
-    @classmethod
-    def a_name(cls, name: str) -> str:
-        name = " ".join(name.split())
-        if not name or NOT_A_NAME.search(name):
-            raise ValueError("Please enter a name.")
-        return name
+
+def name_of(text: str) -> str:
+    """A name goes into an email that the clinician's calendar sends, so it can hold no web address, phone
+    number or anything else that is not a name."""
+    name = " ".join(re.sub(r"\.(?=\S)", ". ", unicodedata.normalize("NFKC", text)).split())
+    if not 0 < len(name) <= 80 or not all(c in " .,'’‘-‐()·" or unicodedata.category(c)[0] in "LM" for c in name):
+        raise HTTPException(422, "Please write your name with letters only, and keep it under 80 letters.")
+    return name
+
+
+def email_of(text: str) -> str:
+    email = text.strip()
+    if len(email) > 254 or not EMAIL.fullmatch(email):
+        raise HTTPException(422, "Please check your email address. Something in it doesn’t look right.")
+    return email
 
 
 class Link(BaseModel):
@@ -102,25 +110,34 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
         return router
     kept: dict[tuple[str, str], tuple[float, list[float]]] = {}
     locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
-    # Visitors wait for Zernio in threads that everybody shares, so only a few do it at once.
-    room = threading.BoundedSemaphore(8)
+    # Visitors wait for Zernio in threads that the whole server shares, so only a few do it at once, and only
+    # some of those for one clinician.
+    inside: Counter = Counter()
+    door = threading.Lock()
 
     @contextmanager
-    def turn(user: str = "") -> Iterator[None]:
-        """Room to ask Zernio. With `user`, also keeps everybody else from changing this person's bookings."""
+    def turn(user: str, alone: bool = False) -> Iterator[None]:
+        """Room to ask Zernio. With `alone`, nobody else changes this person's bookings meanwhile."""
         busy = HTTPException(503, "Many people are booking right now. Please try again in a moment.")
-        if not room.acquire(timeout=3):
-            raise busy
-        try:
-            if user and not locks[user].acquire(timeout=10):
+        with door:
+            if inside.total() >= 16 or inside[user] >= 6:
                 raise busy
-            try:
+            inside[user] += 1
+        try:
+            if not alone:
                 yield
-            finally:
-                if user:
+            elif locks[user].acquire(timeout=10):
+                try:
+                    yield
+                finally:
                     locks[user].release()
+            else:
+                raise busy
         finally:
-            room.release()
+            with door:
+                inside[user] -= 1
+                if not inside[user]:
+                    del inside[user]
 
     def me(request: Request) -> dict:
         user = signed_in(request, store)
@@ -160,28 +177,38 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
         """When this person is free, straight from their calendars."""
         now = time.time()
         step = 15 if minutes < 30 else 30
+        earliest, latest = now + page["notice"] * 3600, now + page["days"] * 86400
+        window = {"from": stamp(earliest), "to": stamp(latest)}
         found = held.zernio.call("POST", "/calendars/availability-queries", json={
             "participants": [{"accountId": a} for a in accounts_of(user, page)[1]],
-            "from": stamp(now + page["notice"] * 3600), "to": stamp(now + page["days"] * 86400),
-            "durationMinutes": minutes, "intervalMinutes": step, "roundTo": step, "method": "collective",
+            **window, "durationMinutes": minutes, "intervalMinutes": step, "roundTo": step, "method": "collective",
             "buffer": {"before": page["gap"], "after": page["gap"]},
             "defaultOpenHours": [{"days": [h["day"]], "timezone": page["timezone"], "start": h["start"], "end": h["end"]} for h in page["hours"]]})
-        recent, gap = store.just_booked(user, now - JUST_BOOKED), page["gap"] * 60
+        # That answer counts a calendar that cannot be read as free, and always does for Outlook.com. This one says
+        # so, and reads Outlook's visits themselves when the calendar is named.
+        read = held.zernio.call("POST", "/calendars/free-busy-queries", json={**window, "accounts": [
+            {"accountId": account, **({"calendarIds": ["primary"]} if provider == "outlook" else {})}
+            for provider, account in held.of(user).items()]})
+        gap = page["gap"] * 60
         try:
+            if any(one.get("error") or one["busy"] is None or any(c.get("error") for c in one["calendars"]) for one in read["data"]):
+                raise CalendarError(0, "a calendar that cannot be read")
+            busy = [(moment(b["start"]), moment(b["end"])) for one in read["data"] for b in one["busy"]]
+            busy += store.just_booked(user, now - JUST_BOOKED)
             starts = sorted({moment(slot["from"]) for slot in found["timeSlots"]})
         except (KeyError, TypeError, ValueError) as error:
             raise CalendarError(0, "a time we cannot read") from error
         # Zernio keeps to these too. This is so that no answer of theirs can offer what the clinician didn't.
-        earliest, latest = now + page["notice"] * 3600, now + page["days"] * 86400
         return [s for s in starts if earliest <= s <= latest
-                and not any(s < ends + gap and starts_ < s + minutes * 60 + gap for starts_, ends in recent)][:3000]
+                and not any(s < ends + gap and begins < s + minutes * 60 + gap for begins, ends in busy)]
 
     def failed(what: str, error: CalendarError, message: str) -> HTTPException:
         log.error("%s: %s", what, error)
         return HTTPException(502, message)
 
     def free(user: str, page: dict, visit: dict, request: Request) -> list[float]:
-        limit({f"booking times {user}": 2000, f"booking times from {address_of(request)}": 400, "booking times": settings.calendar_daily_limit}, CLOSED)
+        limit({f"booking times {user}": 3000, f"booking times from {address_of(request)}": 200,
+               "booking times": settings.calendar_daily_limit * 4}, CLOSED)
         try:
             return ask(user, page, visit["minutes"])
         except CalendarError as error:
@@ -207,8 +234,10 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
 
     def mine(user: dict, request: Request) -> dict:
         found = store.booking_page(user=user["id"])
-        return {"page": found and found["body"], "link": f"{home(request)}book/{found['slug']}" if found else "",
-                "calendars": list(held.of(user["id"]))}
+        calendars = held.of(user["id"])
+        page = found and {**found["body"], "on": found["body"]["on"] and found["body"]["calendar"] in calendars}
+        return {"page": page, "link": f"{home(request)}book/{found['slug']}" if found else "",
+                "calendars": list(calendars)}
 
     @router.get("/api/booking")
     def read_page(request: Request, user: dict = Depends(me)) -> dict:
@@ -217,12 +246,14 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
     @router.put("/api/booking")
     def save_page(body: Page, request: Request, user: dict = Depends(me)) -> dict:
         page = body.model_dump()
+        if page["notice"] >= page["days"] * 24:
+            raise HTTPException(422, "With these rules there is never a time to book. Let people book further ahead, or sooner.")
         if page["on"]:
             if page["calendar"] not in held.of(user["id"]):
                 raise HTTPException(409, "Connect this calendar first, so that Sevawell knows when you’re free.")
             limit({f"booking page {user['id']}": 200}, "You’ve changed this many times today. Please try again tomorrow.")
             try:
-                with turn():
+                with turn(user["id"]):
                     ask(user["id"], page, page["types"][0]["minutes"])
             except CalendarError as error:
                 raise failed("Booking hours could not be tried", error,
@@ -247,7 +278,7 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
         visit = type_of(page, type)
         until, starts = kept.get((user, visit["id"]), (0, []))
         if until < time.time():
-            with turn():
+            with turn(user):
                 until, starts = kept.get((user, visit["id"]), (0, []))
                 if until < time.time():
                     starts = free(user, page, visit, request)
@@ -260,64 +291,98 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
     def book(slug: str, body: Booking, request: Request) -> dict:
         found = open_page(slug)
         user, page = found["user"], found["body"]
-        visit, email = type_of(page, body.type), body.email.strip()
-        with turn(user):
+        visit, name, email = type_of(page, body.type), name_of(body.name), email_of(body.email)
+        with turn(user, alone=True):
             start = chosen(body.start, free(user, page, visit, request))
             # Each booking sends an email from the clinician's calendar, so this cannot be used to send many.
-            limit({f"bookings from {address_of(request)}": 10, f"bookings by {email.lower()}": 4, f"bookings at {user}": 40},
-                  "No more visits can be booked online today. Please contact the clinic.")
-            account, _all = accounts_of(user, page)
+            limits = {f"bookings from {address_of(request)}": 10, f"bookings by {email.lower()}": 4, f"bookings at {user}": 40}
+            limit(limits, "No more visits can be booked online today. Please contact the clinic.")
             token, end = secrets.token_urlsafe(24), start + visit["minutes"] * 60
-            saved = {"account": account, "event": "", "slug": found["slug"], "type": visit, "name": body.name, "email": email, "link": ""}
+            event = {"accountId": accounts_of(user, page)[0], "title": f"{visit['name']}: {name}", "start": stamp(start), "end": stamp(end),
+                     "timezone": page["timezone"], "participants": [{"email": email, "name": name}], "visibility": "private",
+                     "description": f"Visit with {page['name']}.\n\nTo move or cancel it: {home(request)}visit/#"}
+            if visit["video"]:
+                event["conferencing"] = {"google": "google_meet", "outlook": "teams"}[page["calendar"]]
+            saved = {"calendar": page["calendar"], "event": "", "asked": event, "slug": found["slug"], "type": visit, "name": name, "link": ""}
             try:
                 booking = store.add_booking(user, token, start, end, saved)
             except ValueError as error:
                 raise HTTPException(503, CLOSED) from error
             try:
-                event = create(page, saved, booking, start, end, f"{home(request)}visit/#{token}")
-                saved.update(event=event["id"], link=link_of(event) or "")
-            except (CalendarError, KeyError) as error:
-                store.delete_booking(booking)
-                reason = error if isinstance(error, CalendarError) else CalendarError(0, "no id")
-                raise failed("A visit could not be booked", reason, "This time couldn’t be booked. Please try again in a moment.") from error
-            store.change_booking(user, booking, start, end, saved)
-            store.note_access(user, "visit booked online")
-            changed(user)
+                settle({"id": booking, "user": user, "starts": start, "ends": end, "body": saved}, token)
+            except HTTPException:
+                if not store.find_booking(token):
+                    store.give_back(list(limits))
+                    raise
+                # Nobody knows yet whether it worked. The time stays taken, and the patient's page asks again.
+                threading.Thread(target=ask_later, args=(token,), daemon=True).start()
         return {"token": token}
 
-    def create(page: dict, saved: dict, booking: str, start: float, end: float, link: str) -> dict:
-        provider = page["calendar"]
-        event = {"accountId": saved["account"], "title": f"{saved['type']['name']}: {saved['name']}", "start": stamp(start), "end": stamp(end),
-                 "timezone": page["timezone"], "participants": [{"email": saved["email"], "name": saved["name"]}], "visibility": "private",
-                 "description": f"Visit with {page['name']}.\n\nTo move or cancel it: {link}"}
-        call = {"google": "google_meet", "outlook": "teams"}[provider] if saved["type"]["video"] else ""
-        sure = True
+    def settle(found: dict, token: str) -> None:
+        """Puts a new booking into the calendar. Asking again for the same one never makes a second visit, so this
+        goes on until the answer is clear, and can be called again later."""
+        saved, until = found["body"], time.time() + TRY_SECONDS
         while True:
+            event = {**saved["asked"], "description": saved["asked"]["description"] + token}
             try:
-                return held.zernio.call("POST", "/calendars/events", once=f"{booking}-{call or 'plain'}",
-                                        json={**event, **({"conferencing": call} if call else {})})
-            except CalendarError as error:
-                if call and error.status == 400:
-                    call = ""  # This mailbox has no Teams. The visit matters more than its link.
-                    log.error("A visit was booked without its call link: %s", error)
-                elif sure and error.status in (0, 409, 500, 502, 503, 504):
-                    sure = False  # It may have worked and only the answer got lost, so ask again under the same name.
-                else:
-                    raise
+                made = held.zernio.call("POST", "/calendars/events", once=f"{found['id']}-{event.get('conferencing', 'plain')}", json=event)
+                saved.update(event=made["id"], link=link_of(made) or "")
+                break
+            except (CalendarError, KeyError) as problem:
+                error = problem if isinstance(problem, CalendarError) else CalendarError(0, "no id")
+            if error.status == 400 and "conferencing" in event:
+                # This mailbox has no Teams. The visit matters more than its link.
+                log.error("A visit is booked without its call link: %s", error)
+                del saved["asked"]["conferencing"]
+                store.change_booking(found["user"], found["id"], found["starts"], found["ends"], saved)
+                continue
+            unsure = error.status in (0, 408, 500, 502, 503, 504) or error.reason == "idempotency_conflict"
+            wait = max(error.wait, 1)
+            if not unsure:
+                store.delete_booking(found["id"])
+                raise failed("A visit could not be booked", error, "This time couldn’t be booked. Please try again in a moment.")
+            if time.time() + wait + 15 > until:  # 15 seconds is the longest that one request takes
+                raise failed("A visit is not confirmed yet", error, "Your visit isn’t confirmed yet. Please try again in a minute.")
+            time.sleep(wait)
+        del saved["asked"]
+        store.change_booking(found["user"], found["id"], found["starts"], found["ends"], saved)
+        store.note_access(found["user"], "visit booked online")
+        changed(found["user"])
+
+    def ask_later(token: str) -> None:
+        for wait in (20, 60, 180, 600):
+            time.sleep(wait)
+            try:
+                booking_of(token)
+                return
+            except HTTPException as error:
+                if error.status_code == 404:
+                    return
+        log.error("A visit was never confirmed. Its clinician may have it in the calendar without a link that works.")
 
     def booking_of(token: str) -> dict:
         found = store.find_booking(token)
-        if not found or not found["body"]["event"]:
+        if found and not found["body"]["event"]:
+            with turn(found["user"], alone=True):
+                found = store.find_booking(token)
+                if found and not found["body"]["event"]:
+                    settle(found, token)
+                    found = store.find_booking(token)
+        if not found:
             raise HTTPException(404, GONE)
         return found
 
+    def account_of(found: dict) -> str:
+        """By calendar, since connecting the same one again can give it another id at Zernio."""
+        return held.of(found["user"]).get(found["body"]["calendar"], "") if held.on() else ""
+
     def event_of(found: dict) -> dict:
         """The visit as it is in the calendar now: the clinician may have moved or deleted it there."""
-        saved = found["body"]
-        if not held.on() or saved["account"] not in held.of(found["user"]).values():
+        account = account_of(found)
+        if not account:
             raise HTTPException(409, "This visit can’t be changed online any more. Please contact the clinic.")
         try:
-            event = held.zernio.call("GET", f"/calendars/events/{saved['event']}", params={"accountId": saved["account"]})
+            event = held.zernio.call("GET", f"/calendars/events/{found['body']['event']}", params={"accountId": account})
             if event.get("status") != "cancelled":
                 return {**event, "starts": moment(event["start"]), "ends": moment(event["end"])}
         except CalendarError as error:
@@ -336,7 +401,7 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
     def show_visit(body: Link, request: Request) -> dict:
         found = booking_of(body.token)
         count(found, request, "read")
-        with turn():
+        with turn(found["user"]):
             event = event_of(found)
         saved, page = found["body"], store.booking_page(user=found["user"])
         if not page:
@@ -354,15 +419,14 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
         page = open_page(saved["slug"])["body"]
         visit = type_of(page, saved["type"]["id"])
         count(found, request, "changed")
-        with turn(user):
-            found = booking_of(body.token)
+        with turn(user, alone=True):
             if event_of(found)["starts"] <= time.time():
                 raise HTTPException(409, "This visit has already started, so it can’t be moved.")
             start = chosen(body.start, free(user, page, visit, request))
             end = start + visit["minutes"] * 60
             try:
                 held.zernio.call("PATCH", f"/calendars/events/{saved['event']}", json={
-                    "accountId": saved["account"], "start": stamp(start), "end": stamp(end)})
+                    "accountId": account_of(found), "start": stamp(start), "end": stamp(end)})
             except CalendarError as error:
                 raise failed("A visit could not be moved", error, "Your visit couldn’t be moved. Please try again in a moment.") from error
             store.change_booking(user, found["id"], start, end, {**saved, "type": visit})
@@ -374,12 +438,12 @@ def scheduling(held: Calendars, settings: Settings, store: Optional[Store]) -> A
     def cancel(body: Link, request: Request) -> dict:
         found = booking_of(body.token)
         count(found, request, "changed")
-        with turn(found["user"]):
+        with turn(found["user"], alone=True):
             saved = found["body"]
             if event_of(found)["starts"] <= time.time():
                 raise HTTPException(409, "This visit has already started, so it can’t be cancelled here.")
             try:
-                held.zernio.call("DELETE", f"/calendars/events/{saved['event']}", params={"accountId": saved["account"]})
+                held.zernio.call("DELETE", f"/calendars/events/{saved['event']}", params={"accountId": account_of(found)})
             except CalendarError as error:
                 if error.status != 404:
                     raise failed("A visit could not be cancelled", error, "Your visit couldn’t be cancelled. Please try again in a moment.") from error

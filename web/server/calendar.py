@@ -36,9 +36,10 @@ _CALL = re.compile(r"https://(?:[\w-]+\.)*(?:zoom\.us|zoomgov\.com|teams\.micros
 class CalendarError(Exception):
     """Holds a short reason for the server's log."""
 
-    def __init__(self, status: int, reason: str) -> None:
+    def __init__(self, status: int, reason: str, wait: str = "") -> None:
         super().__init__(f"{status} {reason}".strip())
         self.status, self.reason = status, reason
+        self.wait = int(wait) if wait.isdecimal() else 0  # seconds until it may work
 
 
 class Key(BaseModel):
@@ -74,7 +75,8 @@ class Zernio:
             raise CalendarError(0, type(error).__name__) from error
         if answer.status_code >= 400 or not isinstance(found, dict):
             problem = found.get("error") if isinstance(found, dict) else None
-            raise CalendarError(answer.status_code, str(problem.get("code", ""))[:80] if isinstance(problem, dict) else "")
+            raise CalendarError(answer.status_code, str(problem.get("code", ""))[:80] if isinstance(problem, dict) else "",
+                                answer.headers.get("retry-after", ""))
         return found
 
     def profile(self, user: str, make: bool = True) -> str:
@@ -140,7 +142,7 @@ class Calendars:
         self.key = store.secret("zernio") if store else ""
         # Sign-in links by their state: who opened it, which connection it is at Zernio, and until when it counts.
         # Saved, so that a restart does not leave a sign-in at Zernio that nobody knows about.
-        links = store.secret("calendar links") if store else ""
+        links = store.secret("calendar sign-ins") if store else ""
         self.links: dict[str, dict] = json.loads(links) if links else {}
         self.leaving: set[str] = set()  # people whose account is being deleted
         self.reading: set[str] = set()
@@ -156,7 +158,9 @@ class Calendars:
 
     def use(self, key: str) -> None:
         # Making a profile shows that the key may do what connecting a calendar needs.
-        Zernio(self.url, key).profile("setup")
+        zernio = Zernio(self.url, key)
+        made = zernio.profile(f"setup-{secrets.token_hex(6)}")
+        zernio.call("DELETE", f"/profiles/{made}", once=secrets.token_hex(16))
         self.store.set_secret("zernio", key)
         self.key = key
         self.kept.clear()
@@ -180,7 +184,7 @@ class Calendars:
         return before
 
     def save_links(self) -> None:
-        self.store.set_secret("calendar links", json.dumps(self.links) if self.links else "")
+        self.store.set_secret("calendar sign-ins", json.dumps(self.links) if self.links else "")
 
     def accounts(self, link: dict) -> Optional[list[str]]:
         """The sign-ins somebody gave through this link. None while they still can."""

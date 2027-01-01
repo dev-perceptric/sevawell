@@ -267,7 +267,7 @@ function Booked({ token, fresh }: { token: string; fresh: boolean }) {
 
   if (error) {
     const final = error instanceof ApiError && [404, 409, 422].includes(error.status);
-    return <Closed title={final ? 'We can’t show this visit' : 'This page didn’t load'} again={final ? undefined : () => void load()}>{final && error.status === 422 ? 'Part of this link is missing. Please open it again from your invitation.' : told(error)}</Closed>;
+    return <Closed title={final ? 'We can’t show this visit' : fresh ? 'One moment, please' : 'This page didn’t load'} again={final ? undefined : () => void load()}>{final && error.status === 422 ? 'Part of this link is missing. Please open it again from your invitation.' : told(error)}</Closed>;
   }
   if (!visit) return <Shell><p role="status" className="text-muted-foreground">Loading your visit…</p></Shell>;
   if (step === 'cancelled') {

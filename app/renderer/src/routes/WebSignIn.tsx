@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { SevawellMark } from '@/components/SevawellMark';
 import { t } from '@/i18n';
 import { Field } from '@/components/ui/field';
+import { webAccount } from '@/lib/web';
 
 type SignInProps = { again?: string; onDone: () => void };
 
@@ -11,7 +12,16 @@ const link = 'cursor-pointer border-0 bg-transparent p-0 text-[13.5px] underline
 
 /** Sign in, or make an account. `again` covers the app when a sign-in has run out. */
 export function SignIn(props: SignInProps) {
-  const codes = window.sevawell?.mode === 'account' && window.sevawell.me.codes;
+  const account = webAccount();
+  const [codes, setCodes] = React.useState(account?.me.codes ?? false);
+  // Sign-in codes may have been turned on since this page opened, and reloading it could lose a recording.
+  React.useEffect(() => {
+    if (!account || !props.again) return;
+    void fetch('/api/me').then((response) => response.json()).then((me: { codes?: boolean }) => {
+      account.me.codes = Boolean(me.codes);
+      setCodes(account.me.codes);
+    }).catch(() => {});
+  }, [account, props.again]);
   return codes ? <CodeSignIn {...props} /> : <PasswordSignIn {...props} />;
 }
 

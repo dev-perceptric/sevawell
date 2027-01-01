@@ -26,6 +26,8 @@ export function WebAccountPage() {
           <Connection on={notes} name={t('web.account.notes')} body={notes ? t('web.account.notesOn') : t('web.account.notesOff')} />
         </Section>
 
+        {account.me.owner && <Section title={t('web.owner.title')} body={account.me.codes ? t('web.owner.on') : t('web.owner.body')}><CodesKey account={account} /></Section>}
+
         {!account.me.codes && <Section title={t('web.account.password')} body={t('web.account.passwordBody')}><ChangePassword account={account} /></Section>}
 
         <Section title={t('web.account.data')} body={t('web.account.dataBody')}>
@@ -96,6 +98,52 @@ function Action({ label, run }: { label: string; run: () => Promise<unknown> }) 
       <div><Button variant="outline" size="sm" disabled={action.working} onClick={() => void action.run(run)}>{label}</Button></div>
       <Problem>{action.error}</Problem>
     </>
+  );
+}
+
+/** The owner connects Claritia here, so the server never has to be opened for it. */
+function CodesKey({ account }: { account: WebAccount }) {
+  const action = useAction();
+  const [step, setStep] = React.useState<'closed' | 'key' | 'code'>('closed');
+  if (step === 'closed') {
+    return <div><Button variant="outline" size="sm" onClick={() => setStep('key')}>{account.me.codes ? t('web.owner.change') : t('web.owner.start')}</Button></div>;
+  }
+  if (step === 'key') {
+    return (
+      <form
+        key="key"
+        className="grid max-w-[340px] gap-3"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          if (await action.run(() => account.tryCodesKey(String(data.get('key')), String(data.get('invite'))))) setStep('code');
+        }}
+      >
+        <Field label={t('web.owner.key')}><Input name="key" type="password" autoComplete="off" autoFocus required /></Field>
+        <Field label={t('web.owner.invite')}><Input name="invite" type="password" autoComplete="off" required /></Field>
+        <div><Button type="submit" variant="outline" size="sm" disabled={action.working}>{t('web.owner.send')}</Button></div>
+        <Problem>{action.error}</Problem>
+      </form>
+    );
+  }
+  return (
+    <form
+      key="code"
+      className="grid max-w-[340px] gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const code = String(new FormData(event.currentTarget).get('code'));
+        if (await action.run(() => account.useCodesKey(code))) location.reload();
+      }}
+    >
+      <p role="status" className="text-[13px]" style={{ color: 'var(--fg-2)' }}>{t('web.code.sent', { email: account.me.user.email })}</p>
+      <Field label={t('web.code.field')}><Input name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required /></Field>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={action.working}>{t('web.owner.turnOn')}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={action.working} onClick={() => setStep('key')}>{t('web.owner.again')}</Button>
+      </div>
+      <Problem>{action.error}</Problem>
+    </form>
   );
 }
 

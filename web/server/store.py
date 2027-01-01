@@ -106,6 +106,7 @@ class Store:
         except (sqlite3.Error, OSError) as error:
             raise StoreError(f"{path} cannot be opened: {error}") from error
         self._check_key()
+        self._keep_owner()
 
     def close(self) -> None:
         self._db.close()
@@ -162,6 +163,26 @@ class Store:
 
     # Accounts
 
+    def _keep_owner(self) -> None:
+        """The first account belongs to whoever set the server up. It is written down once, so deleting that
+        account never hands the server to the next person."""
+        self._run("INSERT OR IGNORE INTO meta SELECT 'owner', id FROM users ORDER BY created, id LIMIT 1")
+
+    def is_owner(self, user: str) -> bool:
+        rows = self._run("SELECT value FROM meta WHERE name='owner'")
+        return bool(rows) and rows[0][0] == user
+
+    def secret(self, name: str) -> str:
+        rows = self._run("SELECT value FROM meta WHERE name=?", (f"secret {name}",))
+        return self._open(f"secret {name}", rows[0][0])["value"] if rows else ""
+
+    def set_secret(self, name: str, value: str) -> None:
+        name = f"secret {name}"
+        if value:
+            self._run("INSERT OR REPLACE INTO meta VALUES (?, ?)", (name, self._seal(name, {"value": value})))
+        else:
+            self._run("DELETE FROM meta WHERE name=?", (name,))
+
     def has_account(self, email: str) -> bool:
         return bool(self._run("SELECT 1 FROM users WHERE email=?", (clean_email(email),)))
 
@@ -185,6 +206,7 @@ class Store:
                 return None
             user = secrets.token_hex(12)
             self._run("INSERT INTO users VALUES (?, ?, ?, '', ?, ?)", (user, email, email.partition("@")[0], now, now))
+            self._keep_owner()
             self.note_access(user, "account created", address=address)
             return user
 
@@ -196,6 +218,7 @@ class Store:
             self._run("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)", (user, clean_email(email), name.strip(), saved, now, now))
         except sqlite3.IntegrityError:
             return None
+        self._keep_owner()
         return user
 
     def find_user(self, email: str, password: str) -> Optional[str]:
@@ -304,15 +327,25 @@ class Store:
 
 def main(arguments: list[str]) -> int:
     """python -m web.server.store reset-password EMAIL, for somebody who forgot theirs.
-    python -m web.server.store change-email OLD NEW, for somebody who can't get their codes."""
-    if (arguments[:1], len(arguments)) not in ((["reset-password"], 2), (["change-email"], 3)):
-        print("Usage: python -m web.server.store reset-password EMAIL\n       python -m web.server.store change-email OLD NEW")
+    python -m web.server.store change-email OLD NEW, for somebody who can't get their codes.
+    python -m web.server.store make-owner EMAIL, for somebody who should run Sevawell from their account page.
+    python -m web.server.store codes-off, to go back to passwords. Restart the server after it."""
+    if (arguments[:1], len(arguments)) not in ((["reset-password"], 2), (["make-owner"], 2), (["change-email"], 3), (["codes-off"], 1)):
+        print("Usage: python -m web.server.store reset-password EMAIL | make-owner EMAIL | change-email OLD NEW | codes-off")
         return 2
     store = Store(os.environ.get("SEVAWELL_DATA_DIR", ""), os.environ.get("SEVAWELL_DATA_KEY", ""))
+    if arguments[0] == "codes-off":
+        store.set_secret("claritia", "")
+        print("The Claritia key is gone. Now run: docker compose -f compose.yaml restart sevawell\nThen reset each password.")
+        return 0
     rows = store._run("SELECT id FROM users WHERE email=?", (clean_email(arguments[1]),))
     if not rows:
         print("No account has that email.")
         return 1
+    if arguments[0] == "make-owner":
+        store._run("INSERT OR REPLACE INTO meta VALUES ('owner', ?)", rows[0])
+        print("Done. They can connect Claritia on their account page.")
+        return 0
     if arguments[0] == "change-email":
         if store.has_account(arguments[2]):
             print("Another account has the new email.")

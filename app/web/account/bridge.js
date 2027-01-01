@@ -383,6 +383,8 @@ export function openAccount(me) {
       }
     },
     changePassword: (current, password) => send('POST', '/api/account/password', { current, password }),
+    tryCodesKey: (key, invite) => send('POST', '/api/codes-key', { key, invite }),
+    useCodesKey: (code) => send('POST', '/api/codes-key/check', { code }),
     async deleteAccount(proof) {
       await send('POST', '/api/account/delete', me.codes ? { email: proof } : { password: proof });
       location.assign('/');

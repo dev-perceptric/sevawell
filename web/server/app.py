@@ -29,7 +29,7 @@ from web.server import settings as config
 from web.server.accounts import accounts, signed_in
 from web.server.ask import ask
 from web.server.claude import ClaudeError
-from web.server.codes import codes
+from web.server.codes import Sender, codes
 from web.server.limits import BodyLimit
 from web.server.live import open_live
 from web.server.notes import write_note
@@ -151,6 +151,8 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         return (expires.isascii() and expires.isdigit() and signature.isascii()
                 and hmac.compare_digest(signature, sign(expires)) and int(expires) > time.time())
 
+    sender = Sender(settings, store)
+
     def code_matches(code: str) -> bool:
         return bool(settings.passcode) and hmac.compare_digest(code.strip().encode(), settings.passcode.encode())
 
@@ -243,7 +245,9 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         user = await person(request)
         return {
             "accounts": bool(store),
-            "codes": settings.codes_on,
+            "codes": sender.on(),
+            # Whoever set the server up can turn sign-in codes on from their account page.
+            "owner": bool(user) and not sender.fixed and await asyncio.to_thread(store.is_owner, user["id"]),
             "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
             "notes": settings.notes_live,
             "speech": settings.speech_live,
@@ -253,8 +257,8 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     async def templates() -> dict:
         return {"templates": list(CLINICAL_TEMPLATES.values()), "notice": CLINICAL_REVIEW_NOTICE}
 
-    app.include_router(accounts(store, code_matches, settings.codes_on))
-    app.include_router(codes(settings, store))
+    app.include_router(accounts(store, code_matches, sender.on))
+    app.include_router(codes(sender, store, code_matches))
 
     @app.post("/api/unlock")
     async def unlock(body: Passcode, request: Request, response: Response) -> dict:

@@ -94,7 +94,7 @@ def start_session(store: Store, user: str, request: Request, response: Response)
                         httponly=True, samesite="strict", secure=request.url.scheme == "https")
 
 
-def accounts(store: Optional[Store], code_matches, codes_on: bool = False) -> APIRouter:
+def accounts(store: Optional[Store], code_matches, codes_on=lambda: False) -> APIRouter:
     router = APIRouter()
     tries = Tries()
 
@@ -105,7 +105,7 @@ def accounts(store: Optional[Store], code_matches, codes_on: bool = False) -> AP
 
     def passwords() -> None:
         # Anybody with an invite code could make a password account with somebody else's email. With codes, that door is shut.
-        if codes_on:
+        if codes_on():
             raise HTTPException(403, "Sign in with a code from your email.")
 
     def me(request: Request, open_store: Store = Depends(ready)) -> dict:
@@ -177,7 +177,7 @@ def accounts(store: Optional[Store], code_matches, codes_on: bool = False) -> AP
     @router.post("/api/account/delete")
     def delete_account(body: ConfirmDelete, response: Response,
                        user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
-        if codes_on:
+        if codes_on():
             if clean_email(body.email) != user["email"]:
                 raise HTTPException(403, "That isn’t the email of this account.")
         else:

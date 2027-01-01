@@ -31,7 +31,8 @@ class Settings:
     # Recordings and live words cost the most, so they have limits of their own within those.
     speech_daily_limit: int = 30
     total_speech_daily_limit: int = 120
-    # Claritia emails the sign-in codes. Without a key, people use the invite code and a password.
+    # Claritia emails the sign-in codes. The owner can also enter this key on their account page (codes.py).
+    # Without a key, people use the invite code and a password.
     claritia_key: str = ""
     claritia_url: str = "https://app.tryclaritia.com"
     # Where accounts and notes are saved, and the key they are encrypted with.
@@ -54,10 +55,6 @@ class Settings:
     @property
     def accounts_on(self) -> bool:
         return bool(self.data_dir and self.data_key)
-
-    @property
-    def codes_on(self) -> bool:
-        return bool(self.accounts_on and self.claritia_key)
 
     def extra_live(self, name: str) -> bool:
         return name in self.extras and (self.speech_live if name == "live" else self.notes_live)

@@ -61,7 +61,7 @@ class AccountCase(ServerCase):
 class AccountTests(AccountCase):
     def test_without_a_key_there_are_no_accounts(self) -> None:
         client = self.client(unlock=False)
-        self.assertEqual(client.get("/api/me").json(), {"accounts": False, "codes": False, "user": None, "notes": True, "speech": True})
+        self.assertEqual(client.get("/api/me").json(), {"accounts": False, "codes": False, "owner": False, "user": None, "notes": True, "speech": True})
         self.assertEqual(self.join(client).status_code, 503)
         self.assertEqual(client.get("/api/records/note").status_code, 503)
 
@@ -424,3 +424,62 @@ class LimitTests(AccountCase):
             self.assertEqual(storage.main(["change-email", "nobody@example.com", "x@example.com"]), 1)
         self.assertIsNone(client.get("/api/me").json()["user"])
         self.assertTrue(self.app.state.store.has_account("new@example.com"))
+
+
+class OwnerTests(AccountCase):
+    def make_app(self, **changes):
+        return super().make_app(**{"claritia_url": self.base["assemblyai_url"], **changes})
+
+    def try_key(self, client, key: str = "clr_12345678", invite: str = "open sesame") -> int:
+        return client.post("/api/codes-key", json={"key": key, "invite": invite}).status_code
+
+    def test_the_owner_turns_codes_on_only_after_one_arrives(self) -> None:
+        owner, other = self.person(), self.person("ben@example.com")
+        self.assertEqual([c.get("/api/me").json()["owner"] for c in (owner, other, self.person(""))], [True, False, False])
+        self.assertEqual([self.try_key(other), self.try_key(self.person("")), self.try_key(owner, invite="no")], [403, 401, 403])
+        self.assertEqual(self.try_key(owner, key="a b\nc" * 4), 422)
+        self.assertEqual(self.up.emails, [])
+        self.up.email_answer, good = {"emails": [], "draft": True}, self.up.email_answer
+        self.assertEqual(self.try_key(owner), 502)
+        self.up.email_answer = good
+        self.assertEqual(self.try_key(owner), 200)
+        self.assertEqual(self.up.emails[-1]["email"], "ana@example.com")
+        code = self.up.emails[-1]["properties"]["code"]
+        check = lambda client, typed: client.post("/api/codes-key/check", json={"code": typed}).status_code  # noqa: E731
+        self.assertEqual([check(other, code), check(owner, "1")], [403, 403])
+        self.assertFalse(owner.get("/api/me").json()["codes"])
+        self.assertEqual(check(owner, code), 200)
+        self.assertTrue(owner.get("/api/me").json()["codes"])
+        self.assertEqual(self.join(self.person(""), email="eve@example.com").status_code, 403)
+        self.assertEqual(self.person("").post("/api/code", json={"email": "ana@example.com"}).status_code, 200)
+        for file in Path(self.folder).iterdir():
+            self.assertNotIn(b"clr_12345678", file.read_bytes())
+        again = self.make_app()
+        self.assertTrue(self.person("", again).get("/api/me").json()["codes"])
+        with mock.patch.dict("os.environ", {"SEVAWELL_DATA_DIR": self.folder, "SEVAWELL_DATA_KEY": KEY}), mock.patch("builtins.print"):
+            self.assertEqual(storage.main(["codes-off"]), 0)
+        self.assertFalse(self.person("", self.make_app()).get("/api/me").json()["codes"])
+
+    def test_guessing_the_test_code_or_the_invite_stops(self) -> None:
+        owner = self.person()
+        self.assertEqual(self.try_key(owner), 200)
+        answers = [owner.post("/api/codes-key/check", json={"code": "x"}).status_code for _ in range(6)]
+        self.assertEqual(answers, [403] * 5 + [410])
+        self.assertEqual([self.try_key(owner, invite="no") for _ in range(11)], [403] * 10 + [429])
+
+    def test_a_key_in_the_settings_file_wins(self) -> None:
+        owner = self.person()
+        fixed = self.make_app(claritia_key="clr")
+        client = self.person("", fixed)
+        client.cookies.update(owner.cookies)
+        self.assertFalse(client.get("/api/me").json()["owner"])
+        self.assertEqual(self.try_key(client), 403)
+
+    def test_deleting_the_owner_does_not_make_somebody_else_the_owner(self) -> None:
+        owner, other = self.person(), self.person("ben@example.com")
+        self.assertEqual(owner.post("/api/account/delete", json={"password": PASSWORD}).status_code, 200)
+        self.assertEqual(self.try_key(other), 403)
+        self.assertFalse(self.person("cat@example.com", self.make_app()).get("/api/me").json()["owner"])
+        with mock.patch.dict("os.environ", {"SEVAWELL_DATA_DIR": self.folder, "SEVAWELL_DATA_KEY": KEY}), mock.patch("builtins.print"):
+            self.assertEqual(storage.main(["make-owner", "ben@example.com"]), 0)
+        self.assertTrue(other.get("/api/me").json()["owner"])

@@ -242,6 +242,18 @@ _HEADING = re.compile(r'\s*(#{1,6})\s+(\S.*?)\s*')
 _FIRST_SECTIONS = ('Summary', 'Key Topics')
 
 
+def _summary_section_choice(lines: list, outside: list) -> dict:
+    """Line index -> section name of the one heading taken for each section."""
+    found: dict = {}
+    for i, line in enumerate(lines):
+        match = _SUMMARY_SECTION_HEADING.fullmatch(line) if outside[i] else None
+        if match:
+            name = _SUMMARY_SECTIONS[match.group(2).lower()]
+            if name not in _FIRST_SECTIONS or name not in found:
+                found[name] = i
+    return {i: name for name, i in found.items()}
+
+
 def _summary_heading_levels_fixed(lines: list, outside: list) -> list:
     """The reply's lines with its section headings at level two.
 
@@ -255,14 +267,7 @@ def _summary_heading_levels_fixed(lines: list, outside: list) -> list:
     Action Items and names a topic exactly like it gets that topic as the
     section: telling them apart would mean guessing from the text.
     """
-    found: dict = {}
-    for i, line in enumerate(lines):
-        match = _SUMMARY_SECTION_HEADING.fullmatch(line) if outside[i] else None
-        if match:
-            name = _SUMMARY_SECTIONS[match.group(2).lower()]
-            if name not in _FIRST_SECTIONS or name not in found:
-                found[name] = i
-    at = {i: name for name, i in found.items()}
+    at = _summary_section_choice(lines, outside)
     fixed = list(lines)
     topics_level = None
     for i, line in enumerate(lines):
@@ -279,6 +284,109 @@ def _summary_heading_levels_fixed(lines: list, outside: list) -> list:
             elif heading and len(heading.group(1)) == topics_level + 1:
                 fixed[i] = f'### {heading.group(2)}'
     return fixed
+
+
+def _summary_sections_joined(lines: list, fixed: list, outside: list, starts: list) -> tuple:
+    """Each section once, with the text of every copy the model wrote of it.
+
+    ``lines`` is the reply, ``fixed`` the same lines with the headings fixed.
+    A heading of a section at level one or two that was not taken is a copy.
+    The text below the heading taken and below each copy, up to the next
+    '## ' heading, then stands below the heading taken, in the order of the
+    reply. The streamed parser read every copy and the saved note only the
+    last; now both read all of it. A section is left as the model wrote it
+    when the text of one of its headings holds reasoning, or when Key Topics
+    is written at another level, and the whole reply when it repeats a
+    Transcript or User Notes section: moving lines there could split the
+    reasoning or move a section into or out of the part that is left out.
+    Returns the new lines, ``outside`` and ``starts``.
+    """
+    if any(starts):
+        return fixed, outside, starts
+    at = _summary_section_choice(lines, outside)
+    copy_of = {}
+    for i, line in enumerate(fixed):
+        match = _SUMMARY_SECTION_HEADING.fullmatch(line) if outside[i] and i not in at else None
+        if match and len(match.group(1)) <= 2:
+            copy_of[i] = _SUMMARY_SECTIONS[match.group(2).lower()]
+    heads = {**at, **copy_of}
+    # The text of each heading: the lines up to the next '## ' heading.
+    span: dict = {}
+    owner = None
+    for i, line in enumerate(fixed):
+        if i in heads:
+            owner = i
+            span[i] = []
+        elif outside[i] and re.match(r'\s*##\s', line):
+            owner = None
+        elif owner is not None:
+            span[owner].append(i)
+    joined = {}
+    for i, name in at.items():
+        mine = sorted(j for j, n in heads.items() if n == name)
+        if len(mine) < 2:
+            continue
+        if any(not outside[k] or _REASONING_TAG_PATTERN.search(fixed[k]) for j in mine for k in span[j]):
+            continue
+        if name == 'Key Topics' and any(len(_SUMMARY_SECTION_HEADING.fullmatch(lines[j]).group(1)) != 2 for j in mine):
+            continue
+        joined[i] = mine
+    if not joined:
+        return fixed, outside, starts
+    moved = set()
+    for mine in joined.values():
+        for j in mine:
+            moved.update(span[j])
+            moved.add(j)
+    order = []
+    for i in range(len(fixed)):
+        if i in joined:
+            order.append(i)
+            for j in joined[i]:
+                order.extend(span[j])
+        elif i not in moved:
+            order.append(i)
+    return ([fixed[i] for i in order], [outside[i] for i in order], [starts[i] for i in order])
+
+
+def _summary_topics_heading_added(lines: list, fixed: list, outside: list, starts: list) -> tuple:
+    """A Key Topics heading above '### ' topics written straight under Summary.
+
+    The prompt asks for Key Topics between Summary and Key Points or Action
+    Items, and both parsers read topics only under it. When a reply leaves
+    the heading out, its topics end up as subheadings of Summary. Only taken
+    as topics when the reply has no Key Topics heading, one Summary that
+    starts with text of its own, at least two '### ' headings after that text,
+    and Key Points or Action Items as the next section; a Summary with
+    subheadings of its own looks the same otherwise. ``lines`` is the reply,
+    ``fixed`` the same lines with the headings fixed; the heading goes into
+    both. Returns them with ``outside`` and ``starts``.
+    """
+    unchanged = lines, fixed, outside, starts
+    names = [(i, _SUMMARY_SECTIONS[m.group(2).lower()], len(m.group(1))) for i, m in (
+        (i, _SUMMARY_SECTION_HEADING.fullmatch(line)) for i, line in enumerate(lines) if outside[i]) if m]
+    summaries = [i for i, name, level in names if name == 'Summary' and level <= 2]
+    if any(name == 'Key Topics' for _, name, _ in names) or len(summaries) != 1:
+        return unchanged
+    first, topics, lead = None, 0, False
+    for i in range(summaries[0] + 1, len(fixed)):
+        line = fixed[i]
+        if not outside[i] or _REASONING_TAG_PATTERN.search(line):
+            return unchanged
+        if re.match(r'\s*#{1,2}\s', line):
+            section = _SUMMARY_SECTION_HEADING.fullmatch(line)
+            if not section or section.group(2).lower() not in ('key points', 'action items') or topics < 2:
+                return unchanged
+            return (lines[:first] + ['## Key Topics'] + lines[first:], fixed[:first] + ['## Key Topics'] + fixed[first:],
+                    outside[:first] + [True] + outside[first:], starts[:first] + [False] + starts[first:])
+        if re.match(r'\s*###\s+\S', line):
+            if not lead:
+                return unchanged
+            first = i if first is None else first
+            topics += 1
+        elif line.strip() and first is None:
+            lead = True
+    return unchanged
 
 
 # A list item written with another marker: '* ', '+ ', '• ', '1. ' or '1) '.
@@ -381,7 +489,10 @@ def _summary_from_model(chunks) -> str:
         for slash in _REASONING_TAG_PATTERN.findall(line):
             depth = max(0, depth - 1) if slash else depth + 1
     open_tags = 0
-    fixed = _summary_list_items_fixed(_summary_heading_levels_fixed(lines, outside), outside)
+    lines, fixed, outside, starts = _summary_topics_heading_added(
+        lines, _summary_heading_levels_fixed(lines, outside), outside, starts)
+    fixed, outside, starts = _summary_sections_joined(lines, fixed, outside, starts)
+    fixed = _summary_list_items_fixed(fixed, outside)
     for i, line in enumerate(_summary_topic_list_fixed(fixed, outside)):
         tags = _REASONING_TAG_PATTERN.findall(line)
         # A heading the fix above made a '### ' topic starts no section.
@@ -1043,6 +1154,18 @@ Summary output language: {config.get_language_name(output_language)}
             'audio_file': str(audio_path),
             'error': short_error,
         }
+        # The note already at this path (instant stop) is readable while the
+        # transcription runs: keep the space it was moved into and the short
+        # live transcript it shows.
+        on_disk = _read_note_edits(summary_path)
+        if on_disk.get('folders'):
+            md_meta['folders'] = on_disk['folders']
+        kept_transcript = (on_disk.get('transcript') or '').strip()
+        if kept_transcript == _SILENCE_SENTINEL:
+            kept_transcript = ''
+        if kept_transcript:
+            md_meta['is_live_transcript'] = on_disk.get('is_live_transcript', False)
+            md_meta['is_diarised'] = on_disk.get('is_diarised', False)
         md_lines = _render_frontmatter(md_meta)
         md_lines.append('')
         # Write the message under a `## Summary` heading so it survives
@@ -1056,6 +1179,8 @@ Summary output language: {config.get_language_name(output_language)}
             'Transcription failed, so no notes were generated for this recording. '
             'Your audio was preserved (not deleted), so nothing was lost.'
         )
+        if kept_transcript:
+            md_lines += ['', '## Transcript', '', kept_transcript]
         if notes_text:
             md_lines.append('')
             md_lines.append('## User Notes')
@@ -1491,6 +1616,40 @@ def _unusable_batch_reason(
     return None
 
 
+def _worse_than_existing(result: dict, existing: str) -> Optional[str]:
+    """Why a re-transcription must not replace the transcript part a note
+    already has, or None when it may.
+
+    A silent part that is silent again, or a fragment that still holds more
+    text than the note does, is fine.
+    """
+    existing = existing.strip()
+    if not existing or existing == _SILENCE_SENTINEL:
+        return None
+    text = result.get("transcript_text") or ""
+    reason = _unusable_batch_reason(
+        text.strip() or _SILENCE_SENTINEL, False, result.get("window_coverage"),
+    )
+    if reason and text.strip() != _SILENCE_SENTINEL:
+        # Letters, not words: some languages write without spaces. The time and
+        # speaker in front of a line are not speech.
+        found, known = (
+            len(_without_labels(t).replace(' ', '')) for t in (text, existing)
+        )
+        if found > known:
+            return None
+    return reason
+
+
+def _keep_transcript_if_worse(result: dict, existing: str) -> None:
+    """End a re-transcription that would trade ``existing`` for less."""
+    worse = _worse_than_existing(result, existing)
+    if worse:
+        logger.info(f"Re-transcription kept the existing transcript: the new one {worse}")
+        print("STREAM_ERROR:RETRANSCRIBE_WORSE", flush=True)
+        sys.exit(1)
+
+
 def _batch_has_gaps(transcript_data: Optional[dict]) -> bool:
     """True when the batch transcript is known to be missing part of the audio.
 
@@ -1719,7 +1878,8 @@ def _read_note_edits(summary_path: Path) -> dict:
     would silently undo those, so it re-reads them right before the write.
 
     Returns ``{}`` when there is no readable note at ``summary_path``;
-    otherwise ``{'title', 'folders', 'user_notes'}`` as they are on disk now.
+    otherwise ``{'title', 'folders', 'user_notes', 'transcript', 'is_diarised',
+    'is_live_transcript'}`` as they are on disk now.
     """
     try:
         if not summary_path.exists():
@@ -1736,6 +1896,9 @@ def _read_note_edits(summary_path: Path) -> dict:
         'title': data.get('session_info', {}).get('name'),
         'folders': [f for f in folders if isinstance(f, str) and f] if isinstance(folders, list) else [],
         'user_notes': data.get('user_notes'),
+        'transcript': data.get('transcript'),
+        'is_diarised': bool(data.get('is_diarised')),
+        'is_live_transcript': bool(data.get('session_info', {}).get('is_live_transcript')),
     }
 
 
@@ -1925,6 +2088,11 @@ def _write_early_note(recorder, audio_path, name, snapshot, refresh_notes,
         'is_live_transcript': True,
         'refining': True,
     }
+    # A space the user already moved the placeholder into lives only in its
+    # frontmatter, so carry it over.
+    carried_folders = _read_note_edits(summary_path).get('folders')
+    if carried_folders:
+        md_meta['folders'] = carried_folders
     md_lines = _render_frontmatter(md_meta)
     md_lines += ['', streamed_md, '', '## Transcript', '', text]
     notes_text = refresh_notes()
@@ -2006,12 +2174,23 @@ def process_streaming(audio_file, name, notes, live_transcript, append_to, early
             recorder.output_dir / f"{Path(audio_file).stem}_summary.md"
         )
 
+        placeholder_had_notes = False
+
         def _refresh_edited_notes(current):
+            nonlocal placeholder_had_notes
             if placeholder_note is None:
                 return current
             try:
                 edited = _read_existing_user_notes(placeholder_note)
+                if edited is None:
+                    # Cleared by the user while the recording was processed,
+                    # unless the note just could not be read.
+                    on_disk = _read_note_edits(placeholder_note)
+                    if on_disk and (placeholder_had_notes or on_disk['user_notes']):
+                        placeholder_had_notes = True
+                        return on_disk['user_notes'] or None
                 if edited is not None:
+                    placeholder_had_notes = True
                     logger.info(f"Preserved edited My notes from placeholder ({len(edited)} chars)")
                     return edited
             except Exception as e:
@@ -2231,7 +2410,8 @@ def process_streaming(audio_file, name, notes, live_transcript, append_to, early
                 print(f"TRANSCRIPTION_FAILED:{error}", flush=True)
                 raise ReprocessTranscriptionFailed(error)
             recorder._handle_transcription_failure(
-                Path(audio_file), _refresh_edited_title(name), transcript_data, notes_text,
+                Path(audio_file), _refresh_edited_title(name), transcript_data,
+                _refresh_edited_notes(notes_text),
             )
             return
 
@@ -2259,7 +2439,13 @@ def process_streaming(audio_file, name, notes, live_transcript, append_to, early
             # only gets the notes typed meanwhile. CONTINUATION_SILENT tells
             # the app this run is done with the recording (nothing to recover
             # at the next launch), so it comes after that write.
-            if not segment_text.strip() or segment_text.strip() == _SILENCE_SENTINEL:
+            # A recording that is too small or empty is the same case: its
+            # "text" is the transcriber's message.
+            if (
+                transcript_data.get("audio_too_small")
+                or not segment_text.strip()
+                or segment_text.strip() == _SILENCE_SENTINEL
+            ):
                 print(
                     "No speech detected in continuation; nothing appended "
                     f"to {append_to}",
@@ -2653,9 +2839,12 @@ def set_language_models_enabled_cmd(enabled: bool):
 
 @cli.command(name='get-transcription-engine')
 def get_transcription_engine_cmd():
-    """Get the active ASR engine ('parakeet' or 'whisper')."""
+    """Get the active ASR engine."""
     from src.config import get_config
     config = get_config()
+    if config.load_failed:
+        print(json.dumps({"success": False, "error": "Could not read transcription configuration"}))
+        return
     print(json.dumps({
         "engine": config.get_transcription_engine(),
         "valid_engines": list(config.VALID_TRANSCRIPTION_ENGINES),
@@ -2664,16 +2853,35 @@ def get_transcription_engine_cmd():
 
 @cli.command(name='set-transcription-engine')
 @click.argument('engine')
-def set_transcription_engine_cmd(engine: str):
+@click.option('--whisper-model', help='Save this main Whisper model together with the engine.')
+@click.option('--expected-engine', help='Save only if this engine is still active.')
+def set_transcription_engine_cmd(
+    engine: str, whisper_model: Optional[str], expected_engine: Optional[str]
+):
     """Set the active ASR engine. Used by Settings → Transcribe."""
-    from src.config import get_config
+    from src.config import TranscriptionEngineChangedError, get_config
     config = get_config()
-    if config.set_transcription_engine(engine):
+    try:
+        saved = config.set_transcription_engine(
+            engine, whisper_model=whisper_model, expected_engine=expected_engine
+        )
+    except TranscriptionEngineChangedError as error:
+        print(json.dumps({
+            "success": False,
+            "error": str(error),
+            "error_code": "transcription_engine_changed",
+        }))
+        return
+    if saved:
         print(json.dumps({"success": True, "engine": engine}))
     else:
         print(json.dumps({
             "success": False,
-            "error": f"Invalid engine: {engine}",
+            "error": (
+                "Could not save the Whisper engine and model" if whisper_model is not None
+                else f"Invalid engine: {engine}" if engine not in config.VALID_TRANSCRIPTION_ENGINES
+                else "Could not save the transcription engine"
+            ),
             "valid_engines": list(config.VALID_TRANSCRIPTION_ENGINES),
         }))
 
@@ -2768,7 +2976,9 @@ def get_openai_asr_config_cmd():
 @cli.command(name='set-openai-asr-config')
 @click.option('--api-url', default=None, help='Base URL of the OpenAI-compatible STT endpoint')
 @click.option('--model', default=None, help='Model name (e.g. whisper-1)')
-def set_openai_asr_config_cmd(api_url, model):
+@click.option('--if-api-url', default=None, hidden=True)
+@click.option('--if-model', default=None, hidden=True)
+def set_openai_asr_config_cmd(api_url, model, if_api_url, if_model):
     """Persist OpenAI-compatible ASR endpoint settings (url/model only).
 
     The API key is intentionally NOT accepted here -- it is a credential and
@@ -2783,21 +2993,28 @@ def set_openai_asr_config_cmd(api_url, model):
     # Every mutation needs an authoritative locked read. A model-only update
     # must not turn an unreadable existing file into a defaults-based rewrite
     # that drops a legacy key or unrelated settings.
-    if not config.begin_transaction(require_readable_disk=True):
+    guarded = bool(if_api_url and if_model)
+    if (if_api_url is not None or if_model is not None) and not guarded:
+        errors.append("A config restore requires both the current endpoint and model")
+    elif not config.begin_transaction(require_readable_disk=True):
         errors.append("Failed to start config transaction")
     else:
         try:
-            if api_url is not None:
-                # This transaction has reloaded config.json while holding its
-                # cross-process lock. A legacy plaintext key added after the
-                # Electron migration must prevent an endpoint switch, because
-                # a later cleanup could otherwise bind it to the new origin.
-                if config.has_legacy_openai_asr_api_key():
-                    errors.append("Legacy ASR credential must be migrated before changing endpoint")
-                elif not config.set_openai_asr_api_url(api_url):
-                    errors.append("Failed to save api_url")
-            if model is not None:
-                if not config.set_openai_asr_model(model):
+            # Compare under the write lock so a concurrent Settings update
+            # is left in place along with its credentials.
+            unchanged = not guarded or (
+                config.get_openai_asr_api_url() == if_api_url
+                and config.get_openai_asr_model() == if_model
+            )
+            if unchanged:
+                if api_url is not None:
+                    # A legacy plaintext key added after Electron migration
+                    # would risk being bound to the wrong origin on cleanup.
+                    if config.has_legacy_openai_asr_api_key():
+                        errors.append("Legacy ASR credential must be migrated before changing endpoint")
+                    elif not config.set_openai_asr_api_url(api_url, restore_disabled=guarded):
+                        errors.append("Failed to save api_url")
+                if model is not None and not config.set_openai_asr_model(model):
                     errors.append("Failed to save model")
 
             if errors:
@@ -4748,6 +4965,7 @@ def reprocess(summary_file, regenerate_title, retranscribe):
             # note and the old transcripts together.
             recorder.defer_transcript_writes = True
             results = []
+            old_parts = _RESUMED_SEPARATOR_RE.split(existing_data.get('transcript') or '')
             for segment_recording in [recording] + continued:
                 print(f"Re-transcribing recording: {segment_recording.name}", flush=True)
                 print("HEARTBEAT:transcribe:start", flush=True)
@@ -4767,13 +4985,31 @@ def reprocess(summary_file, regenerate_title, retranscribe):
                     sys.exit(1)
                 if segment_result.get("audio_too_small"):
                     # The "transcript" would be the transcriber's message.
-                    print(
-                        f"STREAM_ERROR:recording {segment_recording.name} is too small "
-                        "or empty to transcribe",
-                        flush=True,
-                    )
+                    # No file name: it is the note's title, and this is logged.
+                    logger.info("Re-transcription kept the transcript: a recording is too small or empty")
+                    print("STREAM_ERROR:RETRANSCRIBE_WORSE", flush=True)
                     sys.exit(1)
+                # The note may hold words this run did not find, for example a
+                # live transcript saved because the batch pass came back
+                # silent the first time. Never trade them for silence or for a
+                # shorter fragment.
+                if len(old_parts) == 1 + len(continued):
+                    _keep_transcript_if_worse(segment_result, old_parts[len(results)])
                 results.append(segment_result)
+            if len(old_parts) != 1 + len(continued):
+                # A separator is missing, so the parts can only be compared
+                # as a whole.
+                coverages = [r["window_coverage"] for r in results if r.get("window_coverage") is not None]
+                _keep_transcript_if_worse(
+                    {
+                        "transcript_text": "\n".join(
+                            t for t in ((r.get("transcript_text") or "").strip() for r in results)
+                            if t != _SILENCE_SENTINEL
+                        ),
+                        "window_coverage": min(coverages) if coverages else None,
+                    },
+                    existing_data.get('transcript') or '',
+                )
             transcribe_result = results[0]
 
             # Mirror process_streaming's `## Transcript` content exactly:
@@ -4784,11 +5020,10 @@ def reprocess(summary_file, regenerate_title, retranscribe):
             fresh_transcript = _segment_text(transcribe_result)
             # Rejoin continued segments the way _append_segment_to_note joined
             # them, keeping their original "Resumed HH:MM" separators. Every
-            # segment keeps its place, even one that now comes back silent:
-            # dropping it would silently delete a part of the meeting the note
-            # already had, and would leave fewer separators than listed
-            # recordings for the next re-transcribe. A silent part reads as the
-            # silence sentinel, as a silent first recording already does.
+            # segment keeps its place, even a silent one: dropping it would
+            # leave fewer separators than listed recordings for the next
+            # re-transcribe. A silent part reads as the silence sentinel, as a
+            # silent first recording already does.
             segment_texts = [_segment_text(r).strip() or _SILENCE_SENTINEL for r in results[1:]]
             if len(old_separators) != len(segment_texts):
                 old_separators = ["--- Resumed ---"] * len(segment_texts)

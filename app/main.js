@@ -67,6 +67,7 @@ const {
   legacyKeyMigrationAction,
   loadEncryptedKeyForOrigin,
   markEncryptedKeyClearedAtomically,
+  normalizeOpenAiAsrApiUrl,
   readOpenAiAsrConfigSnapshot,
   readOpenAiAsrEndpointSnapshot,
   saveEncryptedKeyAtomically,
@@ -111,6 +112,7 @@ const { isUpdatedByDnf, setUpLinuxUpdater } = require('./linux-updater');
 const processingLog = require('./processing-log');
 const { createSilentCallWatch, createBrowserCall } = require('./silent-call');
 const { isBrowserApp, isMeetingApp, allowsDeviceLevelFallback, isMacos14Plus } = require('./meeting-detect');
+const { WindowsMeetingSession } = require('./windows-meeting-session');
 const { PW_DUMP_MONITOR_ARGS, createLinuxMicTracker } = require('./linux-mic-monitor');
 const { recordingStartFromStem } = require('./meeting-start');
 const {
@@ -186,7 +188,7 @@ const { parseSetupCheckOutput } = require('./setup-check-parse');
 const { parseSpeakerModelStatusOutput } = require('./speaker-model-status');
 const { createSpeakerModelPreparer } = require('./speaker-model-prepare');
 const { reprepareSpeakerModelsAfterUpgrade } = require('./speaker-model-upgrade');
-const { isDiagnosticStdoutLine, sanitizeArgsForLog } = require('./diagnostics-filter');
+const { isDiagnosticStdoutLine, sanitizeArgsForLog, withoutRecordingName } = require('./diagnostics-filter');
 const { ImcpClient, IMCP_DOWNLOAD_URL, IMCP_HOMEBREW } = require('./imcp-client');
 const { CallerId } = require('./caller-id');
 // Pure analytics bucketing/classification/sanitization lives in
@@ -233,8 +235,9 @@ const nativeUpdater = require('electron').autoUpdater;
 //   STENOAI_E2E_HEADLESS=1 - keep the main window rendered but never visible/focused
 //   STENOAI_E2E_MIC_EVENTS=1 - expose globalThis.__stenoE2EMicEvent(evt), which
 //                           feeds one mic-monitor line to handleMicEvent, so a
-//                           spec can play a detected meeting (unpackaged only;
-//                           see ALLOW_E2E_PATH_SEAMS for why)
+//                           spec can play a detected meeting, and
+//                           __stenoE2EWindowsDetectionEnabled() (unpackaged
+//                           only; see ALLOW_E2E_PATH_SEAMS for why)
 //   STENOAI_E2E_CALENDAR_EVENTS=<path> - read the calendar for meeting detection
 //                           from a JSON file of normalised events (or null for
 //                           no calendar) instead of Google/Outlook (unpackaged only)
@@ -264,6 +267,8 @@ const IS_E2E = process.env.STENOAI_E2E === '1';
 // the dock, the scheduler and telemetry, and re-gating those on packaging would
 // be a far wider behavioural change than closing this hole.
 const ALLOW_E2E_PATH_SEAMS = IS_E2E && !app.isPackaged;
+const WINDOWS_MEETING_E2E_FAST = ALLOW_E2E_PATH_SEAMS && process.platform === 'win32' &&
+  process.env.STENOAI_E2E_WINDOWS_MEETING_FAST === '1';
 // Makes the real note write handlers as slow as a storage folder that takes its
 // time (note-save-on-quit.t2); no delay outside the suite.
 async function e2eNoteSaveDelay() {
@@ -415,11 +420,9 @@ function isCoreAudioTapSupported() {
   }
 }
 
-// Whether the auto-detect-meetings watcher may run on this OS. Gated to
-// macOS 14+ because the mic-monitor only has a reliable per-app signal there;
-// on macOS 12/13 it falls back to a coarse device-level signal that misfires
-// (see #116). Pure version logic lives in ./meeting-detect (unit-tested).
+// Windows uses Core Audio session evidence. Preserve macOS's 14+ gate (#116).
 function isAutoDetectSupported() {
+  if (process.platform === 'win32') return true;
   // Linux watches PipeWire (linux-mic-monitor.js) with pw-dump, which system
   // audio already needs.
   if (process.platform === 'linux') return isLinuxLoopbackSupported();
@@ -886,9 +889,8 @@ function registerShortcutProtocolClient() {
 // getBackendPath / getBackendCwd / runPythonScript now come from ./backend-cli
 // via createBackendCli(...) wired near the top of this file.
 
-// Path to the mic-in-use helper. Keeps the .exe suffix branch ready for a
-// future Windows port — the JSON-line stdout contract is platform-agnostic,
-// so swapping in a Windows binary at this path is the only required change.
+// Both helpers ship beside the backend resources; the Windows protocol is
+// validated separately before entering the existing recording lifecycle.
 function getMicMonitorPath() {
   const binName = process.platform === 'win32' ? 'mic-monitor.exe' : 'mic-monitor';
   if (app.isPackaged) {
@@ -1919,7 +1921,7 @@ function summaryStemKey(summaryAbs) {
 function isSummaryBusy(summaryAbs) {
   const target = summaryStemKey(summaryAbs);
   const candidates = [];
-  for (const key of activeReprocessJobs.keys()) candidates.push(key);
+  for (const job of activeReprocessJobs) candidates.push(job.summaryFile);
   if (currentRecordingAppendTarget) candidates.push(currentRecordingAppendTarget);
   if (currentProcessingJob) {
     if (currentProcessingJob.appendTo) candidates.push(currentProcessingJob.appendTo);
@@ -4071,6 +4073,7 @@ ipcMain.handle('clear-state', async () => {
 
 ipcMain.handle('reprocess-meeting', storageGate.work(async (event, summaryFile, regenerateTitle, sessionName, retranscribe) => {
   let errorCode = 'generation_failed';
+  let endNoteJob = null;
   const rememberError = (error) => {
     const classified = classifyReprocessError(error);
     if (classified !== 'generation_failed') errorCode = classified;
@@ -4100,12 +4103,12 @@ ipcMain.handle('reprocess-meeting', storageGate.work(async (event, summaryFile, 
     // Surface this reprocess as in-flight on the queue payload so the
     // renderer can show the existing meeting row with a processing badge
     // even when the user navigates away from MeetingDetail mid-reprocess.
-    // Keyed by summaryFile in the activeReprocessJobs map so overlapping
+    // One entry per job in activeReprocessJobs, so overlapping
     // reprocess calls (e.g. user reprocesses A then navigates and
     // reprocesses B before A finishes) coexist. Removed in the finally
     // block below so a Python crash or spawn error doesn't leave it
     // stuck.
-    activeReprocessJobs.set(summaryFile, { summaryFile, sessionName: sessionName || null });
+    endNoteJob = beginNoteJob(summaryFile, sessionName);
 
     const reprocessSecrets = retranscribe
       ? { ...getAiEnv(), ...getTranscriptionEnv() }
@@ -4261,7 +4264,7 @@ ipcMain.handle('reprocess-meeting', storageGate.work(async (event, summaryFile, 
     if (errorCode === 'generation_failed') rememberError(error);
     return { success: false, error: 'Note generation failed', error_code: errorCode };
   } finally {
-    activeReprocessJobs.delete(summaryFile);
+    endNoteJob?.();
   }
 }));
 
@@ -4306,6 +4309,7 @@ ipcMain.handle('recording-available', async (event, summaryFile) => {
 });
 
 ipcMain.handle('generate-report-meeting', storageGate.work(async (event, summaryFile, templateId) => {
+  let endNoteJob = null;
   // Security: symlink-safe containment-check the renderer-supplied summary path
   // before ANY use of it — including the sessionName read below, which opens the
   // file directly — and use the canonical realPath downstream. Event/map keys
@@ -4331,7 +4335,7 @@ ipcMain.handle('generate-report-meeting', storageGate.work(async (event, summary
     sendDebugLog(`📄 Generating report for: ${summaryFile} (template: ${templateId})`);
     sendDebugLog(`$ stenoai ${args.join(' ')}`);
 
-    activeReprocessJobs.set(summaryFile, { summaryFile, sessionName });
+    endNoteJob = beginNoteJob(summaryFile, sessionName);
 
     const aiEnv = getAiEnv();
     const reportEnv = getBackendEnv(aiEnv);
@@ -4443,7 +4447,7 @@ ipcMain.handle('generate-report-meeting', storageGate.work(async (event, summary
     sendDebugLog(`❌ Report generation failed: ${error.message}`);
     return { success: false, error: error.message };
   } finally {
-    activeReprocessJobs.delete(summaryFile);
+    endNoteJob?.();
   }
 }));
 
@@ -4523,6 +4527,7 @@ ipcMain.handle('update-report', noteWrites.track(async (_e, summaryFile, reportI
 }));
 
 ipcMain.handle('regen-meeting-title', storageGate.work(async (event, summaryFile, sessionName) => {
+  let endNoteJob = null;
   try {
     // Security: symlink-safe containment-check the renderer-supplied summary path
     // and pass the canonical realPath to the backend CLI, not the raw string.
@@ -4535,9 +4540,8 @@ ipcMain.handle('regen-meeting-title', storageGate.work(async (event, summaryFile
     // Register this job so isSummaryBusy() sees it: regen-title rewrites the
     // ORIGINAL summary path after a model wait, so a delete during that wait would
     // let the regen resurrect the summary while commit unlinks the hidden copy +
-    // ancillaries = a resurrected note with lost audio. Keyed on the original
-    // summaryFile (isSummaryBusy canonicalizes keys); cleared in the finally.
-    activeReprocessJobs.set(summaryFile, { summaryFile, sessionName: sessionName || null });
+    // ancillaries = a resurrected note with lost audio. Ended in the finally.
+    endNoteJob = beginNoteJob(summaryFile, sessionName);
 
     const aiEnv = getAiEnv();
     const regenEnv = getBackendEnv(aiEnv);
@@ -4577,7 +4581,7 @@ ipcMain.handle('regen-meeting-title', storageGate.work(async (event, summaryFile
   } catch (error) {
     return { success: false, error: error.message };
   } finally {
-    activeReprocessJobs.delete(summaryFile);
+    endNoteJob?.();
   }
 }));
 
@@ -4644,7 +4648,10 @@ ipcMain.handle('query-transcript', async (event, summaryFile, question) => {
 
 const activeQueryProcs = new Map();
 const contextQueries = new Map();
-const { validateRequest: validateChatRequest, liveSnapshot, runQuery: runChatQuery, chatProviderEnv, aiErrorCode, refusal: chatRefusal, queryFailure } = require('./chat-query');
+const {
+  validateRequest: validateChatRequest, liveSnapshot, runQuery: runChatQuery, chatProviderEnv, aiErrorCode,
+  refusal: chatRefusal, queryFailure, httpErrorCode, chatFailure, adapterErrorCode,
+} = require('./chat-query');
 
 ipcMain.on('chat-context-stream', async (event, queryId, request) => {
   const sender = event.sender;
@@ -6656,7 +6663,7 @@ ipcMain.handle('get-queue-status', async () => {
     isProcessing,
     queueSize: processingQueue.length,
     currentJob: currentProcessingJob?.sessionName || null,
-    currentReprocesses: Array.from(activeReprocessJobs.values()),
+    currentReprocesses: Array.from(activeReprocessJobs),
     hasRecording: currentRecordingProcess !== null || systemAudioRecordingActive,
     isPaused: recordingRuntimeState.isPaused,
     elapsedSeconds: (currentRecordingProcess !== null || systemAudioRecordingActive)
@@ -7279,18 +7286,19 @@ let currentProcessingStartedAtMs = null;
 // Reprocess runs as a side-channel from the main processing queue (different
 // Python command, started directly from the reprocess-meeting IPC). Tracked
 // here so the renderer can show "this note is being regenerated" on Home
-// without confusing it with a queued recording. Map keyed by summaryFile so
-// overlapping reprocess calls coexist — earlier a single global raced: B's
-// IPC overwrote A's entry, and A's finally would null the state out while
-// B was still running, hiding B's badge. Entries are removed in each IPC's
-// finally so a Python crash or spawn error doesn't leave them stuck.
-//
-// NOTE (pre-existing, out of #234 scope): keyed by summaryFile, so TWO jobs on
-// the SAME summary path still overwrite each other's marker (and the first
-// finally clears it while the second runs). The reprocess UI's re-entrancy
-// guards prevent concurrent same-note jobs, so this isn't triggerable today; not
-// changed here to avoid altering the shared map's semantics.
-const activeReprocessJobs = new Map();
+// without confusing it with a queued recording. One entry per job, not per
+// note: two jobs can run on the same note (a title and a report), and the first
+// to finish must not take the other's protection away. Entries are removed in
+// each IPC's finally so a Python crash or spawn error doesn't leave them stuck.
+const activeReprocessJobs = new Set();
+
+// Registers a rewrite of a note; the returned function ends exactly this one.
+function beginNoteJob(summaryFile, sessionName) {
+  const job = { summaryFile, sessionName: sessionName || null };
+  activeReprocessJobs.add(job);
+  return () => activeReprocessJobs.delete(job);
+}
+
 let recordingRuntimeState = {
   startedAtMs: null,
   pausedAtMs: null,
@@ -7388,6 +7396,7 @@ function markRecordingResumed() {
     recordingRuntimeState.pausedTotalMs += Date.now() - recordingRuntimeState.pausedAtMs;
   }
   recordingRuntimeState.isPaused = false;
+  recordingRuntimeState.pausedByHand = false;
   recordingRuntimeState.pausedAtMs = null;
   updateTrayMenu();
 }
@@ -8106,7 +8115,7 @@ function clearNoteProcessingFlag(summaryFile) {
     const tmp = `${summaryFile}.tmp-${Date.now()}`;
     fs.writeFileSync(tmp, out, 'utf8');
     fs.renameSync(tmp, summaryFile);
-    sendDebugLog(`[instant-stop] cleared stuck processing flag: ${path.basename(summaryFile)}`);
+    sendDebugLog(`[instant-stop] cleared stuck processing flag: ${withoutRecordingName(summaryFile)}`);
   } catch (e) {
     sendDebugLog(`[instant-stop] failed to clear processing flag: ${e.message}`);
   }
@@ -8309,6 +8318,10 @@ const RECORDING_TRIGGERS = new Set(['manual', 'notification_click', 'auto_record
 // Kept for "Join & take notes" in a native notification, which has no window to call it from.
 let startRecordingFromUi;
 ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessionName, trigger, appendTo, meetingId) => {
+  // Numeric meeting IDs belong to the shared lifecycle; Windows also requires
+  // its opaque occurrence token so an expired browser occurrence cannot start.
+  const meetingToken = typeof meetingId === 'string' ? meetingId : undefined;
+  if (meetingToken !== undefined) meetingId = autoStartedSession?.meetingToken === meetingToken ? autoStartedSession.id : undefined;
   const requestVersion = recordingRequestVersion;
   const isCancelled = () => requestVersion !== recordingRequestVersion
     || Boolean(meetingId && meetingId <= stoppedMeetingCount);
@@ -8320,11 +8333,14 @@ ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessio
   // unless another one has taken its place since.
   const meeting = meetingId && autoStartedSession?.id === meetingId && !autoStartedSession.recording
     ? autoStartedSession : null;
-  const autoStartId = trigger === 'auto_record' ? autoStarts.pendingId() : null;
+  const autoStartId = trigger === 'auto_record' && (meetingToken === undefined || meeting)
+    ? autoStarts.pendingId() : null;
   // A start that is turned down takes its own detection with it, so that
   // neither the next detection is held back nor a later recording stopped when
   // that meeting ends. Whatever is recording keeps its own.
   const refuse = (answer) => {
+    // Refusing a duplicate start must not detach the running meeting.
+    if (!autoStartedSession?.recording) windowsMeetings.failed(meetingToken);
     autoStarts.startRefused(autoStartId);
     if (meeting && meeting === autoStartedSession && !meeting.recording) clearAutoStartedSession();
     return { success: false, ...answer };
@@ -8392,6 +8408,12 @@ ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessio
     if (currentRecordingProcess || systemAudioRecordingActive) {
       return refuse({ error: 'Recording already in progress' });
     }
+    // A Windows detection may have ended while capture handoff or validation
+    // awaited I/O. Only that occurrence can authorize its queued start.
+    if (!windowsRecordingRequestActive(meetingToken, trigger)) {
+      return refuse({ cancelled: true, error: 'Meeting recording request expired' });
+    }
+    windowsMeetings.starting(meetingToken);
     currentRecordingAppendTarget = validatedAppendTarget;
 
     const actualSessionName = sessionName || 'Note';
@@ -8440,6 +8462,7 @@ ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessio
     else clearAutoStartedSession();
     activeSysAudioSummaryFile = null;
     startRecordingRuntimeState();
+    windowsMeetings.bind(meetingToken);
     captureClaimedRecordingId = null;
     captureOwnerWebContents = null;
     // Flip the active flag immediately so the queue handler reports
@@ -8516,6 +8539,7 @@ ipcMain.handle('start-recording-ui', startRecordingFromUi = async (event, sessio
       message: 'Renderer-driven recording started',
     };
   } catch (error) {
+    windowsMeetings.failed(meetingToken);
     console.error('Start recording UI error:', error.message);
     systemAudioRecordingActive = false;
     currentRecordingSessionName = null;
@@ -8640,6 +8664,8 @@ ipcMain.handle('pause-recording-ui', async () => {
     if (systemAudioRecordingActive) {
       sendDebugLog('Pause: marking paused, renderer will pause MediaRecorder');
       markRecordingPaused();
+      // Only a resume by hand ends this pause, not a meeting that comes back.
+      recordingRuntimeState.pausedByHand = true;
       return { success: true, message: 'Recording paused' };
     }
     sendDebugLog('Pause failed: No recording in progress');
@@ -8680,6 +8706,7 @@ async function stopRecordingUi(sender, { meetingEnded = false } = {}) {
   // Not once the meeting has ended: another call may have begun since.
   if (!meetingEnded) {
     for (const appId of linuxMicTracker?.hold() || []) voidWaitingMicStart(appId);
+    windowsMeetings.hold();
     // An automatic start that has not become a recording yet ends here. The
     // renderer may drop it without a word, and it would hold back the next one.
     autoStarts.startRefused(autoStarts.pendingId());
@@ -8687,6 +8714,7 @@ async function stopRecordingUi(sender, { meetingEnded = false } = {}) {
   }
   // Also cancels a start waiting for the previous capture or append validation.
   recordingRequestVersion++;
+  clearWindowsMeetingRecording();
   try {
     if (!systemAudioRecordingActive && !currentRecordingProcess) {
       // Capture may already have reported inactive (e.g. it failed to start).
@@ -8760,7 +8788,7 @@ async function stopRecordingUi(sender, { meetingEnded = false } = {}) {
           });
           instantNoteNotes.set(activeSysAudioSummaryFile, notesText.trim());
           instantSummaryFile = activeSysAudioSummaryFile;
-          sendDebugLog(`[instant-stop] wrote placeholder note: ${path.basename(activeSysAudioSummaryFile)}`);
+          sendDebugLog(`[instant-stop] wrote placeholder note: ${withoutRecordingName(activeSysAudioSummaryFile)}`);
         }
       }
     } catch (e) {
@@ -9467,7 +9495,7 @@ const MEETING_END_DEBOUNCE_MS = 3_000;
 // brief device switch — since auto-resume cancels the auto-stop if the mic
 // returns within it. Because a released mic reliably means the call ended (not
 // mute), we finalize automatically after this rather than prompting the user.
-const MEETING_END_AUTOSTOP_GRACE_MS = 10_000;
+const MEETING_END_AUTOSTOP_GRACE_MS = WINDOWS_MEETING_E2E_FAST ? 200 : 10_000;
 
 // After the monitor exits, how long its stdout may take to close.
 const MIC_MONITOR_CLOSE_WAIT_MS = 3000;
@@ -9513,6 +9541,29 @@ let autoStartedSession = null; // { id, pid, app_id, appName, calendarEndMs, req
 // Auto-record's unattended starts, each with an id, so a "Recording started"
 // toast belongs to exactly one recording and its Stop to that recording only.
 const autoStarts = createAutoStarts();
+const windowsMeetings = new WindowsMeetingSession({
+  timing: WINDOWS_MEETING_E2E_FAST ? { start: 100, end: 300, gap: 10000 } : undefined,
+  enabled: process.platform === 'win32' ? loadAutoDetectMeetingsEnabled() : false,
+  getSession: () => autoStartedSession,
+  getRecordingId: () => recordingRuntimeState.startedAtMs,
+  activeApps: micActiveApps,
+  clearRecording: () => { clearAutoStartedSession(); autoStarts.startFailed(); },
+  log: sendDebugLog,
+  onEvent: evt => { void handleMicEvent(JSON.stringify(evt), true); },
+});
+function windowsMeetingStillActive(evt) {
+  return windowsMeetings.active(evt) && (!windowsMeetings.isWindows || loadAutoDetectMeetingsEnabled());
+}
+// An unattended start also needs auto-record still on: it may have been
+// turned off while the start waited for the previous capture or for I/O.
+function windowsRecordingRequestActive(token, trigger) {
+  if (!windowsMeetings.requestActive(token)) return false;
+  if (!windowsMeetings.isWindows || token === undefined) return true;
+  return loadAutoDetectMeetingsEnabled() &&
+    (trigger !== 'auto_record' || loadAutoRecordMeetingsEnabled(configJsonPath()));
+}
+function clearWindowsMeetingRecording() { windowsMeetings.clear(); }
+
 
 function humanizeAppName(evt) {
   for (const o of APP_NAME_OVERRIDES) {
@@ -9532,14 +9583,18 @@ function startMicMonitor() {
   const linux = process.platform === 'linux';
   const binPath = linux ? 'pw-dump' : getMicMonitorPath();
   if (!linux && !fs.existsSync(binPath)) {
-    sendDebugLog(`[auto-detect] mic-monitor missing at ${binPath}; auto-detect disabled`);
+    // The Windows log leaves out the user's install path; elsewhere it stays.
+    sendDebugLog(process.platform === 'win32' ? '[auto-detect] mic-monitor missing; auto-detect disabled'
+      : `[auto-detect] mic-monitor missing at ${binPath}; auto-detect disabled`);
     return;
   }
-  sendDebugLog(`[auto-detect] spawning ${binPath}`);
-  const proc = spawn(binPath, linux ? PW_DUMP_MONITOR_ARGS : [], {
+  sendDebugLog(process.platform === 'win32' ? '[auto-detect] spawning mic-monitor' : `[auto-detect] spawning ${binPath}`);
+  const native = windowsMeetings.monitorOptions(process.pid);
+  const proc = spawn(binPath, native?.args || (linux ? PW_DUMP_MONITOR_ARGS : []), native?.options || {
     stdio: ['ignore', 'pipe', 'pipe'],
     ...(linux && { env: withoutBackendCredentials(process.env) }),
   });
+  windowsMeetings.setEnabled(!micMonitorEndsWithMeeting);
   micMonitorProc = proc;
   if (linux && !linuxMicTracker) {
     linuxMicTracker = createLinuxMicTracker({
@@ -9554,9 +9609,19 @@ function startMicMonitor() {
     if (micMonitorProc === proc) micMonitorRespawnDelay = MIC_MONITOR_BACKOFF_BASE_MS;
   }, MIC_MONITOR_HEALTHY_RESET_MS);
 
+  // A helper that cannot be killed is let go: its output is ignored from then
+  // on, and the usual restart starts a new one (it exits with Steno anyway).
+  const monitor = windowsMeetings.watch(proc, () => micMonitorProc === proc, () => finish(null, null),
+    (line) => { void handleMicEvent(line); });
+
   let buf = '';
   proc.stdout.setEncoding('utf8');
   proc.stdout.on('data', (chunk) => {
+    // Windows: framed, bounded and checked by windows-meeting-monitor.js.
+    if (monitor) {
+      monitor.data(chunk);
+      return;
+    }
     if (feedLinuxTracker) {
       // A monitor that was stopped or replaced no longer speaks for the mic.
       if (micMonitorProc === proc) feedLinuxTracker(chunk);
@@ -9573,12 +9638,17 @@ function startMicMonitor() {
   });
   // A last line without its newline, e.g. a stop written just before exiting.
   proc.stdout.on('end', () => {
+    if (monitor) {
+      monitor.end();
+      return;
+    }
     const line = buf.trim();
     buf = '';
     if (line && micMonitorProc === proc) handleMicEvent(line);
   });
   proc.stderr.on('data', (chunk) => {
-    sendDebugLog(`[auto-detect] stderr: ${String(chunk).trim()}`);
+    if (windowsMeetings.isWindows) sendDebugLog('[auto-detect] Windows audio monitor reported an error');
+    else sendDebugLog(`[auto-detect] stderr: ${String(chunk).trim()}`);
   });
   // 'close', not 'exit': it comes after stdout has been read to the end, so
   // a stop line the monitor wrote before an unexpected exit is still handled
@@ -9592,6 +9662,7 @@ function startMicMonitor() {
     finished = true;
     clearTimeout(closeWait);
     clearTimeout(healthyTimer);
+    monitor?.close();
     sendDebugLog(`[auto-detect] mic-monitor exited (code=${code}, signal=${signal})`);
     // An old monitor exiting must not touch its successor's state;
     // stopMicMonitor already reset it when it let this one go.
@@ -9612,9 +9683,9 @@ function startMicMonitor() {
         }
         linuxMicTracker.interrupted(undecided);
       } else {
-        micActiveApps.clear();
+        if (!windowsMeetings.isWindows) micActiveApps.clear();
         pendingMicStarts.reset();
-        clearBrowserRechecks();
+        if (!windowsMeetings.isWindows) clearBrowserRechecks();
       }
       micMonitorProc = null;
       micMonitorRespawnTimer = setTimeout(() => {
@@ -9629,7 +9700,8 @@ function startMicMonitor() {
     closeWait = setTimeout(() => finish(code, signal), MIC_MONITOR_CLOSE_WAIT_MS);
   });
   proc.on('error', (err) => {
-    sendDebugLog(`[auto-detect] spawn error: ${err.message}`);
+    sendDebugLog(windowsMeetings.isWindows ? '[auto-detect] Windows audio monitor could not start' : `[auto-detect] spawn error: ${err.message}`);
+    if (process.platform === 'win32') finish(null, null);
   });
 }
 
@@ -9660,13 +9732,14 @@ function stopMicMonitor() {
     sendDebugLog('[auto-detect] stopping mic-monitor');
     const proc = micMonitorProc;
     micMonitorProc = null;
-    try { proc.kill(); } catch (_) {}
+    if (!windowsMeetings.stopProcess(proc)) { try { proc.kill(); } catch (_) {} }
   }
   linuxMicTracker?.dispose();
   linuxMicTracker = null;
   pendingMicStarts.reset();
   clearBrowserRechecks();
   lastNotifiedAt.clear();
+  windowsMeetings.stop();
   micActiveApps.clear();
   // A detected recording that starts only now would not end by itself.
   autoStarts.startRefused(autoStarts.pendingId());
@@ -9699,7 +9772,7 @@ function scheduleBrowserRecheck(evt, waitMs) {
   const timer = setTimeout(() => {
     browserRechecks.delete(key);
     pendingMicStarts.prune();
-    if (!pendingMicStarts.isOpen(key)) return;
+    if (evt.windowsMeeting ? !windowsMeetingStillActive(evt) : !pendingMicStarts.isOpen(key)) return;
     sendDebugLog(`[auto-detect] calendar event started; checking the open browser mic again: ${humanizeAppName(evt)}`);
     // Its own recording's app is a resume (the next meeting in the same
     // browser while the recording is still paused), not a new meeting.
@@ -9792,25 +9865,55 @@ async function resumeAutoStartedSession(evt) {
       autoStartedSession.autoStopTimer = null;
     }
     // Meeting came back before the grace window elapsed — cancel the auto-stop
-    // and keep capturing.
+    // and keep capturing, unless the user had paused the recording.
+    if (recordingRuntimeState.pausedByHand) {
+      sendDebugLog(`[auto-detect] meeting came back, recording stays paused by hand: ${autoStartedSession.appName}`);
+      return;
+    }
     resumePausedRecording();
     sendDebugLog(`[auto-detect] auto-resumed: ${autoStartedSession.appName}`);
   }
 }
 
-async function handleMicEvent(line) {
+// Windows: a meeting that was confirmed while another recording ran is looked
+// at again with the first snapshot after nothing is recorded, one at a time.
+let windowsReplay = null;
+function replayDeferredWindowsStart() {
+  if (windowsReplay || currentRecordingProcess || systemAudioRecordingActive || ownMeeting() ||
+      autoStarts.pendingId() !== null) return;
+  const evt = windowsMeetings.nextDeferred();
+  if (!evt) return;
+  sendDebugLog(`[auto-detect] looking again at a meeting that began during the last recording: ${humanizeAppName(evt)}`);
+  windowsReplay = evaluateMicStart(evt).finally(() => { windowsReplay = null; });
+}
+
+async function handleMicEvent(line, classifiedWindows = false) {
   let evt;
   try {
     evt = JSON.parse(line);
   } catch (_) {
-    sendDebugLog(`[auto-detect] bad json: ${line.slice(0, 200)}`);
+    sendDebugLog(windowsMeetings.isWindows ? '[auto-detect] invalid helper message' : `[auto-detect] bad json: ${line.slice(0, 200)}`);
     return;
   }
+  if (!evt || typeof evt !== 'object') return;
+  if (windowsMeetings.isWindows) {
+    if (!windowsMeetings.observing) return;
+    if (!classifiedWindows) {
+      // Only a snapshot says what is on now; another message leaves the
+      // detector as it was and is no reason to look again.
+      if (windowsMeetings.accept(evt)) replayDeferredWindowsStart();
+      return;
+    }
+    // Disabled detection may observe the owned meeting's end, but cannot
+    // announce or authorize another start.
+    if (!windowsMeetings.enabled && evt.event !== 'stop') return;
+  }
+  const meetingApp = classifiedWindows || isMeetingApp(evt, { allowDeviceLevelFallback: ALLOW_DEVICE_LEVEL_FALLBACK });
   if (evt.app_id === STENO_BUNDLE_ID) return; // never react to our own recording
   callerId?.micEvent(evt);
 
   const micKey = evt.app_id || `pid:${evt.pid || 'unknown'}`;
-  if (evt.event === 'start' && isMeetingApp(evt, { allowDeviceLevelFallback: ALLOW_DEVICE_LEVEL_FALLBACK })) {
+  if (evt.event === 'start' && meetingApp) {
     micActiveApps.add(micKey);
   } else if (evt.event === 'stop') {
     micActiveApps.delete(micKey);
@@ -9819,6 +9922,7 @@ async function handleMicEvent(line) {
   pendingMicStarts.prune();
 
   if (evt.event === 'stop') {
+    if (classifiedWindows) lastNotifiedAt.delete(micKey);
     // A start of this process still waiting for the calendar is void (#262).
     pendingMicStarts.stop(evt);
     clearBrowserRecheck(micSourceKey(evt));
@@ -9826,9 +9930,12 @@ async function handleMicEvent(line) {
     return;
   }
   if (evt.event !== 'start') return;
+  // Recheck persisted Windows consent at the start/resume decision boundary.
+  if (classifiedWindows && !windowsMeetingStillActive(evt)) return;
   pendingMicStarts.start(evt);
-
-  if (ownMeeting() && evt.app_id === autoStartedSession.app_id) {
+  const meeting = ownMeeting();
+  const windowsResumed = classifiedWindows && meeting && windowsMeetings.resume(evt);
+  if (meeting && (evt.app_id === meeting.app_id || windowsResumed)) {
     autoStartedSession.endedBy = null;
     await resumeAutoStartedSession(evt);
     return;
@@ -9840,7 +9947,7 @@ async function handleMicEvent(line) {
     return;
   }
 
-  if (!isMeetingApp(evt, { allowDeviceLevelFallback: ALLOW_DEVICE_LEVEL_FALLBACK })) {
+  if (!meetingApp) {
     sendDebugLog(`[auto-detect] ignoring non-meeting app: ${evt.app_name || evt.app_id || 'device-level (no app_id)'}`);
     return;
   }
@@ -9851,8 +9958,10 @@ async function handleMicEvent(line) {
 // Decides whether a meeting app's mic start is reported (or recorded): called
 // for the start itself and again for a browser whose event has now started.
 async function evaluateMicStart(evt) {
+  const classifiedWindows = windowsMeetings.isWindows && evt.windowsMeeting === true;
   if (currentRecordingProcess || systemAudioRecordingActive) {
     sendDebugLog(`[auto-detect] ignoring start (${evt.app_name || evt.app_id || 'unknown'}) — already recording`);
+    windowsMeetings.defer(evt);
     return;
   }
 
@@ -9871,8 +9980,13 @@ async function evaluateMicStart(evt) {
   // needs a list fetched for this start, not one kept from a failed lookup.
   const freshLookup = browser && loadAutoRecordMeetingsEnabled(configJsonPath());
   const calEvent = await getCalendarEventForNow({ fresh: freshLookup });
+  if (classifiedWindows && !windowsMeetingStillActive(evt)) return;
+  // Its call was stopped by hand during the lookup.
+  if (classifiedWindows && windowsMeetings.isHeld(evt)) return;
   pendingMicStarts.prune();
-  const current = pendingMicStarts.isCurrent(startToken);
+  // Windows occurrences are validated above by detector identity, rather than
+  // a raw PID that can disappear during a media-process handoff or outage.
+  const current = classifiedWindows || pendingMicStarts.isCurrent(startToken);
   pendingMicStarts.done(startToken);
   if (!current || micMonitorEndsWithMeeting) {
     sendDebugLog(`[auto-detect] mic start superseded during the calendar lookup: ${appName}`);
@@ -9880,6 +9994,7 @@ async function evaluateMicStart(evt) {
   }
   if (currentRecordingProcess || systemAudioRecordingActive) {
     sendDebugLog(`[auto-detect] ignoring start (${appName}): a recording began during the calendar lookup`);
+    windowsMeetings.defer(evt);
     return;
   }
   // A browser opens the mic for dictation, voice search, Loom and any WebRTC
@@ -9904,7 +10019,7 @@ async function evaluateMicStart(evt) {
     return;
   }
   lastNotifiedAt.set(debounceKey, Date.now());
-  sendDebugLog(`[auto-detect] meeting detected: ${appName} (${evt.app_id || 'no-bundle-id'})`);
+  sendDebugLog(classifiedWindows ? `[auto-detect] meeting detected: ${appName}` : `[auto-detect] meeting detected: ${appName} (${evt.app_id || 'no-bundle-id'})`);
   if (calEvent) {
     sendDebugLog(`[auto-detect] matched a calendar event`);
   }
@@ -9913,12 +10028,18 @@ async function evaluateMicStart(evt) {
   // they are joining; the toast after capture starts says what happened.
   // Read again: the setting may have changed during the lookup, and a browser
   // whose lookup was not fresh is then only reported, never recorded unasked.
-  if (loadAutoRecordMeetingsEnabled(configJsonPath()) && (!browser || freshLookup)) {
+  if ((!classifiedWindows || evt.confidence === 'high') && loadAutoRecordMeetingsEnabled(configJsonPath()) && (!browser || freshLookup)) {
     // One unattended start at a time: a second detection before the first
     // recording has started would otherwise re-point auto-stop and the toast.
     const autoStartId = autoStarts.begin({ appName, calendarTitle: calEvent?.title });
     if (autoStartId === null) {
       sendDebugLog('[auto-detect] auto-record start already pending; ignoring this detection');
+      // Not reported after all: looked at again later (Windows), so the
+      // debounce must not hold it back then.
+      if (classifiedWindows) {
+        lastNotifiedAt.delete(debounceKey);
+        windowsMeetings.defer(evt);
+      }
       return;
     }
     sendDebugLog('[auto-detect] auto-record on; starting without asking');
@@ -9933,10 +10054,14 @@ async function evaluateMicStart(evt) {
 // start a recording, so a packaged build never has it.
 if (ALLOW_E2E_PATH_SEAMS && process.env.STENOAI_E2E_MIC_EVENTS === '1') {
   globalThis.__stenoE2EMicEvent = (evt) => handleMicEvent(JSON.stringify(evt));
+  // Whether Windows takes new detections, so a spec can wait for the config
+  // watcher instead of a fixed time.
+  globalThis.__stenoE2EWindowsDetectionEnabled = () => windowsMeetings.enabled;
 }
 
 function handleMicStop(evt) {
   if (!autoStartedSession) return;
+  if (windowsMeetings.ignoreEnd(evt)) return;
   // Linux reports no pid (linux-mic-monitor.js).
   const matches = (evt.pid && evt.pid === autoStartedSession.pid) || evt.app_id === autoStartedSession.app_id;
   // Its recording has not begun yet (it waits for the previous one to close):
@@ -9958,6 +10083,8 @@ function handleMicStop(evt) {
     return;
   }
   if (!matches) return;
+
+  if (windowsMeetings.replace(evt)) return;
 
   if (autoStartedSession.pauseTimer) clearTimeout(autoStartedSession.pauseTimer);
   // A new pause starts its own grace: an auto-stop pending or deferred for an
@@ -10009,7 +10136,7 @@ function handleMicStop(evt) {
       sendDebugLog(`[auto-detect] auto-stopping ended meeting: ${autoStartedSession.appName}`);
       autoStopEndedMeeting();
     }, MEETING_END_AUTOSTOP_GRACE_MS);
-  }, MEETING_END_DEBOUNCE_MS);
+  }, evt.windowsMeeting ? 0 : MEETING_END_DEBOUNCE_MS);
 }
 
 function showMeetingDetectedNotification(appName, originatingEvt, calEvent) {
@@ -10019,7 +10146,7 @@ function showMeetingDetectedNotification(appName, originatingEvt, calEvent) {
   // unset gives us Granola's layout — single inline button to the right.
   const notif = new Notification({
     title: 'Meeting detected',
-    body: calEvent?.title || appName,
+    body: originatingEvt?.confidence === 'medium' ? appName : calEvent?.title || appName,
     actions: [{ type: 'button', text: 'Take Notes' }],
     // Only the latest detection is worth a tap; an older one waiting in the
     // toast queue would offer to record a meeting that is already over.
@@ -10029,6 +10156,7 @@ function showMeetingDetectedNotification(appName, originatingEvt, calEvent) {
   // action, so a single tap anywhere works. Not on one that was withdrawn: a
   // toast's window takes a moment to close.
   const trigger = () => {
+    if (originatingEvt?.windowsMeeting && !windowsMeetingStillActive(originatingEvt)) return;
     if (notif === offeredDetection) requestAutoRecord(appName, originatingEvt, calEvent);
   };
   notif.on('action', () => trigger()); // shown when banner style = Alerts
@@ -10078,7 +10206,10 @@ function requestAutoRecord(appName, originatingEvt, calEvent, { focus = true } =
 
   // Track the originating app so we can pair its mic-stop with this recording
   // and auto-stop when the meeting ends.
+  const binding = windowsMeetings.binding(originatingEvt);
+  const meetingToken = binding.meetingToken;
   autoStartedSession = {
+    ...binding,
     // Comes back with the start, so that a late one cannot take over a newer
     // meeting.
     id: ++detectedMeetingCount,
@@ -10104,7 +10235,7 @@ function requestAutoRecord(appName, originatingEvt, calEvent, { focus = true } =
   // `unattended` makes the renderer start it as trigger 'auto_record', which
   // is what binds it to its pending start (see createAutoStarts).
   mainWindow.webContents.send('auto-record-requested', {
-    sessionName, appName, unattended: !focus, meetingId: autoStartedSession.id,
+    sessionName, appName, unattended: !focus, meetingId: autoStartedSession.id, ...(meetingToken ? { meetingToken } : {}),
   });
   return true;
 }
@@ -10226,6 +10357,12 @@ function setupDevNotificationTriggers() {
 }
 
 function setupAutoMeetingDetector() {
+  windowsMeetings.watchConfig(fs, configJsonPath(), loadAutoDetectMeetingsEnabled, enabled => {
+    if (enabled) {
+      micMonitorEndsWithMeeting = false;
+      setupAutoMeetingDetector();
+    } else disableNewMeetingDetection();
+  });
   if (IS_E2E) return;
   // Dev mode still requires the env var so a developer running `npm start`
   // doesn't get notification spam — they have to opt in. Packaged builds
@@ -10252,6 +10389,7 @@ function setupAutoMeetingDetector() {
 // the auto-started session that auto-stop follows).
 function stopMeetingDetection() {
   stopMicMonitor();
+  windowsMeetings.close();
   if (premeetingRescheduleTimer) {
     clearInterval(premeetingRescheduleTimer);
     premeetingRescheduleTimer = null;
@@ -11284,15 +11422,31 @@ ipcMain.handle('get-transcription-engine', async () => {
 
 const ALLOWED_TRANSCRIPTION_ENGINES = new Set(['parakeet', 'whisper', 'openai-asr']);
 
-ipcMain.handle('set-transcription-engine', async (event, engine) => {
+ipcMain.handle('set-transcription-engine', async (_event, engine, whisperModel, expectedEngine) => {
   if (typeof engine !== 'string' || !ALLOWED_TRANSCRIPTION_ENGINES.has(engine)) {
     return { success: false, error: 'Unknown transcription engine' };
   }
+  const args = ['set-transcription-engine', engine];
+  if (whisperModel !== undefined) {
+    if (engine !== 'whisper' || typeof whisperModel !== 'string' || !whisperModel.trim()) {
+      return { success: false, error: 'Invalid Whisper model selection' };
+    }
+    args.push('--whisper-model', whisperModel);
+  }
+  if (expectedEngine !== undefined) {
+    if (!ALLOWED_TRANSCRIPTION_ENGINES.has(expectedEngine)) {
+      return { success: false, error: 'Unknown expected transcription engine' };
+    }
+    args.push('--expected-engine', expectedEngine);
+  }
   try {
-    const result = await runPythonScript('simple_recorder.py', ['set-transcription-engine', engine]);
+    const result = await runPythonScript('simple_recorder.py', args);
     const jsonData = JSON.parse(result.trim());
     if (jsonData.success) {
       trackEvent('model_changed', { model: engine, kind: 'transcription_engine' });
+      if (whisperModel !== undefined) {
+        trackEvent('model_changed', { model: sanitizeModelForAnalytics(whisperModel), kind: 'transcription' });
+      }
     }
     return { success: true, ...jsonData };
   } catch (e) { return { success: false, error: e.message }; }
@@ -11347,7 +11501,7 @@ registerOpenAiAsrIpc({
 // The SECRET key: stored encrypted via safeStorage (never argv, never
 // config.json), mirroring set-cloud-api-key. Passing an empty string clears it
 // (deletes the file).
-ipcMain.handle('set-openai-asr-key', async (_event, key) => {
+ipcMain.handle('set-openai-asr-key', async (_event, key, expectedUrl) => {
   try {
     if (typeof key !== 'string') {
       return { success: false, error: 'OpenAI ASR API key must be a string' };
@@ -11360,6 +11514,8 @@ ipcMain.handle('set-openai-asr-key', async (_event, key) => {
       await migrateLegacyOpenAiAsrApiKey();
       return { success: true, api_key_set: false };
     }
+    const expectedEndpoint = expectedUrl === undefined ? undefined : normalizeOpenAiAsrApiUrl(expectedUrl);
+    if (expectedEndpoint === null) throw new Error('OpenAI ASR endpoint is invalid');
     // Finish compare-and-delete cleanup before rotation, so a failed cleanup
     // cannot report success with plaintext left behind or overwrite the new key.
     if (!await migrateLegacyOpenAiAsrApiKey()) {
@@ -11367,11 +11523,14 @@ ipcMain.handle('set-openai-asr-key', async (_event, key) => {
     }
     const origin = getOpenAiAsrEndpointOrigin();
     if (!origin) throw new Error('OpenAI ASR endpoint is invalid');
+    // Migration can yield while another request edits the endpoint. Compare
+    // the origin before synchronously writing the encrypted envelope.
+    if (expectedEndpoint && new URL(expectedEndpoint).origin !== origin) {
+      return { success: false, error: 'OpenAI ASR endpoint changed before saving the API key' };
+    }
     const saved = saveOpenAiAsrKey(key, origin);
-    return {
-      success: saved,
-      api_key_set: saved && Boolean(loadOpenAiAsrKey(origin)),
-    };
+    // The atomic writer verifies the replacement before returning success.
+    return { success: saved, api_key_set: saved };
   } catch (e) { return { success: false, error: e.message }; }
 });
 
@@ -12273,6 +12432,20 @@ ipcMain.handle('get-auto-detect-meetings', async () => {
   }
 });
 
+function disableNewMeetingDetection() {
+  // Keep the observer only for the recording already owned by a meeting.
+  offeredDetection?.close();
+  offeredDetection = null;
+  if (ownMeeting()) {
+    micMonitorEndsWithMeeting = true;
+    clearBrowserRechecks();
+    clearTimeout(detectionOffTimer);
+    detectionOffTimer = setTimeout(() => {
+      if (micMonitorEndsWithMeeting && !autoStartedSession?.recording) stopMicMonitor();
+    }, MEETING_START_WAIT_MS);
+  } else stopMicMonitor();
+}
+
 ipcMain.handle('set-auto-detect-meetings', async (_event, enabled) => {
   try {
     sendDebugLog(`Setting auto-detect to: ${enabled}`);
@@ -12285,6 +12458,7 @@ ipcMain.handle('set-auto-detect-meetings', async (_event, enabled) => {
     // skip the spawn so toggling the setting during tests / dev work
     // doesn't accidentally start the watcher.
     if (parsed.success) {
+      windowsMeetings.setEnabled(enabled);
       if (enabled) {
         micMonitorEndsWithMeeting = false;
         if (IS_E2E) {
@@ -12297,20 +12471,7 @@ ipcMain.handle('set-auto-detect-meetings', async (_event, enabled) => {
           startMicMonitor();
         }
       } else {
-        // Its "Take Notes" would start a recording that nothing ends any more.
-        offeredDetection?.close();
-        offeredDetection = null;
-        if (ownMeeting()) {
-          micMonitorEndsWithMeeting = true;
-          clearBrowserRechecks();
-          // Unless its recording never comes.
-          clearTimeout(detectionOffTimer);
-          detectionOffTimer = setTimeout(() => {
-            if (micMonitorEndsWithMeeting && !autoStartedSession?.recording) stopMicMonitor();
-          }, MEETING_START_WAIT_MS);
-        } else {
-          stopMicMonitor();
-        }
+        disableNewMeetingDetection();
       }
     }
     return parsed;
@@ -13394,7 +13555,7 @@ ipcMain.handle('open-system-audio-file', async (_event, sessionName, recordingId
     // its partial file on disk under recordings/ — abandoned rather than
     // processed, since no clean stop handed it to the queue.
     if (activeSysAudioWriteStream) {
-      sendDebugLog(`[sysaudio] abandoning unclosed prior recording ${path.basename(activeSysAudioFilePath || '')}`);
+      sendDebugLog(`[sysaudio] abandoning unclosed prior recording ${withoutRecordingName(activeSysAudioFilePath)}`);
       try { activeSysAudioWriteStream.end(); } catch (_) { /* already ended */ }
       activeSysAudioWriteStream = null;
       activeSysAudioFilePath = null;
@@ -13432,7 +13593,7 @@ ipcMain.handle('open-system-audio-file', async (_event, sessionName, recordingId
     });
     callerId?.recordingStarted(noteStem(currentRecordingAppendTarget || filePath));
     activeSysAudioBytesWritten = 0;
-    sendDebugLog(`[sysaudio] opened ${filename} for incremental write`);
+    sendDebugLog(`[sysaudio] opened ${withoutRecordingName(filename)} for incremental write`);
     return { success: true, filePath };
   } catch (error) {
     sendDebugLog(`Error opening system audio file: ${error.message}`);
@@ -13501,10 +13662,10 @@ ipcMain.handle('close-system-audio-file', async (_event, recordingId) => {
     if (bytesWritten === 0) {
       try { fs.unlinkSync(filePath); } catch (_) { /* */ }
       pendingRecordings.clearPending(filePath);
-      sendDebugLog(`[sysaudio] closed empty recording, removed ${path.basename(filePath)}`);
+      sendDebugLog(`[sysaudio] closed empty recording, removed ${withoutRecordingName(filePath)}`);
       return { success: false, error: 'Empty recording (no audio captured)' };
     }
-    sendDebugLog(`[sysaudio] closed ${path.basename(filePath)} (${bytesWritten} bytes)`);
+    sendDebugLog(`[sysaudio] closed ${withoutRecordingName(filePath)} (${bytesWritten} bytes)`);
     return { success: true, filePath };
   } catch (error) {
     sendDebugLog(`Error closing system audio file: ${error.message}`);
@@ -13631,6 +13792,7 @@ ipcMain.on('recording-capture-error', (_event, message, name, phase) => {
   // message itself is never consulted.
   sendDebugLog(`[sysaudio] capture error (${phase || 'start'}): ${name ? `${name}: ` : ''}${message}`);
   if ((phase || 'start') === 'start') {
+    clearWindowsMeetingRecording();
     // Capture failed to start a recording main had accepted; never a capture
     // flap ('ongoing' covers those). Drop its pending auto-record announcement,
     // and the session name the start set: it names no recording now, and
@@ -15684,7 +15846,7 @@ async function firePreMeetingNotification(event, { allowAuto = true, verifyFresh
   // meeting. Title collisions (two same-named meetings) are an accepted edge for a
   // heads-up notification.
   if (currentRecordingSessionName && currentRecordingSessionName === event.title) {
-    sendDebugLog(`[premeeting] suppressed — already recording "${event.title}"`);
+    sendDebugLog('[premeeting] suppressed — already recording this event');
     return { shown: false, action: null };
   }
 
@@ -17236,7 +17398,7 @@ ipcMain.on('org-chat-stream', async (event, streamId, payload) => {
 
   const session = loadOrgSession();
   if (!session) {
-    safeSend('query-done', { queryId: streamId, success: false, error: 'not signed in to org adapter' });
+    safeSend('query-done', { queryId: streamId, ...chatFailure('auth') });
     return;
   }
   const controller = new AbortController();
@@ -17248,7 +17410,7 @@ ipcMain.on('org-chat-stream', async (event, streamId, payload) => {
 
   let buffer = '';
   let success = true;
-  let errorMsg = null;
+  let errorCode = null;
   // The adapter ends every answer with a "done" line. A stream that stops
   // before it was cut off (connection lost, adapter restarted).
   let sawDone = false;
@@ -17264,8 +17426,8 @@ ipcMain.on('org-chat-stream', async (event, streamId, payload) => {
       credentials: 'omit',
     });
     if (!res.ok) {
-      let detail = '';
-      try { detail = await res.text(); } catch (_) {}
+      // Its text is not shown, so it is not read either.
+      try { await res.body?.cancel?.(); } catch (_) {}
       if (res.status === 401 && sameOrgSession(loadOrgSession(), session) && loadOrgSession()?.token === session.token) {
         // Same reasoning as the orgFetch 401 path above — clear the
         // session AND restore pre-adapter provider so future processing
@@ -17273,7 +17435,8 @@ ipcMain.on('org-chat-stream', async (event, streamId, payload) => {
         clearOrgSession();
         restorePreAdapterProvider().catch(() => {});
       }
-      safeSend('query-done', { queryId: streamId, success: false, error: `HTTP ${res.status}: ${detail.slice(0, 200)}` });
+      // A code for the chat's notice; the adapter's own text stays out of the answer.
+      safeSend('query-done', { queryId: streamId, ...chatFailure(httpErrorCode(res.status)) });
       return;
     }
     const reader = res.body.getReader();
@@ -17299,7 +17462,7 @@ ipcMain.on('org-chat-stream', async (event, streamId, payload) => {
           safeSend('query-chunk', { queryId: streamId, chunk: obj.text });
         } else if (obj.type === 'error') {
           success = false;
-          errorMsg = obj.error;
+          errorCode = adapterErrorCode(obj.code);
         } else if (obj.type === 'done') {
           // Carries usage info; we don't surface it for now.
           sawDone = true;
@@ -17316,17 +17479,26 @@ ipcMain.on('org-chat-stream', async (event, streamId, payload) => {
       safeSend('query-done', { queryId: streamId, success: false, error: 'The answer was cut off. Please try again.', errorCode: 'network' });
       return;
     }
-    safeSend('query-done', { queryId: streamId, success, error: errorMsg });
+    safeSend('query-done', success ? { queryId: streamId, success, error: null } : { queryId: streamId, ...chatFailure(errorCode) });
   } catch (e) {
     if (e.name === 'AbortError') {
       safeSend('query-done', { queryId: streamId, success: false, error: 'cancelled' });
     } else {
       // A last "done" line that came without its newline before the
       // connection broke: the answer was complete.
-      let lastDone = false;
-      try { lastDone = JSON.parse(buffer.trim()).type === 'done'; } catch (_) {}
-      if (lastDone) {
-        safeSend('query-done', { queryId: streamId, success, error: errorMsg });
+      let last = null;
+      try { last = JSON.parse(buffer.trim()); } catch (_) {}
+      if (last?.type === 'error') {
+        success = false;
+        errorCode = adapterErrorCode(last.code);
+      }
+      // The adapter said why the answer failed: that stays the reason.
+      if (!success) {
+        safeSend('query-done', { queryId: streamId, ...chatFailure(errorCode) });
+        return;
+      }
+      if (last?.type === 'done') {
+        safeSend('query-done', success ? { queryId: streamId, success, error: null } : { queryId: streamId, ...chatFailure(errorCode) });
         return;
       }
       // The connection failed or broke off mid-answer: a network failure the

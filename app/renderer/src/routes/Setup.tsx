@@ -11,7 +11,7 @@ import { CookbookCover } from '@/components/cookbooks/CookbookCover';
 import { OpenAiIcon } from '@/components/ui/openai-icon';
 import { AnthropicIcon } from '@/components/ui/anthropic-icon';
 import { speakerModelsStatusKey, useSpeakerModelsStatus } from '@/hooks/useSpeakerModels';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { t } from '@/i18n';
 import * as React from 'react';
 import {
@@ -42,7 +42,13 @@ import {
 } from '@/components/ui/select';
 import { Display, Lead, Muted } from '@/components/ui/typography';
 import { useNavigate } from '@/lib/router';
-import { useCheckMicPermission, useRequestMicPermission, useSetupStep } from '@/hooks/useSetup';
+import {
+  setupKeys,
+  useCheckMicPermission,
+  useRequestMicPermission,
+  useSetupStep,
+  useSetupTranscriptionBusy,
+} from '@/hooks/useSetup';
 import { useRecording } from '@/hooks/useRecording';
 import {
   useLaunchOnLoginSetting,
@@ -76,10 +82,19 @@ import {
 } from '@/lib/cloudKeys';
 import { describeModel } from '@/lib/modelNames';
 import { LiteLlmFields } from '@/routes/settings/ai/LiteLlmFields';
+import { TranscriptionStatusError } from '@/lib/transcriptionReadiness';
 import {
-  checkTranscriptionReadiness,
-  TranscriptionStatusError,
-} from '@/lib/transcriptionReadiness';
+  checkSetupTranscription,
+  SetupCloudAsrError,
+  type SetupTranscriptionChoice,
+} from '@/lib/setupTranscription';
+import {
+  formatModelSize,
+  PARAKEET_DOWNLOAD_SIZE,
+  SetupSpeechFields,
+  useSetupSpeech,
+} from '@/routes/setup/SetupSpeech';
+import { CloudAsrConsentDialog } from '@/routes/settings/ai/OpenAiAsrConfig';
 import { whisperKeys } from '@/hooks/useModels';
 import { parsePullPercent } from '@/routes/settings/model-card';
 import { canSeparateSpeakers, cn, isMac, SPEAKER_MODELS_SIZE } from '@/lib/utils';
@@ -306,6 +321,7 @@ function PrefRow({
   hint,
   htmlFor,
   children,
+  className,
   ...rest
 }: {
   title: string;
@@ -314,7 +330,7 @@ function PrefRow({
   children: React.ReactNode;
 } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className="flex items-center gap-4 px-5 py-4" {...rest}>
+    <div className={cn('flex items-center gap-3 px-4 py-3', className)} {...rest}>
       <div className="min-w-0 flex-1">
         {htmlFor ? (
           <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">
@@ -351,7 +367,7 @@ function Stepper({
   const current = STAGES.indexOf(stage);
   return (
     <ol
-      className="mb-8 flex items-center justify-center gap-2 text-[12.5px]"
+      className={cn('flex items-center justify-center gap-2 text-[12.5px]', stage === 'you' ? 'mb-4' : 'mb-8')}
       aria-label={t('setup.stage.ariaLabel')}
       data-setup-stepper
     >
@@ -460,11 +476,6 @@ function EngineCard({
   );
 }
 
-/** Catalog sizes read "1.6GB"; the rest of setup writes "2.5 GB". */
-function formatModelSize(size: string): string {
-  return size.replace(/(\d)\s*([KMGT]B)$/i, '$1 $2');
-}
-
 export function Setup() {
   const navigate = useNavigate();
   const recording = useRecording();
@@ -486,6 +497,18 @@ export function Setup() {
     ollama: undefined,
   });
   const [running, setRunning] = React.useState(false);
+  const setupRunning = React.useRef(false);
+  const speech = useSetupSpeech();
+  const setupSpeechBusy = useSetupTranscriptionBusy();
+  const [savedSpeech, setSavedSpeech] = React.useState<SetupTranscriptionChoice | null>(null);
+  const savingSpeech = React.useRef(false);
+  const [speechPending, setSpeechPending] = React.useState(false);
+  const [confirmCloudAsr, setConfirmCloudAsr] = React.useState(false);
+  const mounted = React.useRef(false);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [done, setDone] = React.useState(false);
   const [debugOpen, setDebugOpen] = React.useState(false);
   const [logs, setLogs] = React.useState<string[]>([]);
@@ -499,24 +522,6 @@ export function Setup() {
     model: string;
     percent: number | null;
   } | null>(null);
-  // Size of the Whisper model setup will download for a Whisper user, so the
-  // welcome note names that download instead of Parakeet's. Null keeps the
-  // Parakeet size, which is what a new install downloads.
-  const [plannedWhisperSize, setPlannedWhisperSize] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    let cancelled = false;
-    checkTranscriptionReadiness()
-      .then((r) => {
-        if (!cancelled && !r.ready && r.install === 'whisper' && r.size) {
-          setPlannedWhisperSize(formatModelSize(r.size));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  const plannedSpeechModelSize = plannedWhisperSize ?? (isMac ? '~2.5 GB' : '~670 MB');
   const [ollamaProgress, setOllamaProgress] = React.useState<{
     status: string;
     pct: number;
@@ -582,11 +587,6 @@ export function Setup() {
 
   const checkMic = useCheckMicPermission();
   const requestMic = useRequestMicPermission();
-  // Installs Parakeet TDT v3 by default — the active engine for fresh
-  // installs. Size differs by backend (MLX ~2.5 GB on mac, ONNX int8 ~670 MB
-  // on Windows/Linux). Existing Whisper users are skipped past this step
-  // once we see their model is already on disk; see the parakeet-status +
-  // list-whisper-models precheck in runTranscription().
   const parakeetStep = useSetupStep('parakeet');
   const speakerModelsStep = useSetupStep('speakerModels');
   const ollamaStep = useSetupStep('ollamaAndModel');
@@ -722,21 +722,15 @@ export function Setup() {
   const transcriptionTask = React.useRef<Promise<boolean> | null>(null);
   const speakersTask = React.useRef<Promise<void> | null>(null);
 
-  const runTranscription = async (): Promise<boolean> => {
+  const runTranscription = async (choice: SetupTranscriptionChoice): Promise<boolean> => {
     setStatus('transcription', 'running', t('setup.transcription.checking'));
     try {
-      // Skip the install when the selected engine already has its model on
-      // disk -- covers existing Whisper users running setup again and
-      // Parakeet users rerunning to fix a different step. A Whisper user
-      // without the selected Whisper model gets that model, not Parakeet.
-      const readiness = await checkTranscriptionReadiness();
+      const readiness = await checkSetupTranscription(choice);
       if (readiness.ready) {
         setStatus(
           'transcription',
           'done',
-          readiness.cloudKeyMissing
-            ? t('setup.transcription.cloudKeyMissing')
-            : t('setup.transcription.ready'),
+          choice.engine === 'openai-asr' ? t('setup.transcription.cloudReady') : t('setup.transcription.ready'),
         );
         return true;
       }
@@ -758,16 +752,18 @@ export function Setup() {
         if (!result.success) throw new Error(result.error);
         setWhisperPull(null);
         void queryClient.invalidateQueries({ queryKey: whisperKeys.all });
+        speech.refreshLocalStatus('whisper');
         setStatus('transcription', 'done', t('setup.transcription.ready'));
         return true;
       }
       setStatus(
         'transcription',
         'running',
-        t('setup.transcription.downloading', { size: isMac ? '~2.5 GB' : '~670 MB' }),
+        t('setup.transcription.downloading', { size: PARAKEET_DOWNLOAD_SIZE }),
       );
       setParakeetStage({ stage: 'preparing' });
       await parakeetStep.mutateAsync();
+      speech.refreshLocalStatus('parakeet');
       setParakeetStage(null);
       setStatus('transcription', 'done', t('setup.transcription.ready'));
       return true;
@@ -779,18 +775,26 @@ export function Setup() {
         'failed',
         err instanceof TranscriptionStatusError
           ? t('setup.transcription.statusUnavailable')
-          : err instanceof Error
-            ? err.message
-            : t('setup.stepFailed'),
+          : err instanceof SetupCloudAsrError
+            ? t('setup.transcription.cloudKeyMissing')
+            : err instanceof Error
+              ? err.message
+              : t('setup.stepFailed'),
       );
       return false;
     }
   };
 
-  const ensureTranscription = (): Promise<boolean> => {
+  // A mutation key makes the install visible to Settings and to a fresh
+  // Setup mount while the original screen's task is still running.
+  const prepareSpeech = useMutation({
+    mutationKey: setupKeys.prepareTranscription(),
+    mutationFn: runTranscription,
+  });
+  const ensureTranscription = (choice: SetupTranscriptionChoice): Promise<boolean> => {
     if (statusRef.current.transcription === 'done') return Promise.resolve(true);
     if (!transcriptionTask.current) {
-      transcriptionTask.current = runTranscription().finally(() => {
+      transcriptionTask.current = prepareSpeech.mutateAsync(choice).finally(() => {
         transcriptionTask.current = null;
       });
     }
@@ -830,8 +834,8 @@ export function Setup() {
     return speakersTask.current;
   };
 
-  const startBackgroundWork = () => {
-    void ensureTranscription();
+  const startBackgroundWork = (choice: SetupTranscriptionChoice) => {
+    void ensureTranscription(choice);
     void ensureSpeakers();
   };
 
@@ -952,6 +956,9 @@ export function Setup() {
   };
 
   const runSetup = async () => {
+    const choice = savedSpeech;
+    if (!choice || !canBegin || setupRunning.current) return;
+    setupRunning.current = true;
     setStage('ready');
     setRunning(true);
     setDone(false);
@@ -986,7 +993,7 @@ export function Setup() {
       // The downloads run side by side: the speech model has usually been
       // going since the first screen, and the AI engine starts now.
       const [transcriptionOk, summarizationOk] = await Promise.all([
-        ensureTranscription(),
+        ensureTranscription(choice),
         runSummarization(),
         ensureSpeakers(),
       ]);
@@ -1018,6 +1025,7 @@ export function Setup() {
       );
       if (failId) setStatus(failId, 'failed', message);
     } finally {
+      setupRunning.current = false;
       setRunning(false);
     }
   };
@@ -1034,7 +1042,8 @@ export function Setup() {
     {
       id: 'transcription',
       title: t('setup.transcription.title'),
-      description: t('setup.transcription.description'),
+      description: savedSpeech?.engine === 'openai-asr'
+        ? t('setup.transcription.cloudDescription') : t('setup.transcription.description'),
       icon: MessageSquare,
       status: statuses.transcription,
       detail: details.transcription,
@@ -1097,17 +1106,49 @@ export function Setup() {
   }
 
   const anyFailed = (Object.keys(statuses) as StepId[]).some((k) => statuses[k] === 'failed');
-  // The engine choice can be revisited until it has been applied successfully.
-  const canSelectStage = (s: Stage) => {
-    if (running) return false;
-    if (s === 'ready') return stage === 'ready' || statuses.ollama !== 'waiting';
-    return statuses.ollama !== 'done';
+  // Getting ready is entered through Begin setup or Retry, after saving
+  // transcription. The stepper can return to either editable screen.
+  const canSelectStage = (s: Stage) => s !== 'ready' && !running && !done && !speechPending &&
+    (stage !== 'you' || canLeaveWelcome);
+
+  const transcriptionBusy = statuses.transcription === 'running';
+  const speechLocked = speechPending || transcriptionBusy || setupSpeechBusy || statuses.speakers === 'running';
+  const canReuseChoice =
+    savedSpeech !== null && savedSpeech.engine === speech.selected &&
+    statuses.transcription !== 'failed' &&
+    (speech.selected !== 'openai-asr' || !speech.cloudDirty);
+  const canLeaveWelcome = canReuseChoice || (!speechLocked && speech.canSave);
+  const advanceWelcome = (choice: SetupTranscriptionChoice) => {
+    persistName();
+    startBackgroundWork(choice);
+    setStage('engine');
   };
 
-  const leaveWelcome = (next: Stage = 'engine') => {
-    persistName();
-    startBackgroundWork();
-    setStage(next);
+  const saveSpeechAndAdvance = async () => {
+    if (savingSpeech.current || setupSpeechBusy || transcriptionTask.current || speakersTask.current) return;
+    savingSpeech.current = true;
+    setSpeechPending(true);
+    try {
+      const choice = await speech.save();
+      if (!choice || !mounted.current) return;
+      setSavedSpeech(choice);
+      setStatus('transcription', 'waiting', '');
+      advanceWelcome(choice);
+    } finally {
+      savingSpeech.current = false;
+      setSpeechPending(false);
+    }
+  };
+
+  const leaveWelcome = () => {
+    if (!canLeaveWelcome || savingSpeech.current) return;
+    if (canReuseChoice && savedSpeech) {
+      advanceWelcome(savedSpeech);
+    } else if (speech.selected === 'openai-asr') {
+      setConfirmCloudAsr(true);
+    } else {
+      void saveSpeechAndAdvance();
+    }
   };
 
   // Keyboard for the Local / Cloud radio group: arrows move the choice.
@@ -1120,7 +1161,7 @@ export function Setup() {
     target?.focus();
   };
 
-  const transcriptionBusy = statuses.transcription === 'running';
+  const cloudSpeech = speech.selected === 'openai-asr';
   const connectedModel = connection.state === 'ok' ? describeModel(connection.model).name : '';
 
   return (
@@ -1144,12 +1185,15 @@ export function Setup() {
         className="scrollbar-clean flex min-h-0 flex-1 flex-col overflow-y-auto"
         data-setup-stage={stage}
       >
-        <div className="mx-auto my-auto w-full max-w-[640px] px-4 py-6 sm:px-8">
-          <header className="mb-6 text-center">
+        <div className={cn(
+          'mx-auto my-auto w-full px-4 sm:px-8',
+          stage === 'you' ? 'max-w-[760px] py-3' : 'max-w-[640px] py-6',
+        )}>
+          <header className={cn('text-center', stage === 'you' ? 'mb-3' : 'mb-6')}>
             {stage === 'you' ? (
               <>
-                <Display className="mb-3">{t('setup.hero.title')}</Display>
-                <Lead className="mx-auto max-w-[460px]">{t('setup.hero.subtitle')}</Lead>
+                <Display className="mb-1">{t('setup.hero.title')}</Display>
+                {!cloudSpeech && <Lead className="mx-auto max-w-[460px]">{t('setup.hero.subtitle')}</Lead>}
               </>
             ) : stage === 'engine' ? (
               <>
@@ -1171,14 +1215,15 @@ export function Setup() {
 
           <Stepper
             stage={stage}
-            onSelect={(next) => (stage === 'you' ? leaveWelcome(next) : setStage(next))}
+            onSelect={(next) => (stage === 'you' ? leaveWelcome() : setStage(next))}
             canSelect={canSelectStage}
           />
 
           <div key={stage} className="setup-stage-in">
             {stage === 'you' && (
               <>
-                <Panel>
+                <SetupSpeechFields speech={speech} disabled={speechLocked} preparing={setupSpeechBusy} />
+                <Panel className={cn('divide-y divide-border', cloudSpeech && '[&>div]:py-1.5')}>
                   <PrefRow
                     title={t('setup.name.label')}
                     hint={t('setup.name.hint')}
@@ -1204,7 +1249,6 @@ export function Setup() {
                   </PrefRow>
                   {canSeparateSpeakers && (
                     <>
-                      <Divider />
                       <PrefRow
                         title={t('setup.speakers.optInTitle')}
                         hint={t('setup.speakers.optInDescription', { size: SPEAKER_MODELS_SIZE })}
@@ -1228,7 +1272,6 @@ export function Setup() {
                   )}
                   {launchSupported && (
                     <>
-                      <Divider />
                       <PrefRow
                         title={t('setup.launch.title')}
                         hint={isMac ? t('setup.launch.hint') : t('setup.launch.hintTray')}
@@ -1245,14 +1288,19 @@ export function Setup() {
                   )}
                 </Panel>
 
-                <div className="mt-8 flex flex-col items-center gap-2">
-                  <Button size="lg" onClick={() => leaveWelcome()} data-setup-continue>
-                    {t('setup.you.continue')}
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  <Button size="lg" onClick={leaveWelcome} disabled={!canLeaveWelcome || speechPending} data-setup-continue>
+                    {speechPending ? t('setup.speech.saving') : t('setup.you.continue')}
                   </Button>
-                  <Muted className="max-w-[420px] text-center text-[12px]">
-                    {t('setup.you.backgroundNote', { size: plannedSpeechModelSize })}
-                  </Muted>
                 </div>
+                <CloudAsrConsentDialog
+                  open={confirmCloudAsr}
+                  onOpenChange={setConfirmCloudAsr}
+                  onConfirm={() => {
+                    setConfirmCloudAsr(false);
+                    return saveSpeechAndAdvance();
+                  }}
+                />
               </>
             )}
 
@@ -1637,7 +1685,7 @@ export function Setup() {
                     )}
                   </div>
                 </div>
-                {transcriptionBusy && (
+                {(parakeetStage !== null || whisperPull !== null) && (
                   <Muted className="mt-4 text-center text-[12px]" data-setup-background-hint>
                     {t('setup.engine.backgroundHint')}
                   </Muted>
@@ -1679,6 +1727,11 @@ export function Setup() {
                         <Button size="lg" onClick={runSetup}>
                           {t('setup.retry')}
                         </Button>
+                        {statuses.transcription === 'failed' && (
+                          <Button size="lg" variant="outline" onClick={() => setStage('you')}>
+                            {t('setup.speech.change')}
+                          </Button>
+                        )}
                         {statuses.ollama === 'failed' && (
                           <Button size="lg" variant="outline" onClick={() => setStage('engine')}>
                             {t('setup.changeEngine')}

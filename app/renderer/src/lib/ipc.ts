@@ -1533,7 +1533,7 @@ export interface StenoaiBridge {
      *  existing note to append this recording's transcript to
      *  (continue-recording) instead of creating a new note. */
     start: RequestFn<
-      [name?: string, trigger?: RecordingTrigger, appendTo?: string, meetingId?: number],
+      [name?: string, trigger?: RecordingTrigger, appendTo?: string, meetingId?: number | string],
       StartRecordingResponse
     >;
     /** meetingEnded: the automatic stop of a detected meeting that ended. */
@@ -1773,7 +1773,13 @@ export interface StenoaiBridge {
 
   transcriptionEngine: {
     get: RequestFn<[], GetTranscriptionEngineResponse>;
-    set: RequestFn<[engine: TranscriptionEngine], Result<{ engine: TranscriptionEngine }>>;
+    /** Save the engine and optional Whisper model in one write. When supplied,
+     *  expectedEngine must still be active or the write fails. */
+    set: RequestFn<
+      | [engine: TranscriptionEngine, whisperModel?: undefined, expectedEngine?: TranscriptionEngine]
+      | [engine: 'whisper', whisperModel?: string, expectedEngine?: TranscriptionEngine],
+      Result<{ engine: TranscriptionEngine }>
+    >;
   };
 
   diarizationEngine: {
@@ -1784,10 +1790,10 @@ export interface StenoaiBridge {
   openaiAsr: {
     getConfig: RequestFn<[], GetOpenAiAsrConfigResponse>;
     setConfig: RequestFn<
-      [cfg: { api_url?: string; model?: string }],
+      [cfg: { api_url?: string; model?: string }, expected?: { api_url: string; model: string }],
       SetOpenAiAsrConfigResponse
     >;
-    setKey: RequestFn<[key: string], SetOpenAiAsrKeyResponse>;
+    setKey: RequestFn<[key: string, expectedUrl?: string], SetOpenAiAsrKeyResponse>;
   };
 
   settings: {
@@ -2075,7 +2081,7 @@ export interface StenoaiBridge {
     shortcutStopRecording: Subscribe<void>;
     trayStartRecording: Subscribe<void>;
     trayStopRecording: Subscribe<void>;
-    autoRecordRequested: Subscribe<{ sessionName?: string; appName?: string; unattended?: boolean; meetingId?: number }>;
+    autoRecordRequested: Subscribe<{ sessionName?: string; appName?: string; unattended?: boolean; meetingId?: number; meetingToken?: string }>;
     openLiveNote: Subscribe<void>;
     /** Main paused or resumed the recording (sleep, the meeting ended or came
      *  back, Resume in the tray or on a notification). */

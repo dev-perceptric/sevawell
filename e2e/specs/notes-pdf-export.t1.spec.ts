@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/electron';
 import { openShareMenu } from '../fixtures/share-menu';
-import type { Page } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 import { readFileSync, rmSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -22,6 +22,62 @@ async function openDetail(page: Page, summaryFile = SUMMARY_FILE) {
     window.location.hash = `#/meetings/${encodeURIComponent(f)}`;
   }, summaryFile);
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+}
+
+/** Opens the seeded report from the view menu, saves it as PDF and returns the HTML. */
+async function exportReport(page: Page, templateName: string, outFile: string) {
+  // The view-toggle's template dropdown.
+  const menu = page.getByTestId('note-view-menu');
+  await page.getByTestId('note-view-menu-trigger').click();
+  await menu.getByRole('button', { name: new RegExp(`^${templateName}`) }).click();
+  await expect(page.locator('td').first()).toBeVisible();
+
+  // The save entries live in the Share menu, so reach them through its fixture.
+  const shareMenu = await openShareMenu(page);
+  await shareMenu.getByRole('button', { name: /Save notes as PDF/ }).click();
+
+  const read = () => {
+    try {
+      return readFileSync(outFile, 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  await expect.poll(read, { timeout: 10_000, intervals: [200] }).toContain('</html>');
+  return read();
+}
+
+/**
+ * Lays the exported document out in a window as wide as A4 between the margins
+ * and reads back what only the engine knows about its tables, in mm.
+ */
+async function layOutTables(app: ElectronApplication, html: string) {
+  return app.evaluate(async ({ BrowserWindow }, doc) => {
+    const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+    try {
+      await win.loadURL('data:text/html;charset=UTF-8,' + encodeURIComponent(doc));
+      return (await win.webContents.executeJavaScript(`(async () => {
+        await document.fonts.ready;
+        document.body.style.width = '170mm';
+        const mm = (px) => (px / 96) * 25.4;
+        const right = document.body.getBoundingClientRect().right;
+        const lines = (cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        };
+        return [...document.querySelectorAll('table')].map((table) => ({
+          height: mm(table.getBoundingClientRect().height),
+          overflow: mm(table.getBoundingClientRect().right - right),
+          widths: [...table.rows[0].cells].map((c) => mm(c.getBoundingClientRect().width)),
+          align: getComputedStyle(table.rows[1].cells[table.rows[1].cells.length - 1]).textAlign,
+          lines: [...table.rows].map((tr) => [...tr.cells].map(lines)),
+        }));
+      })()`)) as { height: number; overflow: number; widths: number[]; align: string; lines: number[][] }[];
+    } finally {
+      win.destroy();
+    }
+  }, html);
 }
 
 test('Save notes as PDF passes the renderer-built branded HTML to export-note-pdf', async ({
@@ -116,31 +172,7 @@ test('Save notes as PDF exports the open template report, not the Standard note'
   try {
     await openDetail(page);
 
-    // Open the seeded report from the view-toggle's template dropdown.
-    const menu = page.getByTestId('note-view-menu');
-    await page.getByTestId('note-view-menu-trigger').click();
-    await menu.getByRole('button', { name: /^Status Report/ }).click();
-    await expect(page.getByText('Pipeline healthy')).toBeVisible();
-
-    // Same menu as the first case above: this branch moves the save entries out
-    // of the "…" menu into Share, so reach them through the Share fixture.
-    const shareMenu = await openShareMenu(page);
-    await shareMenu.getByRole('button', { name: /Save notes as PDF/ }).click();
-
-    await expect
-      .poll(
-        () => {
-          try {
-            return readFileSync(outFile, 'utf8');
-          } catch {
-            return '';
-          }
-        },
-        { timeout: 10_000, intervals: [200] },
-      )
-      .toContain('<!doctype html>');
-
-    const html = readFileSync(outFile, 'utf8');
+    const html = await exportReport(page, 'Status Report', outFile);
 
     // The report's markdown arrives RENDERED, not as raw markdown — the same
     // react-markdown output the detail view shows.
@@ -162,6 +194,46 @@ test('Save notes as PDF exports the open template report, not the Standard note'
     // Brand chrome is unchanged.
     expect(html).toContain('<h1>Epsilon Planning</h1>');
     expect(html).toContain('@font-face');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test('the tables of a report PDF fit the page and keep short words whole', async ({ launchApp }) => {
+  const outDir = mkdtempSync(path.join(tmpdir(), 'steno-pdf-tables-t1-'));
+  const outFile = path.join(outDir, 'notes.html');
+  const { app, page } = await launchApp({
+    mockIpc: true,
+    env: {
+      STENOAI_E2E_SEED_MEETING: '1',
+      STENOAI_E2E_SEED_REPORT: 'tables',
+      STENOAI_E2E_EXPORT_PATH: outFile,
+    },
+  });
+
+  try {
+    await openDetail(page);
+    const tables = await layOutTables(app, await exportReport(page, 'Table Report', outFile));
+    expect(tables).toHaveLength(3);
+    const [beside, eight] = tables;
+
+    for (const table of tables) {
+      expect(table.overflow).toBeLessThan(0.3);
+      expect(table.align).toBe('right');
+    }
+
+    // Names and numbers stay on one line beside prose; the long link breaks.
+    expect(beside.lines[0]).toEqual([1, 1, 1]);
+    expect([beside.lines[1][0], beside.lines[1][2]]).toEqual([1, 1]);
+    expect(beside.lines[2][1]).toBeGreaterThan(1);
+
+    // So they do among eight columns, and the prose gets more than an even
+    // share of the page: an eighth of it made the table several pages long.
+    for (const row of eight.lines) {
+      expect(row.filter((_, i) => i !== 6)).toEqual(Array(7).fill(1));
+    }
+    expect(eight.height).toBeLessThan(130);
+    expect(eight.widths[6]).toBeGreaterThan((170 / 8) * 1.5);
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }

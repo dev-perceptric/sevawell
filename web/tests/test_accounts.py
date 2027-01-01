@@ -39,9 +39,15 @@ class AccountCase(ServerCase):
         return app
 
     def person(self, email: str = "ana@example.com", app=None) -> TestClient:
-        client = TestClient(app or self.app)
-        client.__enter__()
-        self.addCleanup(client.__exit__, None, None, None)
+        app = app or self.app
+        client = TestClient(app)
+        if hasattr(app.state, "portal"):
+            # Everybody shares one event loop, as on the server: the connections to the AI belong to it.
+            client.portal = app.state.portal
+        else:
+            client.__enter__()
+            self.addCleanup(client.__exit__, None, None, None)
+            app.state.portal = client.portal
         if email:
             self.assertEqual(self.join(client, email=email).status_code, 200)
         return client

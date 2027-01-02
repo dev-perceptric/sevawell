@@ -163,3 +163,10 @@ the colours, type and corner sizes for every page. `/design/` shows all of it.
 
 Add a component from `web/site` with `npx shadcn@latest add <name>`. Say no if it offers to
 overwrite a file, because ours are changed. The new file uses our colours straight away.
+
+## The blog
+
+Posts are files in `web/site/posts/`, listed in `posts/all.mjs`, newest first. The site's build turns them into `/blog/` and
+`/blog/NAME/`, and adds them to the sitemap. To add one, copy a post, list it, then draw its cover with
+`node web/site/capture/covers.mjs NAME`. Each post says near the top that we make Sevawell, prices carry the date they were
+checked, and anything about a tool we haven't used ourselves comes from that company's own pages.

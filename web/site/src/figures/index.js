@@ -9,8 +9,9 @@ import chairs from './chairs.js';
 import blocks from './blocks.js';
 import laptop from './laptop.js';
 import padlock from './padlock.js';
+import calendar from './calendar.js';
 
-const figures = { stethoscope, clipboard, folder, medkit, gauge, angle, chairs, blocks, laptop, padlock };
+const figures = { stethoscope, clipboard, folder, medkit, gauge, angle, chairs, blocks, laptop, padlock, calendar };
 
 /** Puts one of our figures in an element. It plays by itself until a pointer arrives. Returns the call that removes it. */
 export function figure(el, name) {

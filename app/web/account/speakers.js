@@ -26,5 +26,6 @@ export function nameSpeakers(note, names) {
   note.diarised_text = marked(note.diarised_text);
   note.transcript = marked(note.transcript);
   for (const key of ['summary', 'key_points', 'action_items', 'discussion_areas']) if (note[key]) note[key] = written(note[key]);
-  note.reports = (note.reports ?? []).map((report) => ({ ...report, content: written(report.content) }));
+  // A signed report stays as it was signed.
+  note.reports = (note.reports ?? []).map((report) => (report.signed ? report : { ...report, content: written(report.content) }));
 }

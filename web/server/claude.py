@@ -22,20 +22,24 @@ SOURCES = (
 class ClaudeError(Exception):
     """Carries a message that is safe to show to the person using the app."""
 
+    def __init__(self, message: str, service: bool = False) -> None:
+        super().__init__(message)
+        self.service = service  # Anthropic or our account there is the problem, and not this one session.
+
 
 @contextmanager
 def plain_errors() -> Iterator[None]:
     try:
         yield
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
-        raise ClaudeError("The AI writing account was refused. Check the Anthropic key.") from error
+        raise ClaudeError("The AI writing account was refused. Check the Anthropic key.", service=True) from error
     except anthropic.RateLimitError as error:
-        raise ClaudeError("The AI writing service is busy. Try again in a minute.") from error
+        raise ClaudeError("The AI writing service is busy. Try again in a minute.", service=True) from error
     except anthropic.APIConnectionError as error:
-        raise ClaudeError("The AI writing service could not be reached.") from error
+        raise ClaudeError("The AI writing service could not be reached.", service=True) from error
     except anthropic.APIError as error:
         log.error("Claude request failed: %s", type(error).__name__)
-        raise ClaudeError("The AI could not finish this. Try again.") from error
+        raise ClaudeError("The AI could not finish this. Try again.", service=True) from error
 
 
 def check_finished(reason: Optional[str]) -> None:

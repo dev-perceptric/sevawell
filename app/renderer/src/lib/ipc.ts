@@ -747,6 +747,9 @@ export interface Report {
   model: string;
   content: string;
   created_at: string;
+  /** Only on the web, and only the server writes them. */
+  signed?: { name: string; email: string; at: string };
+  addenda?: Array<{ id: string; text: string; name: string; email: string; at: string }>;
 }
 
 export interface RawSupportedModel {

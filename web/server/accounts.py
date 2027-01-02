@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from web.server.signing import Addendum, Locked, Signature, add, sign
 from web.server.store import SESSION_SECONDS, Conflict, Store, clean_email
 
 COOKIE = "sevawell_session"
@@ -94,7 +95,7 @@ def start_session(store: Store, user: str, request: Request, response: Response)
                         httponly=True, samesite="strict", secure=request.url.scheme == "https")
 
 
-def accounts(store: Optional[Store], code_matches, codes_on=lambda: False, before_delete=lambda _user: None) -> APIRouter:
+def accounts(store: Optional[Store], code_matches, finish_sign_in, codes_on=lambda: False, before_delete=lambda _user: None) -> APIRouter:
     router = APIRouter()
     tries = Tries()
 
@@ -144,9 +145,7 @@ def accounts(store: Optional[Store], code_matches, codes_on=lambda: False, befor
         if not user:
             tries.failed(**limits)
             raise HTTPException(401, "That email or password isn’t right.")
-        open_store.note_access(user, "signed in", address=address)
-        start(user, request, response)
-        return {"ok": True}
+        return finish_sign_in(user, request, response)
 
     @router.delete("/api/session")
     def sign_out(request: Request, response: Response, open_store: Store = Depends(ready)) -> dict:
@@ -245,6 +244,8 @@ def accounts(store: Optional[Store], code_matches, codes_on=lambda: False, befor
             version = open_store.write_record(user["id"], kind, record, body.version, body.body)
         except Conflict as error:
             raise HTTPException(409, "This was changed in another window.") from error
+        except Locked as error:
+            raise HTTPException(423, str(error)) from error
         except ValueError as error:
             raise HTTPException(413, str(error)) from error
         log(request, user, "note saved", kind, record)
@@ -254,9 +255,38 @@ def accounts(store: Optional[Store], code_matches, codes_on=lambda: False, befor
     def delete(kind: str, record: str, request: Request,
                user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
         valid(kind, record)
-        if open_store.delete_record(user["id"], kind, record):
+        try:
+            gone = open_store.delete_record(user["id"], kind, record)
+        except Locked as error:
+            raise HTTPException(423, str(error)) from error
+        if gone:
             log(request, user, "note deleted", kind, record)
         return {"ok": True}
+
+    def change_signed(record: str, request: Request, user: dict, open_store: Store, action: str, edit) -> dict:
+        valid("note", record)
+        try:
+            found = open_store.change_signed(user["id"], record, edit)
+        except Locked as error:
+            raise HTTPException(423, str(error)) from error
+        except ValueError as error:
+            raise HTTPException(413, str(error)) from error
+        log(request, user, action, "note", record)
+        return found
+
+    @router.post("/api/sign/{record}")
+    def sign_note(record: str, body: Signature, request: Request,
+                  user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
+        return change_signed(record, request, user, open_store, "note signed", lambda note: sign(note, body, user["email"]))
+
+    @router.post("/api/addendum/{record}")
+    def add_to_note(record: str, body: Addendum, request: Request,
+                    user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
+        return change_signed(record, request, user, open_store, "addendum added", lambda note: add(note, body, user["email"]))
+
+    @router.get("/api/recording-key")
+    def recording_key(user: dict = Depends(me), open_store: Store = Depends(ready)) -> dict:
+        return {"key": open_store.recording_key(user["id"])}
 
     return router
 

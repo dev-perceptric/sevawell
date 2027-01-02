@@ -12,13 +12,38 @@ permissions:
   contents: read
 
 jobs:
+  # The server updates itself only when all of these passed.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
+        with: { python-version: '3.13', cache: pip, cache-dependency-path: web/requirements.txt }
       - run: pip install -r web/requirements.txt
       - run: python -m unittest discover -s web/tests -t .
       - run: docker build -f web/Dockerfile .
+
+  # The real app in a real browser: record a visit, get a note, sign it, open it again.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13', cache: pip, cache-dependency-path: web/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install -r web/requirements.txt
+      - run: npm ci && npm run build
+        working-directory: web/site
+      - run: npm ci --ignore-scripts
+        working-directory: app
+      - run: npx vitest run web
+        working-directory: app
+      - run: npm run build:web && cp -r renderer/dist-web/. ../web/site/dist/
+        working-directory: app
+      - run: npx playwright install --with-deps chromium
+        working-directory: app
+      - run: npx playwright test -c web/browser
+        working-directory: app

@@ -78,7 +78,48 @@ together (300 a day). A spending limit at Anthropic and AssemblyAI is a good sec
 
 **Keep a copy of `/docker/sevawell/web/.env` somewhere else.** Saved notes are encrypted with the
 `SEVAWELL_DATA_KEY` in it, and nobody can open them without it. The notes themselves are in the
-Docker volume `sevawell_data`. Nothing backs that up yet.
+Docker volume `sevawell_data`.
+
+If somebody loses their phone and their spare codes, this turns their second sign-in step off:
+`docker compose -f compose.yaml exec sevawell python -m web.server.store second-step-off EMAIL`. Make sure it is really them first.
+
+### Backups
+
+Once a day the server sends an encrypted copy of everything to storage elsewhere. Any storage that speaks S3 works, such as
+Cloudflare R2, Backblaze B2 or AWS (for AWS, skip the address and give the region). Make a private bucket and a key that can only use that bucket, then run `install.sh`
+again: it asks for them, makes a backup and reads it back. Copies are kept for 30 days (`SEVAWELL_BACKUP_DAYS`), and the
+newest three always stay. Sevawell regularly opens the newest copy itself to check that it works.
+
+The copies are encrypted with a key made from `SEVAWELL_DATA_KEY`, so **without your copy of that key a backup is useless**.
+
+Run these in `/docker/sevawell/web`:
+
+    sudo docker compose exec sevawell python -m web.server.backup list
+    sudo docker compose exec sevawell python -m web.server.backup now
+    sudo docker compose exec sevawell python -m web.server.backup check
+
+To put a copy back, stop the app first. The database it replaces is kept beside it, and everybody has to sign in again:
+
+    sudo systemctl stop sevawell-update.timer
+    sudo docker compose stop sevawell
+    sudo docker compose run --rm sevawell python -m web.server.backup restore latest
+    sudo docker compose up -d
+    sudo systemctl start sevawell-update.timer
+
+On a server that replaces a lost one, do this before anybody makes an account there. An empty server sends no backups, so
+`latest` is still the good one. Compare the number of accounts and notes it prints with what you expect. If the new server has
+another web address, add the old one: `restore latest app.example.com`.
+
+Practise this on another server once before real patients, and once a quarter after that.
+
+### When something breaks
+
+- `https://app.example.com/statusz` answers 200 when all is well and 503 when somebody should look. It names the problem and
+  nothing else. Give this address to an uptime service, which also notices a server that is down. The workflow `web uptime`
+  asks it once an hour, which is a slow second choice.
+- `SEVAWELL_ALERT_URL` takes a webhook from Slack, Discord or a similar app. The server posts there when the database, the disk,
+  the backup, the notes or the transcription has a problem, and again when it is fixed.
+- The account page of the first account shows the same, with the time of the last backup.
 
 If somebody forgets their password, set a new one for them:
 
@@ -92,23 +133,30 @@ Every two minutes the server looks at `main`. When there is a new version of the
 `web` tests have passed, it builds it and puts it live. If the new version does not start, the old
 one comes back. The server fetches from GitHub, so GitHub holds no key to the server.
 
+(This needs one more run of `install.sh` on a server set up before January 2027, which puts the newer updater in place.)
+Before it switches, it waits up to ten minutes for recordings that are being written down, and copies the notes to
+`/data/before-update`. If that copy fails, the update waits. To go back to the newest of those copies, use `restore local`.
+
 **So merging to `main` changes the live site.** Whoever can push to `main` can change what the app
 does, including with sessions people type in, so keep that list short. A push cannot change what the
-container may do on the server: after a change to `compose.yaml`, updates wait until someone runs
+container may do on the server: after a change to `compose.yaml`, `compose.own-server.yaml` or `Caddyfile`, updates wait until someone runs
 `install.sh` by hand.
 
 - Which version is live: `https://app.example.com/healthz`
 - What the updater did: `sudo journalctl -u sevawell-update --since today`
 - Stop automatic updates: `sudo AUTO=off bash sevawell-install.sh`
 
-People stay signed in through an update, but a transcription that is running stops. The recording is still in
+People stay signed in through an update. A transcription that takes longer than those ten minutes stops. The recording is still in
 their window, and they can choose "Re-transcribe recording".
 
 ## Put it on an empty server
 
-With ports 80 and 443 free, copy `.env.example` to `.env`, fill it in, then:
+With Docker installed and ports 80 and 443 free, this adds Caddy for HTTPS and does the rest as above:
 
-    docker compose -f compose.yaml -f compose.own-server.yaml up -d --build
+    sudo OWN_SERVER=yes bash sevawell-install.sh
+
+Add `-f compose.yaml -f compose.own-server.yaml` to the `docker compose` commands in this guide. To move here from a shared
+server, see [the launch folder](launch/own-server.md).
 
 ## Work on it
 
@@ -118,6 +166,11 @@ With ports 80 and 443 free, copy `.env.example` to `.env`, fill it in, then:
     cp -r app/renderer/dist-web/. web/site/dist/
     uvicorn --factory web.server.app:create_app        # http://127.0.0.1:8000
     python -m unittest discover -s web/tests -t .      # needs no keys
+    (cd app && npx vitest run web)
+    (cd app && npx playwright test -c web/browser)     # the built app in a real browser, with stand-ins for the AI
+
+`requirements.txt` is made from `requirements.in`, with the exact version and checksum of every package:
+`uv pip compile --generate-hashes --python-version 3.13 --no-header web/requirements.in -o web/requirements.txt`
 
 `npm run dev` in `web/site` serves the pages with live reload and sends `/api`
 to port 8000. The server runs as one process: the daily limits are kept in memory and
@@ -127,7 +180,11 @@ reset when it restarts. To try accounts, set `SEVAWELL_DATA_DIR`, `SEVAWELL_DATA
 
 - Audio is held in a temporary file, sent to AssemblyAI, and then deleted there
   with its transcript. If a delete fails, the job id is logged.
-- A recording made in the app stays in the browser window until it is written down. It is never saved.
+- A recording made in the app is never saved on the server. Until it is written down, the browser keeps a copy on the device
+  (`app/web/account/safe.js`), encrypted with a key that only a signed-in page gets. It goes once the words are saved, or after
+  seven days.
+- A signed note can't be changed or deleted by itself (`web/server/signing.py`). Deleting the account removes it.
+- Backups hold everything in the database, encrypted. A deleted note stays in them until they expire.
 - Live words go from the browser straight to AssemblyAI, with a token that works once.
 - Notes, transcripts, templates and chats are saved in the account, encrypted (`web/server/store.py`), and
   never logged. Deleting one removes it. Who opened or changed what is kept in the account's activity.
@@ -142,10 +199,10 @@ reset when it restarts. To try accounts, set `SEVAWELL_DATA_DIR`, `SEVAWELL_DATA
 
 ## Before real patients
 
-A second sign-in step, backups, client consent, a signed agreement (BAA) with AssemblyAI, Anthropic, Zernio and the host, an
+Client consent, a signed agreement (BAA) with AssemblyAI, Anthropic, Zernio and the host, an
 outside security review, and testing by clinicians.
 
-See [PLAN.md](PLAN.md) for the order we do this in, and for the AI that is built but switched off.
+The drafts for this are in [launch](launch/README.md). See [PLAN.md](PLAN.md) for the order we do this in, and for the AI that is built but switched off.
 
 ## Checking the AI
 

@@ -16,8 +16,7 @@ The AI has been tested with a stand-in only, until the first real keys are added
 
 - **You:** create the Anthropic and AssemblyAI accounts, turn off model training at
   AssemblyAI, then run the installer. It now tries each key and says if it works.
-- **Me:** run the quality test on 12 made-up sessions, fix what fails, then add the screen
-  for the note checker.
+- **Me:** run the quality test on 12 made-up sessions and fix what fails. The screen for the note checker is built.
 - **A clinician:** read those notes and say what they would change.
 - **Done when:** every trap in the quality test is avoided and a clinician would sign the
   notes after small edits.
@@ -28,15 +27,16 @@ The AI has been tested with a stand-in only, until the first real keys are added
 - Built: saved notes, transcripts and chats. Each clinician sees only their own.
 - Built: encrypted storage, a record of who opened, changed or deleted what, and real deletion.
 - Built: recordings are never saved, and are deleted at AssemblyAI once the transcript is ready.
-- To do: a second sign-in step, and password reset by email.
-- To do: daily backups that we have practised restoring.
+- Built: a second sign-in step, which each person can turn on.
+- Built: daily encrypted backups and a restore command. To do: add the storage, and practise a restore on another server.
+- To do: password reset by email. Sign-in codes by email make it unnecessary.
 - **Done when:** two test clinicians can work for a week and neither can see the other's sessions.
 
 ### 3. The daily tools clinicians expect
 
 - Built: PDF export, their own note formats, and search.
 - A page for each client with past sessions and goals.
-- Notes signed and locked, with later changes added as an amendment.
+- Built: notes signed and locked, with later changes added as an addendum.
 - **Done when:** a clinician can do a full day of paperwork without leaving Sevawell.
 
 ### 4. Ready for real patients
@@ -51,7 +51,7 @@ The biggest step. The paperwork can start during step 2, because it involves oth
 - **A lawyer** writes the privacy policy, the terms, the patient consent form and the
   agreement clinicians sign with us. Rules on recording people differ by place.
 - **An outside security company** tries to break in, and we fix what they find.
-- A written risk review and a plan for what happens after a data leak.
+- A written risk review and a plan for what happens after a data leak. Drafts are in [launch](launch/README.md).
 - **Then a pilot:** 3 to 5 clinicians, with their patients' consent, and weekly calls.
 - **Done when:** the lawyer and the security company have both said yes in writing.
 
@@ -75,7 +75,7 @@ Built in the order the pilot asks for. My guess at that order:
 | --- | --- | --- | --- |
 | Speech to text, with speakers | AssemblyAI 3.7, medical mode | Built, needs a key | $0.29 for 45 minutes |
 | Write the note | Claude Opus 5.6 | Built, needs a key | About $0.10 a note |
-| Check the note against the session | Claude Opus 5.6 | Ready, off, needs a screen (step 1) | About $0.10 a note |
+| Check the note against the session | Claude Opus 5.6 | Built, needs a key | About $0.10 a note |
 | Answer questions, with real quotes | Claude Opus 5.6 | Built, needs a key | About $0.40 for 10 sessions |
 | Live transcript | AssemblyAI 3.7 Realtime, medical mode | Built, needs a key | $0.43 for 45 minutes |
 

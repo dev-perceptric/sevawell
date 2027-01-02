@@ -1,0 +1,24 @@
+name: web uptime
+
+# Asks the live site whether it is well. GitHub emails the person who last changed this schedule when it isn't.
+# The server itself can't say that it is down. An uptime service that asks every minute is better still, see web/README.md.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+
+permissions: {}
+
+jobs:
+  ask:
+    if: github.repository == 'dev-perceptric/sevawell'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Prints the codes of any problems, never anything about a person.
+      - run: |
+          for try in 1 2 3; do
+            if curl -sS -m 20 --fail-with-body https://app.sevawell.com/statusz; then exit 0; fi
+            sleep 60
+          done
+          exit 1

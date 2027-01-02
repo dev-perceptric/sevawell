@@ -7,6 +7,7 @@ import { Field } from '@/components/ui/field';
 import { webAccount } from '@/lib/web';
 
 type SignInProps = { again?: string; onDone: () => void };
+type FirstProps = SignInProps & { onSecond: () => void };
 
 const link = 'cursor-pointer border-0 bg-transparent p-0 text-[13.5px] underline underline-offset-4';
 
@@ -22,14 +23,20 @@ export function SignIn(props: SignInProps) {
       setCodes(account.me.codes);
     }).catch(() => {});
   }, [account, props.again]);
-  return codes ? <CodeSignIn {...props} /> : <PasswordSignIn {...props} />;
+  const [second, setSecond] = React.useState(false);
+  if (second) return <SecondSignIn {...props} onBack={() => setSecond(false)} />;
+  const first = { ...props, onSecond: () => setSecond(true) };
+  return codes ? <CodeSignIn {...first} /> : <PasswordSignIn {...first} />;
 }
 
-/** Sends a request and returns what went wrong, or ''. */
-async function post(path: string, body: object): Promise<string> {
+/** Sends a request and returns what went wrong, or ''. `second` runs when the account wants a code from an app as well. */
+async function post(path: string, body: object, second: () => void = () => {}): Promise<string> {
   try {
     const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (response.ok) return '';
+    if (response.ok) {
+      if (((await response.json().catch(() => ({}))) as { second?: boolean }).second) second();
+      return '';
+    }
     if (response.status === 422) return t('web.code.fullEmail');
     const { detail } = (await response.json().catch(() => ({}))) as { detail?: unknown };
     return typeof detail === 'string' ? detail : t('web.unreachable.title');
@@ -38,8 +45,21 @@ async function post(path: string, body: object): Promise<string> {
   }
 }
 
+/** In a new tab, so nothing that was typed here is lost. */
+function Rules() {
+  return (
+    <>
+      <RuleLink href="/terms/">{t('web.rules.terms')}</RuleLink> <RuleLink href="/privacy/">{t('web.rules.privacy')}</RuleLink>
+    </>
+  );
+}
+
+function RuleLink({ href, children }: { href: string; children: string }) {
+  return <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">{children}</a>;
+}
+
 /** One way in for everybody: a code by email, which also makes the account the first time. */
-function CodeSignIn({ again, onDone }: SignInProps) {
+function CodeSignIn({ again, onDone, onSecond }: FirstProps) {
   const [email, setEmail] = React.useState(again ?? '');
   const [sent, setSent] = React.useState(false);
   const [working, setWorking] = React.useState(false);
@@ -61,7 +81,15 @@ function CodeSignIn({ again, onDone }: SignInProps) {
     if (!sent) return void attempt('/api/code', { email }, () => setSent(true));
     const code = String(new FormData(event.currentTarget).get('code'));
     const user = again && window.sevawell?.mode === 'account' ? window.sevawell.me.user.id : '';
-    void attempt('/api/code/check', { code, user }, onDone);
+    setWorking(true);
+    setError('');
+    let more = false;
+    void post('/api/code/check', { code, user }, () => { more = true; }).then((problem) => {
+      setWorking(false);
+      if (problem) setError(problem);
+      else if (more) onSecond();
+      else onDone();
+    });
   }
 
   return (
@@ -86,7 +114,7 @@ function CodeSignIn({ again, onDone }: SignInProps) {
         {error && <p role="alert" className="text-[13.5px]" style={{ color: 'var(--danger)' }}>{error}</p>}
         {news && <p role="status" className="text-[13.5px]" style={{ color: 'var(--fg-2)' }}>{news}</p>}
         <Button type="submit" disabled={working}>{working ? t('web.working') : sent ? t('web.signIn.submit') : t('web.code.send')}</Button>
-        {!sent && !again && <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--fg-2)' }}>{t('web.code.agree')}</p>}
+        {!sent && !again && <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--fg-2)' }}>{t('web.code.agree')} <Rules /></p>}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13.5px]">
           {sent && <button type="button" className={link} disabled={working} onClick={() => void attempt('/api/code', { email }, () => setNews(t('web.code.resent')))}>{t('web.code.resend')}</button>}
           {sent && !again && <button type="button" className={link} onClick={() => { setSent(false); setError(''); setNews(''); }}>{t('web.code.otherEmail')}</button>}
@@ -99,8 +127,41 @@ function CodeSignIn({ again, onDone }: SignInProps) {
   );
 }
 
+/** A code from the app on the person's phone, for accounts that ask for one. */
+function SecondSignIn({ again, onDone, onBack }: SignInProps & { onBack: () => void }) {
+  const [working, setWorking] = React.useState(false);
+  const [error, setError] = React.useState('');
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = String(new FormData(event.currentTarget).get('code'));
+    setWorking(true);
+    setError('');
+    const problem = await post('/api/second', { code });
+    setWorking(false);
+    if (problem) setError(problem);
+    else onDone();
+  }
+  return (
+    <main className="grid min-h-dvh place-items-center overflow-auto px-5 py-10" style={{ background: 'var(--page)', color: 'var(--fg-1)' }}>
+      <form className="grid w-full max-w-[360px] gap-4" onSubmit={(event) => void submit(event)}>
+        <SevawellMark size={40} />
+        <div>
+          <h1 className="text-[28px] font-medium leading-tight">{t('web.second.signIn')}</h1>
+          <p className="mt-2 text-[14px] leading-relaxed" style={{ color: 'var(--fg-2)' }}>{again ? t('web.signIn.againBody') : t('web.second.signInBody')}</p>
+        </div>
+        <Field label={t('web.second.code')} hint={t('web.second.spareHint')}>
+          <Input name="code" autoComplete="one-time-code" maxLength={20} className="text-[20px] tracking-[0.2em]" autoFocus required />
+        </Field>
+        {error && <p role="alert" className="text-[13.5px]" style={{ color: 'var(--danger)' }}>{error}</p>}
+        <Button type="submit" disabled={working}>{working ? t('web.working') : t('web.signIn.submit')}</Button>
+        <button type="button" className={`${link} justify-self-start`} onClick={onBack}>{t('web.second.back')}</button>
+      </form>
+    </main>
+  );
+}
+
 /** For a server that can't send email: an invite code, then a password. */
-function PasswordSignIn({ again, onDone }: SignInProps) {
+function PasswordSignIn({ again, onDone, onSecond }: FirstProps) {
   const [joining, setJoining] = React.useState(false);
   const [working, setWorking] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -116,8 +177,8 @@ function PasswordSignIn({ again, onDone }: SignInProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(joining ? { ...data, accepted: data.accepted === 'on' } : data),
       });
-      if (response.ok) return onDone();
-      const { detail } = (await response.json().catch(() => ({}))) as { detail?: unknown };
+      const { detail, second } = (await response.json().catch(() => ({}))) as { detail?: unknown; second?: boolean };
+      if (response.ok) return second ? onSecond() : onDone();
       setError(typeof detail === 'string' ? detail : t('web.unreachable.title'));
     } catch {
       setError(t('web.unreachable.title'));
@@ -143,7 +204,7 @@ function PasswordSignIn({ again, onDone }: SignInProps) {
             <Field label={t('web.join.code')} hint={t('web.join.codeHint')}><Input name="code" autoComplete="off" required /></Field>
             <label className="flex items-start gap-2.5 text-[13.5px] leading-snug">
               <input type="checkbox" name="accepted" required className="mt-0.5 size-4 shrink-0 accent-[hsl(var(--accent-primary))]" />
-              {t('web.join.accept')}
+              <span>{t('web.join.accept')} <Rules /></span>
             </label>
           </>
         )}

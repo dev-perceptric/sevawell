@@ -22,6 +22,9 @@ from typing import Iterator, Optional
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from web.server.signing import Locked, signed_reports, unchanged
+
+FILE = "sevawell.db"
 SESSION_SECONDS = 12 * 60 * 60
 IDLE_SECONDS = 60 * 60
 KINDS = ("note", "doc")
@@ -50,6 +53,8 @@ CREATE TABLE IF NOT EXISTS booking_pages (
 CREATE TABLE IF NOT EXISTS bookings (
   id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   starts REAL NOT NULL, ends REAL NOT NULL, changed REAL NOT NULL, pending INTEGER NOT NULL, body BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS second_steps (
+  user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, body BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name));
 CREATE INDEX IF NOT EXISTS access_by_user ON access (user, at);
 """
@@ -89,19 +94,24 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def key_bytes(key: str) -> bytes:
+    try:
+        raw = base64.b64decode(key, validate=True)
+    except ValueError:
+        raw = b""
+    if len(raw) != 32:
+        raise StoreError("SEVAWELL_DATA_KEY must be 32 bytes in base64. install.sh makes one.")
+    return raw
+
+
 class Store:
-    def __init__(self, folder: str, key: str, new_daily: int = 50) -> None:
+    def __init__(self, folder: str, key: str, new_daily: int = 50, name: str = FILE) -> None:
         self._new_daily = new_daily
-        try:
-            raw = base64.b64decode(key, validate=True)
-        except ValueError:
-            raw = b""
-        if len(raw) != 32:
-            raise StoreError("SEVAWELL_DATA_KEY must be 32 bytes in base64. install.sh makes one.")
+        raw = key_bytes(key)
         self._cipher = AESGCM(raw)
         self._tag_key = hmac.digest(raw, b"counts", "sha256")
         self._lock = threading.RLock()
-        path = Path(folder) / "sevawell.db"
+        path = Path(folder) / name
         try:
             self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
             path.chmod(0o600)
@@ -171,6 +181,53 @@ class Store:
         today = time.strftime("%Y-%m-%d", time.gmtime())
         for name in names:
             self._run("UPDATE counts SET n=n-1 WHERE day=? AND name=? AND n>0", (today, self.tag(name)))
+
+    # For the watch and the backups
+
+    def works(self) -> bool:
+        """Saves one value and reads it back. A full or broken disk says no."""
+        try:
+            with self._lock:
+                self._run("INSERT OR REPLACE INTO meta VALUES ('works', ?)", (self._seal("works", {"ok": True}),))
+                return self._open("works", self._run("SELECT value FROM meta WHERE name='works'")[0][0]) == {"ok": True}
+        except (sqlite3.Error, InvalidTag, IndexError):
+            return False
+
+    def nearly_full(self) -> bool:
+        try:
+            return self._size() > MAX_FILE * 0.8
+        except sqlite3.Error:
+            return True
+
+    def read_everything(self) -> dict:
+        """Opens every note once. InvalidTag means that one of them is damaged."""
+        notes = 0
+        for user, kind, record in self._run("SELECT user, kind, id FROM records"):
+            self.read_record(user, kind, record)
+            notes += kind == "note"
+        return {"accounts": self._run("SELECT count(*) FROM users")[0][0], "notes": notes}
+
+    def has_people(self) -> bool:
+        return bool(self._run("SELECT 1 FROM users LIMIT 1"))
+
+    # The second sign-in step
+
+    def second_step(self, user: str) -> Optional[dict]:
+        rows = self._run("SELECT body FROM second_steps WHERE user=?", (user,))
+        return self._open(f"{user}/second step", rows[0][0]) if rows else None
+
+    def set_second_step(self, user: str, body: Optional[dict]) -> None:
+        if body:
+            self._run("INSERT OR REPLACE INTO second_steps VALUES (?, ?)", (user, self._seal(f"{user}/second step", body)))
+        else:
+            self._run("DELETE FROM second_steps WHERE user=?", (user,))
+
+    def end_other_sessions(self, user: str, token: str) -> None:
+        self._run("DELETE FROM sessions WHERE user=? AND token<>?", (user, _token_hash(token)))
+
+    def recording_key(self, user: str) -> str:
+        """Locks the copy of a recording on somebody's own device, so only a signed-in page can open it."""
+        return base64.b64encode(hmac.digest(self._tag_key, f"recordings {user}".encode(), "sha256")).decode()
 
     # Accounts
 
@@ -350,10 +407,25 @@ class Store:
         rows = self._run("SELECT version, body FROM records WHERE user=? AND kind=? AND id=?", (user, kind, record))
         return {"id": record, "version": rows[0][0], "body": self._open(f"{user}/{kind}/{record}", rows[0][1])} if rows else None
 
-    def write_record(self, user: str, kind: str, record: str, version: int, body: dict) -> int:
+    def change_signed(self, user: str, record: str, edit) -> dict:
+        """Signing and addenda, the only changes that a signed note still takes. Returns the record."""
+        with self._lock:
+            found = self.read_record(user, "note", record)
+            if not found:
+                raise Locked("That note isn’t here any more.")
+            edit(found["body"])
+            found["version"] = self.write_record(user, "note", record, found["version"], found["body"], ours=True)
+            return found
+
+    def write_record(self, user: str, kind: str, record: str, version: int, body: dict, ours: bool = False) -> int:
         """Saves over `version` (0 for a new record) and returns the new version."""
         sealed, now = self._seal(f"{user}/{kind}/{record}", body), time.time()
         with self._lock:
+            if kind == "note" and not ours:
+                before = self.read_record(user, kind, record)
+                if before and before["version"] != version:
+                    raise Conflict
+                unchanged(before and before["body"], body)
             used = self._run("SELECT coalesce(sum(length(body)), 0) FROM records WHERE user=? AND NOT (kind=? AND id=?)",
                              (user, kind, record))[0][0]
             if used + len(sealed) > MAX_BYTES:
@@ -377,6 +449,9 @@ class Store:
 
     def delete_record(self, user: str, kind: str, record: str) -> bool:
         with self._lock:
+            found = self.read_record(user, kind, record) if kind == "note" else None
+            if found and signed_reports(found["body"]):
+                raise Locked("This note is signed, so it can’t be deleted.")
             gone = self._run("DELETE FROM records WHERE user=? AND kind=? AND id=? RETURNING id", (user, kind, record))
             self._run("PRAGMA wal_checkpoint(TRUNCATE)")
         return bool(gone)
@@ -386,9 +461,10 @@ def main(arguments: list[str]) -> int:
     """python -m web.server.store reset-password EMAIL, for somebody who forgot theirs.
     python -m web.server.store change-email OLD NEW, for somebody who can't get their codes.
     python -m web.server.store make-owner EMAIL, for somebody who should run Sevawell from their account page.
+    python -m web.server.store second-step-off EMAIL, for somebody who lost their phone and their spare codes.
     python -m web.server.store codes-off, to go back to passwords. Restart the server after it."""
-    if (arguments[:1], len(arguments)) not in ((["reset-password"], 2), (["make-owner"], 2), (["change-email"], 3), (["codes-off"], 1)):
-        print("Usage: python -m web.server.store reset-password EMAIL | make-owner EMAIL | change-email OLD NEW | codes-off")
+    if (arguments[:1], len(arguments)) not in ((["reset-password"], 2), (["make-owner"], 2), (["second-step-off"], 2), (["change-email"], 3), (["codes-off"], 1)):
+        print("Usage: python -m web.server.store reset-password EMAIL | make-owner EMAIL | second-step-off EMAIL | change-email OLD NEW | codes-off")
         return 2
     store = Store(os.environ.get("SEVAWELL_DATA_DIR", ""), os.environ.get("SEVAWELL_DATA_KEY", ""))
     if arguments[0] == "codes-off":
@@ -402,6 +478,12 @@ def main(arguments: list[str]) -> int:
     if arguments[0] == "make-owner":
         store._run("INSERT OR REPLACE INTO meta VALUES ('owner', ?)", rows[0])
         print("Done. They can connect Claritia on their account page.")
+        return 0
+    if arguments[0] == "second-step-off":
+        store.set_second_step(rows[0][0], None)
+        store._run("DELETE FROM sessions WHERE user=?", (rows[0][0],))
+        store.note_access(rows[0][0], "second step turned off on the server")
+        print("Done. They can sign in without the second step, and should turn it on again.")
         return 0
     if arguments[0] == "change-email":
         if store.has_account(arguments[2]):

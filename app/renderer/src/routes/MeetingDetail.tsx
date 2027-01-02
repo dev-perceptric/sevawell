@@ -14,6 +14,7 @@ import {
   Download,
   FileDown,
   FileText,
+  ListChecks,
   Mail,
   PackageOpen,
   Folder as FolderIcon,
@@ -32,6 +33,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { MeetingsShell } from '@/components/MeetingsShell';
 import { SpeakerReviewPanel } from '@/components/SpeakerReviewPanel';
+import { WebNoteCheck } from '@/components/WebNoteCheck';
+import { signatureMarkdown, WebSignature } from '@/components/WebSignature';
 import { WebFollowUp } from '@/components/WebFollowUp';
 import { WebSpeakerNames } from '@/components/WebSpeakerNames';
 import { webAccount } from '@/lib/web';
@@ -922,6 +925,7 @@ function DetailContent({
             <>
               <ReportProperties properties={reportParts.properties} />
               <NoteMarkdown>{reportParts.body}</NoteMarkdown>
+              {activeReport.signed && <NoteMarkdown>{signatureMarkdown(activeReport)}</NoteMarkdown>}
             </>,
           ),
         }
@@ -1010,7 +1014,7 @@ function DetailContent({
   // The active report, reasoning stripped, in the shape the note builders take.
   // Same selection as copyNotes: whichever note is on screen is what leaves.
   const reportForExport = activeReport
-    ? { content: stripReasoning(activeReport.content) }
+    ? { content: `${stripReasoning(activeReport.content)}${signatureMarkdown(activeReport)}` }
     : null;
 
   // Notes exports are off while a summary/report stream is on screen, for the
@@ -1213,6 +1217,7 @@ function DetailContent({
     myNotesUnsaved.current = unsaved;
   }, []);
   const [followUpOpen, setFollowUpOpen] = React.useState(false);
+  const [checkOpen, setCheckOpen] = React.useState(false);
   const [sendingTo, setSendingTo] = React.useState<string | null>(null);
   const [sentTo, setSentTo] = React.useState<{ key: string; outcome: 'sent' | 'review' } | null>(null);
   const sendToApp = async (
@@ -1667,6 +1672,21 @@ function DetailContent({
                     <Mail className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
                     {t('web.followUp.action')}
                   </button>
+                  {activeReport && (
+                    <button
+                      type="button"
+                      className={MENU_ENTRY_CLASS}
+                      style={{ color: 'var(--fg-1)' }}
+                      onClick={() => {
+                        setShareOpen(false);
+                        setCheckOpen(true);
+                      }}
+                      disabled={notesExportBlocked}
+                    >
+                      <ListChecks className="size-[13px] shrink-0" style={{ color: 'var(--fg-2)' }} />
+                      {t('web.check.action')}
+                    </button>
+                  )}
                   </>
                 )}
                 {/* Send to: everywhere the note can go from here. The native
@@ -2222,7 +2242,7 @@ function DetailContent({
             <StreamingView text={streamText} phase={streamPhase} chunkProgress={chunkProgress} />
           ) : activeReport ? (
             <div className="flex flex-col gap-9">
-              {editLock === null ? (
+              {editLock === null && !activeReport.signed ? (
                 <InlineReport
                   key={activeReport.id}
                   summaryFile={summaryFile}
@@ -2242,6 +2262,7 @@ function DetailContent({
                   <NoteMarkdown>{reportParts.body}</NoteMarkdown>
                 </section>
               )}
+              <WebSignature key={`sign-${activeReport.id}`} summaryFile={summaryFile} report={activeReport} waiting={editLock !== null || noteUnsaved} />
               <SuggestedActions summaryFile={routeSummaryFile} hasNote={false} sharedOnly />
             </div>
           ) : (
@@ -2451,6 +2472,7 @@ function DetailContent({
       )}
 
       <WebFollowUp summaryFile={followUpOpen ? summaryFile : null} onClose={() => setFollowUpOpen(false)} />
+      <WebNoteCheck summaryFile={checkOpen && activeReport ? summaryFile : null} report={activeReport?.id ?? ''} onClose={() => setCheckOpen(false)} />
 
       <Dialog open={unshareOpen} onOpenChange={setUnshareOpen}>
         <DialogContent className="max-w-sm">

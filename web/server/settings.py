@@ -41,6 +41,15 @@ class Settings:
     # Where accounts and notes are saved, and the key they are encrypted with.
     data_dir: str = ""
     data_key: str = ""
+    # Any storage that speaks S3. Copies go there once a day, encrypted (backup.py).
+    backup_bucket: str = ""
+    backup_endpoint: str = ""
+    backup_region: str = "auto"
+    backup_id: str = ""
+    backup_secret: str = ""
+    backup_days: int = 30
+    # Gets a short message when something is wrong, for example a Slack or Discord webhook (watch.py).
+    alert_url: str = ""
     version: str = ""
     max_audio_bytes: int = 200 * 1024 * 1024
     poll_seconds: float = 3.0
@@ -82,6 +91,13 @@ def from_env() -> Settings:
         site_domain=get("SEVAWELL_SITE_DOMAIN").lower(),
         data_dir=get("SEVAWELL_DATA_DIR"),
         data_key=get("SEVAWELL_DATA_KEY"),
+        backup_bucket=get("SEVAWELL_BACKUP_BUCKET"),
+        backup_endpoint=get("SEVAWELL_BACKUP_ENDPOINT").rstrip("/"),
+        backup_region=get("SEVAWELL_BACKUP_REGION", Settings.backup_region),
+        backup_id=get("SEVAWELL_BACKUP_ID"),
+        backup_secret=get("SEVAWELL_BACKUP_SECRET"),
+        backup_days=max(1, int(get("SEVAWELL_BACKUP_DAYS", str(Settings.backup_days)))),
+        alert_url=get("SEVAWELL_ALERT_URL"),
         claritia_key=get("CLARITIA_API_KEY"),
         claritia_url=get("CLARITIA_BASE_URL", Settings.claritia_url).rstrip("/"),
         zernio_url=get("ZERNIO_BASE_URL", Settings.zernio_url).rstrip("/"),

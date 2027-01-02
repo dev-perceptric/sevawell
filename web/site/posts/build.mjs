@@ -33,14 +33,14 @@ const shot = ({ src, width, height, alt, url, caption }) => `<figure class="shot
 /** The parts a post is made of. A string is Markdown; anything else names one of these. */
 const parts = {
   /** The answer first: each tool in one line, with a link down to it. */
-  quick: ({ tools }) => `<ol class="quick">${tools.map((tool) => `<li><a href="#${tool.id}">${mark(tool)}<span><b>${esc(tool.name)}</b><small>${line(tool.short)}</small></span></a></li>`).join('')}</ol>`,
+  quick: ({ tools }) => `<ol class="quick">${tools.map((tool) => `<li><a href="#${tool.id}">${mark(tool)}<span>${esc(tool.name)} ${line(tool.short)}<small>${line(tool.price)}</small></span></a></li>`).join('')}</ol>`,
   tool: (tool) => `<section class="tool" id="${tool.id}">
 <h3><span class="n">${tool.n}</span>${mark(tool)}${esc(tool.name)}</h3>
-<dl class="facts"><div><dt>Best for</dt><dd>${line(tool.best)}</dd></div><div><dt>Price</dt><dd>${line(tool.price)}</dd></div><div><dt>What we like</dt><dd>${line(tool.like)}</dd></div></dl>
+<dl class="facts"><div><dt>Best for</dt><dd>${line(tool.best)}</dd></div><div><dt>Pricing</dt><dd>${line(tool.price)}</dd></div><div><dt>What we like</dt><dd>${line(tool.like)}</dd></div></dl>
 ${tool.shot ? shot(tool.shot) : ''}
 ${md(tool.body)}
 ${(tool.more ?? []).map(render).join('\n')}
-<div class="both"><div><h4>Where ${esc(tool.name)} shines</h4>${list(tool.good, 'pros')}</div><div><h4>What could be better</h4>${list(tool.less, 'cons')}</div></div>
+<div class="both"><div><h4>${esc(tool.name)} pros</h4>${list(tool.good, 'pros')}</div><div><h4>${esc(tool.name)} cons</h4>${list(tool.less, 'cons')}</div></div>
 <h4>${esc(tool.name)} pricing</h4>
 ${list(tool.prices, 'prices')}
 ${tool.verdict ? md(tool.verdict) : ''}
@@ -101,7 +101,7 @@ const cover = (post, eager) => `<img src="/blog-pics/covers/${post.slug}.webp" w
 const tags = (post) => `<span class="chip">${esc(post.tag)}</span>`;
 const card = (post) => `<li data-topic="${post.topic}" data-words="${esc(`${post.title} ${post.description}`.toLowerCase())}"><a href="${where(post)}">${cover(post)}<small>${day(post.date, 'short')} · ${post.minutes} min read</small><h3>${esc(post.title)}</h3><p>${esc(post.description)}</p>${tags(post)}</a></li>`;
 
-const offer = `<section class="offer" aria-labelledby="offer"><div><h2 id="offer">See a finished note in about a minute.</h2><p>The demo has a small sample clinic inside. Open Maya’s speech session or Daniel’s blood pressure review, and check the note against what was said. There’s no account to make, and your microphone stays off.</p><a class="btn" href="/demo/">Open the demo${ARROW}</a></div><div class="figure" data-figure="clipboard" aria-hidden="true"></div></section>`;
+const offer = `<section class="offer" aria-labelledby="offer"><div><h2 id="offer">Try Sevawell with a sample clinic.</h2><p>The demo includes made-up visits with finished notes and transcripts. Open one to compare the note with what was said. You don’t need an account, and your microphone stays off.</p><a class="btn" href="/demo/">Open the demo${ARROW}</a></div><div class="figure" data-figure="clipboard" aria-hidden="true"></div></section>`;
 
 function article(post) {
   const tools = post.body.filter((part) => part.kind === 'tool');
@@ -153,18 +153,18 @@ function index() {
   const topics = Object.entries(TOPICS).filter(([topic]) => posts.some((post) => post.topic === topic));
   return page({
     title: 'The Sevawell blog: notes and scheduling for clinicians', at: 'index', type: 'website', path: '/blog/', image: `/blog-pics/covers/${latest.slug}.webp`,
-    description: 'Honest guides to AI note takers, clinical notes and patient scheduling, with prices checked on each company’s own site.',
+    description: 'Comparisons of AI note takers, AI scribes and patient scheduling software for clinicians, with pricing, pros and cons.',
     body: `<main class="frame">
 <section class="opening index">
-  <div><span class="chip">Blog</span><h1>Less paperwork. <br>More patient.</h1></div>
-  <div><div class="figure" data-figure="folder" aria-hidden="true"></div><p>Honest guides to clinical notes and scheduling, written for the person who still has six charts open at seven.</p></div>
+  <div><span class="chip">Blog</span><h1>Guides to clinical notes and scheduling</h1></div>
+  <div><div class="figure" data-figure="folder" aria-hidden="true"></div><p>Comparisons of AI note takers, AI scribes and patient scheduling software for clinicians, with pricing, pros and cons.</p></div>
 </section>
 <section class="browse" aria-label="Guides">
   <div class="tools"><p role="status" data-count>${posts.length} guides</p><label><span class="sr-only">Search guides</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" placeholder="Search guides"></label></div>
   <div class="filters" role="group" aria-label="Topics"><button type="button" aria-pressed="true" data-topic="">All</button>${topics.map(([topic, name]) => `<button type="button" aria-pressed="false" data-topic="${topic}">${esc(name)}</button>`).join('')}</div>
   <a class="latest" href="${where(latest)}" data-topic="${latest.topic}" data-words="${esc(`${latest.title} ${latest.description}`.toLowerCase())}">${cover(latest, true)}<span><small><span class="chip new">Latest</span>${day(latest.date, 'short')} · ${latest.minutes} min read</small><strong>${esc(latest.title)}</strong><em>${esc(latest.description)}</em>${tags(latest)}</span></a>
   <ul class="cards">${rest.map(card).join('')}</ul>
-  <p class="none" hidden>Nothing matches that yet. Try a shorter word, such as “notes”.</p>
+  <p class="none" hidden>No guides match your search.</p>
 </section>
 ${offer}
 </main>`,

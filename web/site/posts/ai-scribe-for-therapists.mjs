@@ -2,155 +2,181 @@ import { sevawell, vendor } from './vendors.mjs';
 
 const tools = [
   vendor('upheal', {
-    short: 'Our first stop for a solo therapist',
-    best: 'Solo therapists, especially if some of your work is couples or families',
-    price: '$39 a month for unlimited recorded sessions. Free for typed notes',
-    like: 'Couples and families are in the main plan, not two tiers up',
+    short: 'is an AI note taker for therapists, best for solo practices.',
+    best: 'Solo therapists, including those who see couples and families',
+    price: 'Free for typed notes, then $39 a month for unlimited recorded sessions',
+    like: 'Couples and family sessions are included in the $39 plan',
     body: `
-Upheal has clearly met a therapist. Its $39 plan covers individuals, couples and families, lets the note follow the way you work, and has video calls built in, so the note and the session live in the same place. It’s a flat fee, so a week with 30 clients costs the same as the week you took off.
+Upheal is an AI note taker for mental health professionals. It records a session and drafts a progress note, and it includes video calls and treatment plans.
 
-The detail we like most is a small one. Recordings are deleted by default. Plenty of companies will delete them if you find the setting. Here, you’d have to go out of your way to keep them.
+Some therapy tools charge more for couples and family work. Upheal includes individual, couples and family sessions in its $39 plan. The price is the same for any number of sessions, which makes costs predictable for a full caseload.
 
-The catch is the free plan, which doesn’t record. You can type, dictate or upload, and it’ll turn that into a note for an individual client. It’s a fair way to see if you like the writing. It won’t show you the thing you’re thinking of paying for, so use the trial for that.`,
-    good: ['Couples and families on the standard paid plan', 'Recordings are deleted by default', 'Video calls with the note written for you', 'Treatment plans that link goals to each note', 'It says your sessions never train its AI without your and your client’s permission'],
-    less: ['The free plan leaves recording out', 'Heavy use of the AI Assistant doubles the bill, at another $39 a month'],
-    prices: ['**Free:** typed, dictated and uploaded notes, individual therapy only', '**AI Notes:** $39 a month, unlimited', '**AI Assistant Pro:** add $39 a month', '**Groups:** ask for a quote. There’s a 30-day money-back guarantee'],
+Recordings are deleted by default. Upheal also states that sessions are not used to train its AI without permission from you and your client.
+
+The free plan has an important limit. It does not record sessions. It creates notes for individual therapy from text, dictation or uploads. To evaluate recording, use the trial of the paid plan.`,
+    good: ['Couples and family sessions on the standard paid plan', 'Recordings are deleted by default', 'Built-in video calls with notes', 'Treatment plans that link goals to notes', 'Sessions are not used for AI training without permission'],
+    less: ['The free plan does not include recording', 'AI Assistant Pro costs an additional $39 a month'],
+    prices: ['**Free:** typed, dictated and uploaded notes for individual therapy', '**AI Notes:** $39 a month, unlimited', '**AI Assistant Pro:** an additional $39 a month', '**Groups:** custom pricing. There is a 30-day money-back guarantee'],
   }),
   vendor('mentalyc', {
-    short: 'For therapists who answer to insurance',
-    best: 'Insurance-based practices that need goals and medical necessity in every note',
-    price: 'From $14.99 a month for 40 notes, billed yearly',
-    like: 'Goals from the treatment plan turn up in the progress note, where reviewers look for them',
+    short: 'is an AI note taker for therapists, best for insurance-based practices.',
+    best: 'Therapists who bill insurance and need to document goals and medical necessity',
+    price: 'Starts at $14.99 a month for 40 notes, billed yearly',
+    like: 'Progress notes follow the goals in the treatment plan',
     body: `
-If you’ve ever had a claim sent back because the note didn’t tie the session to a goal, you’ll get along with Mentalyc. Medical necessity goes in every note. From the Basic plan up, progress notes follow the goals in the treatment plan. It’s the least romantic feature in this guide, and it may be the one that pays your rent.
+Mentalyc is an AI note taker for therapists that drafts progress notes and treatment plans. It is a strong option for practices that bill insurance.
 
-Count your sessions before you choose. Mini’s 40 notes come to about nine a week. Basic’s 100 is about 23. A full caseload of 30 or more a week needs Pro, with 160. And look at who you see, because children, couples and families only start on Pro, and groups start on Super.
+Insurers can question a claim when the note does not connect the session to a treatment goal. Mentalyc includes medical necessity in every note. From the Basic plan up, progress notes also follow the goals in the treatment plan.
 
-It also has something called Alliance Genie, which scores the working relationship after each session. Some therapists will love that. Some will feel their eye twitch. You know which one you are.`,
-    good: ['Medical necessity in every note, on every plan', 'Notes that follow treatment plan goals, from Basic up', 'Notes for EMDR, play therapy and psychiatry on Pro', 'The agreement (BAA) is created when you sign up', 'The recording is deleted once the note is ready'],
-    less: ['Monthly limits on every plan, so a busy month can push you up a tier', 'Couples and families cost $59.99 a month here, and $39 at Upheal'],
-    prices: ['**Mini:** $14.99 a month, 40 notes', '**Basic:** $29.99 a month, 100 notes and treatment plans', '**Pro:** $59.99 a month, 160 notes, with couples, families and billing codes', '**Super:** $99.99 a month, 330 notes and group therapy', 'All billed yearly. The 14-day trial needs no card'],
+Every plan has a monthly note limit. Mini includes 40 notes, which is about nine a week. Basic includes 100, or about 23 a week. A therapist with 30 or more sessions a week needs Pro, which includes 160.
+
+Client type also affects the price. Notes for children, couples and families start on Pro, and group therapy starts on Super. Mentalyc also has a feature called Alliance Genie, which scores the therapeutic relationship after each session.`,
+    good: ['Medical necessity in every note, on every plan', 'Notes linked to treatment plan goals from Basic up', 'EMDR, play therapy and psychiatry notes on Pro', 'The BAA is created when you sign up', 'Recordings are deleted once the note is ready'],
+    less: ['Every plan has a monthly note limit', 'Couples and family notes require the $59.99 plan. Upheal includes them for $39'],
+    prices: ['**Mini:** $14.99 a month for 40 notes', '**Basic:** $29.99 a month for 100 notes and treatment plans', '**Pro:** $59.99 a month for 160 notes, with couples, families and billing codes', '**Super:** $99.99 a month for 330 notes and group therapy', 'All prices are billed yearly. There is a 14-day trial with no card required'],
   }),
   vendor('blueprint', {
-    short: 'For help before and between sessions',
-    best: 'Therapists who want session prep and letters as well as notes',
-    price: '$69 a month beside your records system, or $129 with one included',
-    like: 'It writes the letters you’ve been avoiding',
+    short: 'is an AI assistant for therapists, best for session preparation and letters.',
+    best: 'Therapists who need letters and session preparation as well as notes',
+    price: '$69 a month with your own records system, or $129 with one included',
+    like: 'It drafts school, court and accommodation letters',
     body: `
-There’s the progress note, and then there’s everything else. The school letter. The accommodation letter. The court letter, which you’ve moved to tomorrow’s list four times. Blueprint drafts those, along with after-visit summaries and discharge summaries, and it prepares you for the next session with a recap of the last one.
+Blueprint is an AI assistant for therapists that drafts progress notes, letters and summaries. It is sold as an add-on to your current records system or as a full records system.
 
-It comes in two sizes. For $69 a month it works beside the records system you already have. For $129 it *is* the records system, with bookings, reminders, video calls and insurance billing. If you’re paying for software you quietly resent, price up the bigger one.
+Therapists write many documents besides progress notes. Blueprint drafts school, court, accommodation and medical necessity letters, along with after-visit and discharge summaries. It also prepares a recap of the last session before the next one.
 
-For notes alone, $69 is a lot next to Upheal’s $39. Pay for Blueprint because you want the prep and the letters.`,
-    good: ['Drafts school, court, accommodation and medical necessity letters', 'Session prep from what happened last time', 'Two ways to buy it, with or without records', 'Recordings are permanently deleted after transcription'],
-    less: ['Costs more than most if notes are all you need', 'The cheaper plan means copying notes into your own system'],
-    prices: ['**Beside your records system:** $69 a month per person, with five free sessions to start', '**All-in-one:** $129 a month per person, with a 30-day trial', '**Enterprise:** custom'],
+The $69 plan works beside the records system you already have. The $129 plan includes records, booking, reminders, video calls and insurance billing.
+
+Blueprint is expensive if you only need progress notes. Upheal costs $39 a month for that. Blueprint makes more sense if you will use the letters and session preparation.`,
+    good: ['Drafts school, court, accommodation and medical necessity letters', 'Session preparation based on the previous session', 'Available with or without a records system', 'Recordings are permanently deleted after transcription'],
+    less: ['More expensive than Upheal if you only need notes', 'The $69 plan requires copying notes into your records system'],
+    prices: ['**With your own records system:** $69 a month per person, with five free sessions', '**All-in-one:** $129 a month per person, with a 30-day trial', '**Enterprise:** custom pricing'],
   }),
   vendor('simplepractice', {
-    short: 'For therapists already on SimplePractice',
-    best: 'Anyone whose bookings, billing and notes already live there',
-    price: '$35 a month, on top of a plan from $49',
-    like: 'There’s no second login, and nothing to paste',
+    short: 'is a practice management platform with an AI note taker, best for therapists already using it.',
+    best: 'Therapists who already use SimplePractice for booking, billing and records',
+    price: '$35 a month, plus a SimplePractice plan from $49 a month',
+    like: 'Notes are created in the same system as the client record',
     body: `
-SimplePractice says more than 275,000 practitioners use it, so there’s a decent chance you’re reading this with it open in another tab. In that case, try its Note Taker first. It writes a progress note from a recorded session or from dictation, for video and in-person work, and it’s free for 30 days.
+SimplePractice is a practice management platform for health and wellness professionals. It covers records, billing, booking and video calls. SimplePractice says more than 275,000 practitioners use it.
 
-The add-ons need a careful look. Note Taker is $35. Care Aide is $59, and it includes Note Taker along with a treatment planner and client summaries. So on the Starter plan you’d pay $84 a month with notes, or $108 with the lot.
+Its Note Taker add-on writes a progress note from a recorded session or from dictation. It works for video and in-person sessions. Because it is part of SimplePractice, you do not need a second login or copy and paste.
 
-If you aren’t on SimplePractice already, a note taker is a strange reason to move your whole practice. Bring it up when you’re next fed up with your records system.`,
-    good: ['The note is where the chart is', 'Thirty days free before you pay for the add-on', 'Works from a recording or from dictation'],
-    less: ['You need a SimplePractice plan first, so the real starting price is $84 a month', 'Two overlapping add-ons make it easy to buy the wrong one'],
-    prices: ['**Note Taker:** $35 a month', '**Care Aide:** $59 a month for the account owner, and it includes Note Taker', '**SimplePractice plans:** $49, $79 or $99 a month. New accounts had 50% off for three months when we looked'],
+There are two AI add-ons, and they overlap. Note Taker costs $35 a month. Care Aide costs $59 a month and includes Note Taker, a treatment planner and client summaries. With the $49 Starter plan, the total is $84 with Note Taker or $108 with Care Aide.
+
+If you do not use SimplePractice, a dedicated note taker will cost less and is easier to set up.`,
+    good: ['Notes are stored with the client record', '30-day free trial of the add-on', 'Works from a recording or from dictation'],
+    less: ['Requires a SimplePractice plan, so the lowest total price is $84 a month', 'The two AI add-ons overlap, which makes the pricing harder to understand'],
+    prices: ['**Note Taker:** $35 a month', '**Care Aide:** $59 a month for the account owner, including Note Taker', '**SimplePractice plans:** $49, $79 or $99 a month. New accounts had 50% off for three months on January 2, 2027'],
   }),
   vendor('twofold', {
-    short: 'One price, with a very clear privacy page',
-    best: 'Therapists and prescribers who want unlimited notes and no add-ons',
-    price: '$49 a month billed yearly, or $69 monthly',
-    like: 'You can have transcripts deleted the moment the note is written',
+    short: 'is an AI medical scribe, best for unlimited notes and control over transcripts.',
+    best: 'Therapists and prescribers who want unlimited notes in one plan',
+    price: '$49 a month billed yearly, or $69 month to month',
+    like: 'Transcripts can be deleted as soon as the note is written',
     body: `
-Some therapists are fine with an AI draft and not at all fine with a word-for-word transcript of a session sitting on a server. Fair enough. Twofold can delete each transcript as soon as its note is made, or after 30 days. You ask, and its team turns it on. It also says recordings aren’t saved to its storage in the first place.
+Twofold is an AI medical scribe for clinicians, including therapists. It drafts progress notes, treatment plans and billing codes, and all of these are included in one plan.
 
-Everything comes in the one plan, including treatment plans and billing codes, which makes it a good match if you prescribe as well as talk.
+A full transcript of a therapy session is sensitive, and some therapists do not want it stored. Twofold can delete each transcript as soon as the note is written, or after 30 days. You ask its team to turn this on. Twofold also states that recordings are not saved to its storage.
 
-It’s made for medical clinicians too, so it doesn’t go as deep into therapy as Upheal or Mentalyc. Try it on a session where nothing much “happened”, and see whether it understands that something did.`,
-    good: ['Automatic deletion of transcripts, if you want it', 'Unlimited notes, treatment plans and codes in one plan', 'The BAA is included'],
-    less: ['Therapy is one of many fields it serves', 'You paste notes into your records yourself'],
-    prices: ['**Monthly:** $19 for the first month, then $69', '**Yearly:** $588, or $49 a month', '**Groups:** custom. The seven-day trial needs no card'],
+Twofold serves many medical specialties, so it is less focused on therapy than Upheal or Mentalyc. Test it with a typical talk therapy session before you subscribe.`,
+    good: ['Optional automatic deletion of transcripts', 'Unlimited notes, treatment plans and codes in one plan', 'BAA included'],
+    less: ['Less specialized in therapy than Upheal or Mentalyc', 'Notes must be copied into your records system by hand'],
+    prices: ['**Monthly:** $19 for the first month, then $69 a month', '**Yearly:** $588 a year, which is $49 a month', '**Groups:** custom pricing. There is a seven-day trial with no card required'],
   }),
   vendor('carepatron', {
-    short: 'For a brand-new practice with no money',
-    best: 'Your first few clients, when every subscription hurts',
-    price: 'Free up to 100 appointments, then $31 a month billed yearly',
-    like: 'Bookings, video calls and an AI scribe on the free plan',
+    short: 'is a practice management platform with an AI scribe, best for new practices.',
+    best: 'New practices with few clients and a small budget',
+    price: 'Free for up to 100 appointments, then $31 a month billed yearly',
+    like: 'The free plan includes booking, video calls and an AI scribe',
     body: `
-Opening a practice is mostly a matter of watching small monthly charges pile up. Carepatron’s free plan is a kindness in that first year. It has online booking, video calls, records and an AI scribe, for up to 100 appointments.
+Carepatron is a practice management platform for health professionals. It includes online booking, video calls, client records, payments and an AI scribe.
 
-Once you need text reminders, two-way calendar sync or group notes, you’ll be on Plus. It’s $31 a month billed yearly, and was half that for the first year when we looked.
+A new practice often has to pay for several subscriptions before it has regular income. Carepatron’s free plan covers the basic tools for up to 100 appointments.
 
-It’s a do-everything product, which means the scribe is one feature among dozens. If notes are your whole problem, a specialist will serve you better.`,
-    good: ['A free plan you can open a practice with', 'Covers HIPAA on every plan, by its own account', 'Booking, video and notes under one roof'],
-    less: ['Text and email reminders need a paid plan, and no-shows hurt most when you’re new', 'The scribe is one small part of a very large product'],
-    prices: ['**Free:** 100 appointments and 1 GB of storage', '**Plus:** $31 a month billed yearly, or $15.50 in the first year with a promotion', '**Advanced:** $39 a month billed yearly, or $19.50 in the first year'],
+You will need the Plus plan for text reminders, two-way calendar sync and group notes. Plus costs $31 a month billed yearly.
+
+The AI scribe is one part of a large product. If you only need help with notes, a dedicated tool such as Upheal or Mentalyc is a better fit.`,
+    good: ['Free plan with booking, video calls and a scribe', 'States that it covers HIPAA on every plan', 'Booking, records and notes in one product'],
+    less: ['Reminders require a paid plan', 'The scribe is less specialized than dedicated therapy tools'],
+    prices: ['**Free:** 100 appointments and 1 GB of storage', '**Plus:** $31 a month billed yearly, or $15.50 in the first year with a promotion', '**Advanced:** $39 a month billed yearly, or $19.50 in the first year with a promotion'],
   }),
   vendor('freed', {
-    short: 'For psychiatrists and other prescribers',
-    best: 'Medication visits, where codes and orders matter as much as the story',
-    price: '$79 a month for unlimited notes',
-    like: 'It learns your format from your own edits',
+    short: 'is an AI medical scribe, best for psychiatrists and other prescribers.',
+    best: 'Psychiatrists and prescribers who do medication visits',
+    price: 'Starts at $39 a month for 40 notes, or $79 for unlimited notes',
+    like: 'It learns your note format from your edits',
     body: `
-Freed comes from medicine, and it shows, in a good way for some of you. If your day is 20-minute medication reviews, you need the dose, the side effects, the plan and the code, in the order you always write them. Freed picks up that order from your edits.
+Freed is an AI medical scribe that records a visit and writes the note in your preferred format. It is built for medical visits, which makes it a better fit for prescribers than for talk therapists.
 
-Diagnosis codes and the one-click push into a browser-based records system are both on Premier, at $119 a month or $104 billed yearly.
+Medication visits are short and need consistent details, such as the dose, side effects, plan and code. Freed learns the order and style you use from your edits.
 
-If you do 50-minute talking therapy, choose something further up this list. You’d be paying for medical features you’ll never open.`,
-    good: ['Learns your format as you correct it', 'Codes, letters and records-system push on Premier', 'Free for residents and students'],
-    less: ['Therapy isn’t its home ground', 'The features prescribers want most are on the most expensive plan'],
-    prices: ['**Starter:** $39 a month, 40 notes', '**Core:** $79 a month, unlimited', '**Premier:** $119 a month, or $104 billed yearly'],
+Diagnosis codes and one-click transfer to a browser-based records system are only on the Premier plan, which costs $119 a month or $104 billed yearly.
+
+If you mainly provide talk therapy, Upheal or Mentalyc is a better choice.`,
+    good: ['Learns your format from your edits', 'Codes, letters and records-system push on Premier', 'Core is free for residents and students'],
+    less: ['Not designed specifically for talk therapy', 'The features most useful to prescribers are on the most expensive plan'],
+    prices: ['**Starter:** $39 a month for 40 notes', '**Core:** $79 a month for unlimited notes', '**Premier:** $119 a month, or $104 a month billed yearly'],
   }),
   sevawell({
-    short: 'Ours. Keeps your client’s own words, and doesn’t guess how they looked',
-    best: 'Therapists who get uneasy when software describes a client’s mood',
-    price: 'The demo is free. There’s no price for clinical use yet',
-    like: 'We made it, so we’ll stick to showing you what it does',
+    short: 'is an AI note taker and scheduling tool for clinicians, made by us. It is not ready for real clients yet.',
+    best: 'Therapists who want notes that do not describe mood or behavior unless it was stated',
+    price: 'Free demo. No price has been set for clinical use',
+    like: 'It keeps the client’s own words as quotes',
     body: `
-Sevawell is ours. It’s last because **it isn’t ready for real clients yet**. It still needs an outside security check, signed health-privacy agreements and a review of its templates by practicing clinicians. If you want something for Monday’s sessions, pick from the seven above.
+Sevawell is an AI note taker and scheduling tool for clinicians. It records a session, creates a transcript and drafts a progress note for you to review. For therapists, it is designed for individual practice.
 
-It’s here because we think therapy notes go wrong in particular ways, and we built it around those. To show you, we’ll use Priya, who is made up. She’s on session four, and she’s [in the demo](/demo/) if you’d like to follow along.`,
+Sevawell is our product. It is in early access and **it is not ready for real clients yet**. It still needs an outside security check, signed health-privacy agreements and a review of its templates by practicing clinicians. If you need a tool now, choose one of the seven above.
+
+The sections below list common problems with therapy notes and what Sevawell does about each one. The examples use Priya, a made-up client in [the demo](/demo/).`,
     more: [
       { kind: 'pains', items: [
-        { pain: 'The note says “client appeared anxious”. You never said that.',
-          text: `A microphone can’t see a face. So Sevawell is told not to describe mood, behavior or movement unless someone in the room said it out loud. If you noticed Priya was tearful, say so or type it in your own notes, and it’ll go in. If you didn’t, it won’t turn up on its own.
+        { pain: 'AI notes can describe a mood nobody mentioned',
+          text: `**The problem:** An AI scribe can write “client appeared anxious” even though it only has the audio. An incorrect observation can stay in a client’s record.
 
-It holds back on risk, impressions and diagnosis in the same way. When nobody mentioned something the template asks for, the heading stays there and says “Not documented”.` },
-        { pain: 'She said it perfectly, and the note turned it into mush.',
-          text: `Priya tried a thought record three times that week. She said it “did slow things down”. A lot of software would file that as “client reports benefit from CBT techniques”, and the person vanishes.
+**What Sevawell does:** It is instructed not to describe mood, behavior or movement unless someone said it or you typed it in your own notes. The same rule applies to risk, impressions and diagnosis. If the template asks for something that was not mentioned, the heading stays and says “Not documented”.` },
+        { pain: 'Summaries can lose the client’s own words',
+          text: `**The problem:** A general summary such as “client reports benefit from CBT techniques” removes details that are useful in the next session.
 
-Her Sevawell note reads: “Used the thought record three times and said it ‘did slow things down’.” It also has the detail you’d want next week. She’s sleeping about six hours, up from four and a half. The worry is still worst on Sundays. The plan is to keep the 6:30 wake time and put one enjoyable thing into Sunday evening.`,
+**What Sevawell does:** It keeps important statements as quotes. Priya’s note says: “Used the thought record three times and said it ‘did slow things down’.”
+
+It also records the specific details she gave. She is sleeping about six hours, up from four and a half. Her worry is still worst on Sundays. The plan is to keep the 6:30 wake time and add one enjoyable activity on Sunday evening.`,
           image: { src: '/app-shots/mental-note.webp', width: 1200, height: 1080, alt: 'Priya’s progress note in Sevawell, which says she used the thought record three times and said it “did slow things down”.' } },
-        { pain: 'You want to jot something down without breaking the moment.',
-          text: `There’s a space for your own notes at the top, with the live transcript below it. Type three words while she’s talking, and they feed into the draft along with the conversation. “Sunday = mum calls” is plenty.
+        { pain: 'Taking notes during a session is distracting',
+          text: `**The problem:** Writing full sentences during a session takes attention away from the client.
 
-If you work by video, you can record the tab your call is in together with your microphone. That part works in Chrome and Edge.`,
+**What Sevawell does:** It has a space for short typed notes above the live transcript. Sevawell uses both your notes and the conversation to write the draft, so a few words are enough.
+
+For video sessions, you can record the browser tab that your call is in together with your microphone. This works in Chrome and Edge.`,
           image: { src: '/app-shots/own-notes.webp', width: 1200, height: 1400, alt: 'A clinician’s own typed notes in Sevawell, above the transcript of the session.' } },
-        { pain: 'It’s session 12, and you’re trying to remember session 4.',
-          text: `You can ask across every session you’ve saved. “When did her sleep start to improve?” brings back an answer with Priya’s own sentences quoted beneath it. Those quotes are copied out of the transcripts by code, so the AI has no chance to improve them. Where two sessions disagree, you see both with their dates.` },
-        { pain: 'You’d like to send a follow-up, but email isn’t private.',
-          text: `Sevawell can draft one. The subject line says nothing about health, in case somebody else sees the phone light up. It uses plain words and lists what you agreed to do next. Anything you wrote only for yourself is left out, and so are sensitive details the next steps don’t need. The greeting has a blank for the name.
+        { pain: 'Reviewing earlier sessions takes time',
+          text: `**The problem:** To prepare for session 12, you may need details from session 4.
 
-Then it stops. It never sends an email. You read it, change it and send it from your own account, or you don’t.` },
-        { pain: 'You can’t stop thinking about who else might read this.',
-          text: `We think about it too. Our server doesn’t keep the recording. Your own browser holds an encrypted copy until the words are saved, in case something crashes, and then removes it. A company called AssemblyAI turns the sound into text, and we ask them to delete it afterwards. Notes and transcripts are encrypted in your own account, nobody else’s account can open them, and you can see a list of every time one was opened, changed or deleted. You can add a second sign-in step with an app on your phone. You can also download everything, or delete your account and the lot with it.
+**What Sevawell does:** You can ask a question across your saved sessions, such as “When did her sleep start to improve?” The answer includes quotes copied from the transcripts by code, so they are not rewritten by the AI. If two sessions disagree, Sevawell shows both with their dates.` },
+        { pain: 'Follow-up emails can expose private information',
+          text: `**The problem:** Other people may see a client’s email or phone notifications.
 
-The note is written by Claude, from Anthropic, which may keep the text for up to 30 days. The agreements that real clients need with both companies aren’t signed yet, and that’s one of the main reasons we say “not yet”.` },
+**What Sevawell does:** It drafts a follow-up email with a subject line that does not mention health. It lists the agreed next steps in plain language. It leaves out your private impressions and any sensitive details the next steps do not need. The client’s name is left blank for you to complete.
+
+Sevawell does not send the email. You review it and send it from your own account.` },
+        { pain: 'Clients ask who can access their recording',
+          text: `**The problem:** You need a clear answer before a client can agree to recording.
+
+**What Sevawell does:** The audio is sent to AssemblyAI for transcription, and we ask AssemblyAI to delete it afterwards. Our server does not keep the recording. Your browser keeps an encrypted copy until the words are saved, in case of a crash.
+
+Notes and transcripts are encrypted in your account, and other accounts cannot open them. An activity list shows when a note was opened, changed or deleted. You can turn on a second sign-in step with an authenticator app. You can also download all your notes or delete your account.
+
+Notes are drafted by Claude, made by Anthropic, which may keep the text for up to 30 days. The agreements needed for real clients are not signed yet with either company.` },
       ] },
-      { kind: 'note', title: 'What Sevawell can’t do yet', text: `
-- Be used with real clients. Please keep to role play for now.
-- Tie progress to a treatment plan across months, the way Mentalyc does. The progress note has a goals section, and it fills in only what you said in that session.
-- Suggest billing codes. We’ve left those out deliberately.
-- Put the note into your records system. You copy it across.` },
+      { kind: 'note', title: 'What Sevawell does not do yet', text: `
+- It cannot be used with real clients. Use it for role play only.
+- It does not track progress against a treatment plan over several sessions. Mentalyc does this.
+- It does not suggest billing codes.
+- It does not connect to records systems. You copy and paste the note.` },
     ],
-    good: ['Keeps the client’s own words, in quotation marks', 'Won’t describe a mood nobody mentioned', 'Answers about past sessions come with exact quotes', 'No voiceprints, ever', 'You can try it without an account'],
-    less: ['It isn’t ready for real clients, so it can’t be your scribe this month', 'If you bill insurance, Mentalyc will suit you far better', 'No treatment plan that carries over between sessions'],
-    prices: ['**Demo:** free', '**Clinical use:** no price yet'],
+    good: ['Keeps the client’s own words as quotes', 'Does not describe a mood that nobody mentioned', 'Answers about past sessions include exact quotes', 'Does not create voiceprints', 'The demo does not require an account'],
+    less: ['Not ready for real clients', 'Not suitable for insurance-based practices that need goal tracking', 'No integration with records systems'],
+    prices: ['**Demo:** free, with no account required', '**Clinical use:** not available yet, and no price has been set'],
   }),
 ];
 
@@ -160,84 +186,81 @@ export default {
   tag: '8 tools',
   date: '2027-01-04',
   title: '8 Best AI Scribes for Therapists in 2027',
-  description: 'Eight AI scribes for therapy compared by the kind of practice you run: solo, group or insurance-based. Real prices, limits and privacy details.',
-  dek: 'Therapy isn’t a sore throat. We compared eight AI scribes by the practice you run, and by what they do with the things your clients tell you.',
+  description: 'A comparison of eight AI scribes for therapists, including Upheal, Mentalyc and Blueprint, with pricing, session limits, privacy, pros and cons.',
+  dek: 'A comparison of eight AI scribes for solo, group and insurance-based therapy practices, with pricing, limits and privacy details.',
   cover: { alt: 'Line drawing of two armchairs facing each other, with a clipboard on one side and a padlock on the other.', tint: 'lilac', figures: [['clipboard', 258, 322, 430], ['padlock', 966, 330, 370], ['chairs', 610, 318, 570, true]] },
   body: [
     `
-A client says the thing. The real thing, the one you’ve both been walking around since October. And some small, tired part of your brain thinks, “I need to remember how she put that.”
+Therapists often write progress notes after a full day of sessions. The notes need to be accurate, support billing where insurance is involved and protect the client’s privacy.
 
-That’s the trouble with therapy notes. You write them at the end of the day, from memory, about hours that were full of feeling and short on facts. An AI scribe could help a lot. It could also write “client presented with flat affect” about someone it has never seen, which is a sentence that can follow a person around for years.
+AI scribes reduce this work by drafting a note from a session or a dictated summary. Therapy has specific requirements, however. A tool that works well for a medical visit may not handle couples sessions, treatment goals or sensitive transcripts well.
 
-So we took our time with these. We read the plans, the limits and the privacy pages of seven AI scribes that therapists actually get recommended, and then added our own.`,
-    { kind: 'note', title: 'Who’s writing this', text: 'We make Sevawell, which is number eight. It’s in early access and **isn’t ready for real clients yet**. It’s also the only one here we’ve used ourselves. What we say about the other seven comes from their own websites, read on January 2, 2027.' },
-    '## The short version',
-    { kind: 'quick', tools: null },
+This guide compares eight AI scribes for therapists. For each one, we cover what it is, who it is for, its pros and cons, and its pricing.`,
+    { kind: 'note', title: 'How we made this list', text: 'Sevawell is our product, and it is number eight on this list. It is in early access and **not ready for real clients yet**. We have not used the other seven tools with clients. Our reviews of them are based on their websites, pricing pages and privacy pages, read on January 2, 2027.' },
     `
-## Which one fits your practice?
-
-Forget the star ratings for a minute. What matters is how you get paid, and who you see.
-
-- **You work alone and clients pay you directly.** Start with [Upheal](#upheal). It’s $39 a month for as many sessions as you like, and couples are included. If you’re just opening and money is tight, [Carepatron](#carepatron) is free for your first 100 appointments.
-- **You bill insurance.** Go to [Mentalyc](#mentalyc). Notes that connect each session to a goal are what reviewers look for. Then count your weekly sessions, because its plans have limits.
-- **You run a group practice.** Ask [Upheal](#upheal) and [Blueprint](#blueprint) for quotes, and ask both the same question: “When a clinician leaves, what happens to their notes?” You’ll learn a lot from how long the answer takes.
-- **You’re already on SimplePractice.** Try [its own Note Taker](#simplepractice) for the free 30 days before you look anywhere else.
-- **You prescribe.** Look at [Twofold](#twofold) and [Freed](#freed).
-
 ## What is an AI scribe for therapists?
 
-It’s a tool that listens to a session, or to you talking about it afterwards, and drafts your progress note. You read it, fix it and sign it. Most can write in the usual formats, such as SOAP (subjective, objective, assessment, plan) or DAP (data, assessment, plan).
+An AI scribe for therapists is software that listens to a session, or to your dictated summary, and drafts a progress note. Most support common formats such as SOAP (subjective, objective, assessment, plan) and DAP (data, assessment, plan). You review, edit and sign the note.
 
-It’s worth being clear about which notes we mean. A progress note is part of the client’s record. Psychotherapy notes, the private ones you keep separately with your own thoughts, have [extra protection under HIPAA](https://www.hhs.gov/hipaa/for-professionals/faq/2088/does-hipaa-provide-extra-protections-mental-health-information-compared-other-health.html). Scribes are for the first kind. Keep the second kind to yourself.
+AI scribes are intended for progress notes, which are part of the client’s record. Psychotherapy notes are the private notes you keep separately, and they have [extra protection under HIPAA](https://www.hhs.gov/hipaa/for-professionals/faq/2088/does-hipaa-provide-extra-protections-mental-health-information-compared-other-health.html). We recommend keeping them out of these tools.
 
-## What to look for
+## What to look for in an AI scribe for therapy
 
-- **Does it make up what it can’t see?** Mood, eye contact and posture are all invisible to a microphone. Ask the tool for a mental status exam after a session in which nobody described one, and see what it does. It’s the quickest test there is.
-- **Does it keep their words?** One good quotation is worth a paragraph of summary.
-- **What happens to the recording and the transcript?** They’re two different things, and plenty of tools delete one and keep the other.
-- **Who do you see?** Couples, children and groups often sit on a higher plan. Check before you fall for the price.
-- **Can a client say no?** You’ll need a way of working that’s just as good on the days you don’t record. Dictating a summary afterwards is the usual answer.
+- **Observations:** The tool should not describe mood, eye contact or posture unless someone stated it. Test this before you subscribe.
+- **Client quotes:** Check whether the note keeps important statements in the client’s own words.
+- **Recordings and transcripts:** These are stored separately. Some tools delete the recording but keep the transcript.
+- **Client types:** Couples, children and groups may require a higher plan.
+- **Session limits:** Compare the monthly limit with your weekly caseload.
+- **An option without recording:** Some clients will not agree to be recorded. Check that you can dictate a summary instead.
 
-## The 8 best AI scribes for therapists
+## 8 best AI scribes for therapists in 2027
 
-Here we go.`,
+Here are the best AI scribes for therapists:`,
+    { kind: 'quick', tools: null },
+    'Each tool is reviewed in more detail below.',
     ...tools,
-    '## All eight side by side',
+    '## Comparison of AI scribes for therapists',
     { kind: 'table', label: 'The eight scribes compared', head: ['Tool', 'Best for', 'Price a month', 'Couples and families', 'Recordings'], rows: [
-      ['Upheal', 'Solo practice', '$39', 'Yes', 'Deleted by default'],
-      ['Mentalyc', 'Insurance', '$14.99 to $99.99, billed yearly', 'From $59.99', 'Deleted once the note is ready'],
-      ['Blueprint', 'Prep and letters', '$69 or $129', 'Ask', 'Deleted after transcription'],
-      ['SimplePractice', 'People already on it', '$84 with Starter', 'Ask', 'Ask'],
-      ['Twofold', 'One simple plan', '$49 billed yearly', 'Ask', 'Not saved to its storage'],
-      ['Carepatron', 'New practices', 'Free, then $31 billed yearly', 'Group notes on Plus', 'Ask'],
-      ['Freed', 'Prescribers', '$79', 'Ask', 'Says it doesn’t store them'],
-      ['Sevawell', 'Role play, for now', 'Free demo', 'Name each speaker yourself', 'Not kept on our server'],
+      ['Upheal', 'Solo practices', '$39', 'Yes', 'Deleted by default'],
+      ['Mentalyc', 'Insurance-based practices', '$14.99 to $99.99, billed yearly', 'From $59.99', 'Deleted once the note is ready'],
+      ['Blueprint', 'Preparation and letters', '$69 or $129', 'Not stated', 'Deleted after transcription'],
+      ['SimplePractice', 'Existing users', '$84 with Starter', 'Not stated', 'Not stated'],
+      ['Twofold', 'One simple plan', '$49 billed yearly', 'Not stated', 'Not saved to its storage'],
+      ['Carepatron', 'New practices', 'Free, then $31 billed yearly', 'Group notes on Plus', 'Not stated'],
+      ['Freed', 'Prescribers', '$39, or $79 for unlimited', 'Not stated', 'States it does not store them'],
+      ['Sevawell', 'Role play only', 'Free demo', 'Speakers named by hand', 'Not kept on our server'],
     ] },
     `
-“Ask” means we couldn’t find a clear answer on the company’s own pages. That’s worth an email before you record anybody.
+“Not stated” means we could not find a clear answer on the company’s website. Ask the company before you record a session.
 
-## How to bring it up with a client
+## Which AI scribe should you choose?
 
-This is the part people dread, and it usually goes better than they fear. Keep it short, and make “no” easy.
+- **Solo practice, private pay:** [Upheal](#upheal) is the best starting point. It includes unlimited sessions, couples and families for $39 a month.
+- **Insurance-based practice:** [Mentalyc](#mentalyc) is the best fit, because it links notes to treatment goals. Check the monthly limit.
+- **Group practice:** Ask [Upheal](#upheal) and [Blueprint](#blueprint) for a quote. Ask what happens to the notes when a clinician leaves.
+- **Existing SimplePractice user:** Try the [SimplePractice Note Taker](#simplepractice) for 30 days first.
+- **Prescriber:** Compare [Freed](#freed) and [Twofold](#twofold).
+- **New practice with a small budget:** [Carepatron](#carepatron) is free for up to 100 appointments.
 
-> “I’d like to use a tool that listens and drafts my notes, so I’m not writing while you’re talking. I check everything it writes. The recording gets deleted. If you’d rather not, that’s completely fine, and nothing about our work changes.”
+[Sevawell](#sevawell) is not available for clinical use yet.
 
-Then put it in writing, in your consent form, along with the name of the company. Ask again if something changes. And have a plan for the client who says yes in January and no in March, because that will happen, and it’ll often be for a very good reason.
+## How to ask a client for permission
 
-## The bottom line
+Explain what the tool does, what happens to the recording and that the client can refuse. For example:
 
-A therapy note has one job that no other note has, which is to be fair to someone who told you the truth. Choose the tool that leaves things out when it isn’t sure.
+> “I would like to use a tool that listens to our session and drafts my notes. I review everything it writes. The recording is deleted afterwards. You can say no, and it will not affect our work together.”
 
-For most solo therapists that’s a trial of Upheal. If insurance pays you, it’s Mentalyc. And whichever you pick, read the first ten notes as though your client were going to read them too. One day they might.
+Only say that the recording is deleted if that is true for the tool you use. Add the same information and the name of the company to your consent form. Clients can change their mind, so have a way to write notes without recording.
 
-If notes aren’t really the problem, and it’s the back-and-forth of finding a time, our [guide to patient scheduling software](/blog/patient-scheduling-software/) is next door. For tools outside therapy, see [the best AI note takers for clinicians](/blog/ai-note-taker-for-clinicians/).`,
-    '## Questions therapists ask',
+For tools outside mental health, see our guide to [AI note takers for clinicians](/blog/ai-note-taker-for-clinicians/). For booking, see our guide to [patient scheduling software](/blog/patient-scheduling-software/).
+
+## Frequently asked questions`,
     { kind: 'faq', items: [
-      ['Is it ethical to use an AI scribe in therapy?', 'It can be, if your client knows and agrees, you check every note, and the company has signed a business associate agreement with you. Your licensing board or professional body may have its own guidance, so look there as well.'],
-      ['Do I have to record the session?', 'No. Upheal, Mentalyc, Blueprint and SimplePractice can all make a note from your dictated summary. Many therapists start that way, and some stay there.'],
-      ['Which AI scribe is best for couples therapy?', 'Upheal includes couples and families in its $39 plan. Mentalyc supports them from the Pro plan, at $59.99 a month billed yearly.'],
-      ['Can a client ask to see the note?', 'In the US, clients generally have a right to see their records, and progress notes are part of them. Write, and edit, with that in mind.'],
-      ['Can I use Sevawell with clients now?', 'Not yet. Please keep it to role play until the security check and privacy agreements are finished. [The demo](/demo/) has a made-up therapy session you can read today.'],
+      ['Is it ethical to use an AI scribe in therapy?', 'It can be, if the client is informed and agrees, you review every note, and the company has signed a business associate agreement (BAA) with you where one is required. Your licensing board or professional body may have its own guidance.'],
+      ['Do I have to record the session?', 'No. Upheal, Mentalyc, Blueprint and SimplePractice can create a note from a dictated summary.'],
+      ['Which AI scribe is best for couples therapy?', 'Upheal is the best-value option on this list, because its $39 plan includes couples and families. Mentalyc supports them from its Pro plan, which costs $59.99 a month billed yearly.'],
+      ['Can a client ask to see the note?', 'In the US, clients generally have a right to see their records, and progress notes are part of those records.'],
+      ['Can I use Sevawell with clients?', 'Not yet. Sevawell still needs an outside security check and signed privacy agreements. You can read a made-up therapy session in [the demo](/demo/).'],
     ] },
   ].map((part) => (part.kind === 'quick' ? { ...part, tools } : part)),
 };

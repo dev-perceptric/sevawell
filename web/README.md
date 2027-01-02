@@ -227,3 +227,7 @@ Posts are files in `web/site/posts/`, listed in `posts/all.mjs`, newest first. T
 `/blog/NAME/`, and adds them to the sitemap. To add one, copy a post, list it, then draw its cover with
 `node web/site/capture/covers.mjs NAME`. Each post says near the top that we make Sevawell, prices carry the date they were
 checked, and anything about a tool we haven't used ourselves comes from that company's own pages.
+
+Write posts plainly. Each tool's review opens with what it is ("Heidi is an AI medical scribe that..."), then covers the problem it
+addresses, its features, who it suits, its limits and its prices. State problems directly. No stories, jokes, slogans or invented
+scenes, and the same standard of criticism for Sevawell as for everyone else.

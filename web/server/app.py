@@ -15,6 +15,7 @@ import secrets
 import tempfile
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from typing import AsyncIterator, Awaitable, BinaryIO, Literal, Optional
@@ -29,6 +30,7 @@ from src.templates import CLINICAL_REVIEW_NOTICE, CLINICAL_TEMPLATES, MAX_PROMPT
 from web.server import settings as config
 from web.server.accounts import accounts, signed_in
 from web.server.ask import ask
+from web.server.backup import Backups, hold
 from web.server.calendar import Calendars, calendars
 from web.server.claude import ClaudeError
 from web.server.codes import Sender, codes
@@ -40,8 +42,10 @@ from web.server.notes import write_note
 from web.server.overview import TITLE, write_overview
 from web.server.review import check_note
 from web.server.scheduling import scheduling
+from web.server.second import SecondStep
 from web.server.speech import SpeechError, transcribe
 from web.server.store import Store
+from web.server.watch import Watch
 
 log = logging.getLogger("sevawell")
 DIST = Path(__file__).resolve().parent.parent / "site" / "dist"
@@ -148,7 +152,20 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     # With a key but no usable file this stops the server: notes that seem to save must be saved.
     store = Store(settings.data_dir, settings.data_key, settings.new_accounts_daily) if settings.accounts_on else None
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    running = hold(settings.data_dir) if store else None
+    backups = Backups(settings, store) if store else None
+    watch = Watch(settings, store, backups)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        watch.start()
+        yield
+        watch.stop()
+        if running:
+            running.close()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.watch = watch
     app.state.store = store
     claude = anthropic.AsyncAnthropic(api_key=settings.anthropic_key) if settings.notes_live else None
     headers = dict(HEADERS)
@@ -160,6 +177,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     used: dict = {"day": ""}
     uploads: dict[tuple[str, str], dict] = {}
     sending: dict[asyncio.Task, int] = {}
+    writing: set[object] = set()  # answers from Claude that somebody is waiting for
 
     def sign(expires: str) -> str:
         return hmac.new(signing_key, expires.encode(), "sha256").hexdigest()
@@ -171,6 +189,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
     sender = Sender(settings, store)
     held = Calendars(settings, store)
+    second = SecondStep(store)
     reading, readers = asyncio.Semaphore(1), set()  # documents: one at a time, and one for each person
 
     def code_matches(code: str) -> bool:
@@ -276,6 +295,7 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
             "owner": owner and not sender.fixed,
             # And connect Zernio there, so that people can see their calendar.
             "calendar": {"on": held.on(), "owner": owner},
+            "runs": owner,
             "user": user and {"id": user["id"], "name": user["name"], "email": user["email"]},
             "notes": settings.notes_live,
             "speech": settings.speech_live,
@@ -285,8 +305,9 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
     async def templates() -> dict:
         return {"templates": list(CLINICAL_TEMPLATES.values()), "notice": CLINICAL_REVIEW_NOTICE}
 
-    app.include_router(accounts(store, code_matches, sender.on, held.forget))
-    app.include_router(codes(sender, store, code_matches))
+    app.include_router(accounts(store, code_matches, second.sign_in, sender.on, held.forget))
+    app.include_router(codes(sender, store, code_matches, second.sign_in))
+    app.include_router(second.routes())
     app.include_router(calendars(held, settings, store, code_matches))
     app.include_router(scheduling(held, settings, store))
 
@@ -383,7 +404,14 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
         async def run() -> list[dict]:
             with audio:
-                return await transcribe(audio, settings)
+                try:
+                    turns = await transcribe(audio, settings, watch.left_over)
+                except SpeechError as error:
+                    if error.service:
+                        watch.failed("speech")
+                    raise
+                watch.worked("speech")
+                return turns
 
         # Not tied to the connection: if the browser goes away, the job still
         # reaches the step that deletes the recording from AssemblyAI.
@@ -419,14 +447,21 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
 
         async def events() -> AsyncIterator[bytes]:
             written: list[str] = []
-            yield _line(type="working")
+            at_work = object()
+            writing.add(at_work)
             try:
+                yield _line(type="working")
                 async for text in write_note(claude, settings.claude_model, prompt, body.transcript, body.own_notes):
                     written.append(text)
                     yield _line(type="text", text=text)
+                watch.worked("notes")
             except ClaudeError as error:
+                if error.service:
+                    watch.failed("notes")
                 yield _line(type="error", message=str(error))
                 return
+            finally:
+                writing.discard(at_work)
             content = "".join(written)
             if not content.strip():
                 yield _line(type="error", message="The AI returned an empty note. Try again.")
@@ -440,17 +475,23 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         """Keeps the connection open while Claude works, then sends the whole result."""
         async def events() -> AsyncIterator[bytes]:
             task = asyncio.ensure_future(work)
+            writing.add(task)
             try:
                 while not task.done():
                     yield _line(type="working")
                     await asyncio.wait({task}, timeout=HEARTBEAT)
-                yield _line(type="done", **{name: task.result()})
+                result = task.result()
+                watch.worked("notes")
+                yield _line(type="done", **{name: result})
             except ClaudeError as error:
+                if error.service:
+                    watch.failed("notes")
                 yield _line(type="error", message=str(error))
             except Exception as error:
                 log.error("%s failed: %s", name, type(error).__name__)
                 yield _line(type="error", message="The AI could not finish this. Try again.")
             finally:
+                writing.discard(task)
                 # Nobody is waiting any more, so stop paying for it.
                 task.cancel()
 
@@ -530,13 +571,40 @@ def create_app(settings: Optional[config.Settings] = None, dist: Path = DIST) ->
         try:
             return await open_live(settings)
         except SpeechError as error:
+            if error.service:
+                watch.failed("speech")
             raise HTTPException(502, str(error)) from error
 
     app.add_middleware(BodyLimit)
 
     @app.get("/healthz")
-    async def health() -> dict:
-        return {"ok": True, "version": settings.version}
+    async def health() -> Response:
+        """Whether this version works. The updater goes back to the old one if it does not."""
+        works = await asyncio.to_thread(watch.database_works)
+        return JSONResponse({"ok": works, "version": settings.version}, 200 if works else 503)
+
+    @app.get("/statusz")
+    async def problems() -> Response:
+        """Whether somebody should look at the server. For an uptime service, so it holds codes and nothing else."""
+        found = await asyncio.to_thread(watch.problems)
+        return JSONResponse({"ok": not found, "problems": found}, 503 if found else 200, {"Cache-Control": "no-store"})
+
+    @app.get("/busyz")
+    async def busy(request: Request) -> dict:
+        """What a restart would cut off. Only the updater asks, from inside the container."""
+        if not request.client or request.client.host != "127.0.0.1":
+            raise HTTPException(404, "Not found")
+        fresh = time.time() - UPLOAD_SECONDS
+        return {"busy": len(jobs) + len(writing) + sum(u["at"] > fresh for u in uploads.values())}
+
+    @app.get("/api/owner/health")
+    async def owner_health(request: Request) -> dict:
+        user = await person(request)
+        if not user or not await asyncio.to_thread(store.is_owner, user["id"]):
+            raise HTTPException(403, "Only the person who set Sevawell up can see this.")
+        state = await asyncio.to_thread(backups.state)
+        return {"problems": await asyncio.to_thread(watch.problems), "alerts": bool(settings.alert_url), "version": settings.version,
+                "backups": {"on": backups.on, "made": state.get("made"), "checked": state.get("checked")}}
 
     @app.exception_handler(404)
     async def missing(request: Request, error) -> Response:

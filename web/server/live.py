@@ -31,10 +31,10 @@ async def open_live(settings: Settings) -> dict:
             )
         # This address answers 404 to a key it does not know.
         if response.status_code == 404:
-            raise SpeechError("The transcription account was refused. Check the AssemblyAI key.")
+            raise SpeechError("The transcription account was refused. Check the AssemblyAI key.", service=True)
         made = check_response(response)
     except httpx.HTTPError as error:
-        raise SpeechError("The transcription service could not be reached.") from error
+        raise SpeechError("The transcription service could not be reached.", service=True) from error
     query = urlencode({
         "speech_model": LIVE_MODEL,
         "sample_rate": SAMPLE_RATE,

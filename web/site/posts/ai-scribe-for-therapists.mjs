@@ -138,7 +138,7 @@ If you work by video, you can record the tab your call is in together with your 
 
 Then it stops. It never sends an email. You read it, change it and send it from your own account, or you don’t.` },
         { pain: 'You can’t stop thinking about who else might read this.',
-          text: `We think about it too. The recording is never saved by Sevawell. A company called AssemblyAI turns the sound into text, and we ask them to delete it afterwards. Notes and transcripts are encrypted in your own account, nobody else’s account can open them, and you can see a list of every time one was opened, changed or deleted. You can also download everything, or delete the lot.
+          text: `We think about it too. Our server doesn’t keep the recording. Your own browser holds an encrypted copy until the words are saved, in case something crashes, and then removes it. A company called AssemblyAI turns the sound into text, and we ask them to delete it afterwards. Notes and transcripts are encrypted in your own account, nobody else’s account can open them, and you can see a list of every time one was opened, changed or deleted. You can add a second sign-in step with an app on your phone. You can also download everything, or delete your account and the lot with it.
 
 The note is written by Claude, from Anthropic, which may keep the text for up to 30 days. The agreements that real clients need with both companies aren’t signed yet, and that’s one of the main reasons we say “not yet”.` },
       ] },
@@ -211,7 +211,7 @@ Here we go.`,
       ['Twofold', 'One simple plan', '$49 billed yearly', 'Ask', 'Not saved to its storage'],
       ['Carepatron', 'New practices', 'Free, then $31 billed yearly', 'Group notes on Plus', 'Ask'],
       ['Freed', 'Prescribers', '$79', 'Ask', 'Says it doesn’t store them'],
-      ['Sevawell', 'Role play, for now', 'Free demo', 'Name each speaker yourself', 'Never saved by Sevawell'],
+      ['Sevawell', 'Role play, for now', 'Free demo', 'Name each speaker yourself', 'Not kept on our server'],
     ] },
     `
 “Ask” means we couldn’t find a clear answer on the company’s own pages. That’s worth an email before you record anybody.

@@ -26,7 +26,23 @@ export const material = (note) => ({
   own_notes: (note.user_notes ?? '').slice(0, 20_000),
 });
 
-export function visits({ notes, formats, broadcast, notify, can }) {
+/** For a browser, or a test, that keeps no copies. */
+const NO_COPY = { add() {}, async about() {}, whole: false, release() {}, async drop() {} };
+const NO_COPIES = { open: () => NO_COPY, lost: async () => [], sound: async () => ({ sound: new Blob([]), seconds: 0 }) };
+const TRIES = 3; // of a recovered recording by itself. Each one costs money, and a damaged recording never works.
+
+/**
+ * Puts the written words where the live ones were. `before` is the whole transcript as it was when this recording stopped.
+ * If somebody added to the note since then, nothing of theirs is lost: only this recording's own live words make way.
+ */
+function placed(now, { before = '', heard = '', append }, said) {
+  const divider = append?.divider ?? `--- Resumed ${new Date().toTimeString().slice(0, 5)} ---`;
+  if (now === before) return append?.words ? `${append.words}\n\n${divider}\n\n${said}` : said;
+  if (heard && now.includes(heard)) return now.replace(heard, () => said);
+  return now ? `${now}\n\n${divider}\n\n${said}` : said;
+}
+
+export function visits({ notes, formats, broadcast, notify, can, copies = NO_COPIES }) {
   let run = null; // the recording that is going on
   let stopping = 0; // recordings that ended and have no job yet
   const jobs = new Map(); // id → { name, id }, notes being written now
@@ -99,40 +115,45 @@ export function visits({ notes, formats, broadcast, notify, can }) {
       if (done) info.notes_stale = false;
       // A rewritten note takes the place of the old one in the same format.
       if (full.status === 'fulfilled') {
-        const old = new Set(before.filter((r) => r.template_id === usual).map((r) => r.id));
+        const old = new Set(before.filter((r) => r.template_id === usual && !r.signed).map((r) => r.id));
         body.reports = body.reports.filter((r) => !old.has(r.id));
       }
     });
     if (failed) throw failed.reason;
   }
 
-  async function finish(id, { name, sound, title, append, recordingId, notesText }) {
+  async function finish(id, { name, sound, title, append, recordingId, notesText, copy = NO_COPY, before, heard }) {
     let failure = null;
+    let hadNotes = append?.hadNotes;
     try {
       if (sound) {
-        const held = kept.get(id) ?? { sound, title, append };
+        const waiting = kept.get(id);
+        const held = waiting && waiting.recordingId === recordingId ? waiting : { sound, title, append, copy, recordingId, before, heard };
         kept.set(id, held);
         held.turns ??= (await job(`/api/transcribe?upload=${await sendSound(sound)}`, {})).turns;
         const { turns } = held;
         await notes.change(id, (body) => {
           const said = spoken(turns);
-          const earlier = append?.words;
-          body.diarised_text = earlier ? `${earlier}\n\n${append.divider}\n\n${said}` : said;
+          const now = words(body);
+          if (now !== (held.before ?? '') && (body.summary || body.reports?.length)) hadNotes = true;
+          body.diarised_text = placed(now, held, said);
           body.transcript = body.diarised_text;
           body.is_diarised = true;
           body.session_info.transcription_failed = false;
           body.session_info.is_live_transcript = false;
           delete body.session_info.error;
-          if (append?.hadNotes) Object.assign(body.session_info, { processing: false, notes_stale: true });
+          if (held.recordingId) body.session_info.recording_written = held.recordingId;
+          if (hadNotes) Object.assign(body.session_info, { processing: false, notes_stale: true });
         });
         kept.delete(id);
+        void held.copy.drop();
       }
       // Notes typed in the last moment before Stop.
       const typed = notesText?.();
       if (typed !== undefined && typed.trim()) {
         await notes.change(id, (body) => { body.user_notes = append?.typed ? `${append.typed}\n\n${typed}` : typed; });
       }
-      if (!append?.hadNotes) {
+      if (!hadNotes) {
         if (can().notes) await writeNotes(id, { title });
         else await notes.change(id, (body) => { Object.assign(body.session_info, { processing: false, notes_generated: false }); });
       }
@@ -148,7 +169,7 @@ export function visits({ notes, formats, broadcast, notify, can }) {
         }
       }).catch(() => {});
       notify(kept.has(id)
-        ? `${error.message} The recording is still in this window, so keep it open and choose Re-transcribe recording from the note’s menu.`
+        ? `${error.message} ${kept.get(id).copy.whole ? 'The recording is kept on this device. To try again, choose' : 'The recording is still in this window, so keep it open and choose'} Re-transcribe recording from the note’s menu.`
         : error.message);
     }
     const note = await notes.read(id).catch(() => null);
@@ -188,6 +209,11 @@ export function visits({ notes, formats, broadcast, notify, can }) {
           call,
           onCallLost: () => notify('The call’s sound has stopped. Your microphone is still recording.'),
           onSound: (part) => current.preview?.sound(part),
+          onPart: (part) => {
+            if (!current.copied) void current.copy?.about({ type: part.type });
+            current.copied = true;
+            current.copy?.add(part);
+          },
           onLost: () => notify('The microphone was disconnected. Press Stop to keep what was recorded.'),
         });
       } catch (error) {
@@ -204,6 +230,7 @@ export function visits({ notes, formats, broadcast, notify, can }) {
       cancelled.cancelled = true;
       throw cancelled;
     }
+    current.copy = copies.open(recordingId, { name, begun: new Date().toISOString(), type: '', typed: current.notes ?? '' });
     current.preview = live({
       seconds: current.sound.seconds,
       onReady: () => { current.ready = true; broadcast('live-transcript-ready', { sessionName: name }); },
@@ -234,13 +261,16 @@ export function visits({ notes, formats, broadcast, notify, can }) {
     const seconds = current.sound.seconds();
     const sound = await current.sound.stop();
     current.preview?.stop();
+    const copy = current.copy ?? NO_COPY;
     if (!sound.size) {
+      void copy.drop();
       notify('Nothing was recorded. Check that your microphone is on, then try again.');
       return {};
     }
     const heard = previewed(current.segments);
     let id = null;
     let append = null;
+    let before = ''; // the transcript as it is saved below
     const typed = current.notes ?? '';
     const endedAt = new Date();
     async function save() {
@@ -252,6 +282,7 @@ export function visits({ notes, formats, broadcast, notify, can }) {
           const info = body.session_info;
           body.diarised_text = append.words && heard ? `${append.words}\n\n${divider}\n\n${heard}` : append.words || heard;
           body.transcript = body.diarised_text;
+          before = body.diarised_text;
           body.is_diarised = true;
           if (typed.trim()) body.user_notes = append.typed ? `${append.typed}\n\n${typed}` : typed;
           info.duration_seconds = Math.round((info.duration_seconds ?? 0) + seconds);
@@ -262,6 +293,7 @@ export function visits({ notes, formats, broadcast, notify, can }) {
         return;
       }
       id ??= newId();
+      before = heard;
       const note = newNote(id, current.name, seconds, { transcript: heard, diarised_text: heard, is_diarised: Boolean(heard), user_notes: typed });
       note.session_info.is_live_transcript = Boolean(heard);
       await notes.change(id, (body) => { Object.assign(body, note); }, {});
@@ -291,13 +323,17 @@ export function visits({ notes, formats, broadcast, notify, can }) {
       }
       notify(`${error.message} Your recording is safe in this window, so keep it open. Sevawell will keep trying to save it.`);
     }
+    void copy.about({ note: saved ? id : undefined, append, before, heard, typed, title: current.name === 'Note', seconds });
     let last = typed;
     current.late = (text) => { last = text; };
     recent.set(current.name, current);
     void working(id ?? current.id, current.name, async () => {
-      if (!saved) await saveInTheEnd();
+      if (!saved) {
+        await saveInTheEnd();
+        void copy.about({ note: id, append, before });
+      }
       await finish(id, {
-        name: current.name, sound, append, title: current.name === 'Note', recordingId: current.id,
+        name: current.name, sound, copy, append, before, heard, title: current.name === 'Note', recordingId: current.id,
         notesText: () => (last === typed ? undefined : last),
       });
     }).finally(() => { if (recent.get(current.name) === current) recent.delete(current.name); });
@@ -318,6 +354,52 @@ export function visits({ notes, formats, broadcast, notify, can }) {
     const note = newNote(id, title, await measure(file));
     await notes.change(id, (body) => { Object.assign(body, note); }, {});
     void working(id, title, () => finish(id, { name: title, sound: file, title: false }));
+  }
+
+  /** Recordings that a closed or crashed window left on this device. Each becomes a note, or finishes the one it has. */
+  async function recover() {
+    for (const { id: recordingId, about } of await copies.lost()) {
+      // Somebody is adding to that note. Its turn comes later.
+      if (taken(about.note)) continue;
+      const copy = copies.open(recordingId, about, { again: true });
+      try {
+        await recoverOne(recordingId, about, copy);
+      } catch {
+        // Without a connection, for example. Let go of it, so that the next look finds it again.
+        if (kept.get(about.note)?.recordingId === recordingId) kept.delete(about.note);
+        copy.release();
+      }
+    }
+  }
+  const taken = (id) => Boolean(id) && (jobs.has(id) || kept.has(id) || (run?.appendTo && idOf(run.appendTo) === id));
+
+  async function recoverOne(recordingId, about, copy) {
+    const { sound, seconds } = await copies.sound(recordingId, about.type);
+    const note = about.note ? await notes.read(about.note) : null;
+    // Empty, or its note was deleted, or its words were saved in the last moment.
+    if (!sound.size || (about.note && !note) || note?.session_info.recording_written === recordingId) return copy.drop();
+    const title = about.title ?? about.name === 'Note';
+    if (!note) {
+      const id = newId();
+      const made = newNote(id, about.name === 'Note' ? 'Recovered recording' : about.name, seconds, { user_notes: about.typed ?? '' });
+      if (about.begun) made.session_info.processed_at = about.begun;
+      await notes.change(id, (body) => { Object.assign(body, made); }, {});
+      about.note = id;
+    }
+    const id = about.note;
+    if (taken(id)) return copy.release();
+    const { append = null, before, heard } = about;
+    const tries = (about.tries ?? 0) + 1;
+    kept.set(id, { sound, title, append, copy, recordingId, before, heard });
+    await copy.about({ note: id, title, tries });
+    const again = tries <= TRIES && can().speech;
+    const { session_info: { name } } = await notes.change(id, (body) => {
+      Object.assign(body.session_info, { processing: again, updated_at: new Date().toISOString() },
+        !again && { transcription_failed: true, error: 'This recording isn’t written down yet.' });
+    });
+    notify(again ? `Sevawell found a recording that wasn’t finished, “${name}”, and is writing it down now.`
+      : `“${name}” has a recording that isn’t written down yet. Choose Re-transcribe recording from its menu.`);
+    if (again) await working(id, name, () => finish(id, { name, sound, title, append, recordingId, copy }));
   }
 
   /** The length of a recording, if this browser can open it. */
@@ -343,7 +425,10 @@ export function visits({ notes, formats, broadcast, notify, can }) {
     pause: () => run?.sound?.pause(),
     resume: () => run?.sound?.resume(),
     typed(name, text) {
-      if (run?.name === name) run.notes = text;
+      if (run?.name === name) {
+        run.notes = text;
+        void run.copy?.about({ typed: text });
+      }
       else recent.get(name)?.late(text);
     },
     /** The words so far, for a question about the visit that is going on. */
@@ -380,13 +465,19 @@ export function visits({ notes, formats, broadcast, notify, can }) {
       await bring(file, String(name ?? ''));
     },
     hasSound: (id) => kept.has(id),
+    /** A deleted note takes its recording along. */
+    forget(id) {
+      void kept.get(id)?.copy.drop();
+      kept.delete(id);
+    },
+    recover,
     async again(id) {
-      const { sound, title, append } = kept.get(id);
+      const { sound, title, append, copy, recordingId } = kept.get(id);
       const note = await notes.change(id, (body) => {
         Object.assign(body.session_info, { processing: true, updated_at: new Date().toISOString() });
       });
       const name = note.session_info.name;
-      await working(id, name, () => finish(id, { name, sound, title, append }));
+      await working(id, name, () => finish(id, { name, sound, title, append, copy, recordingId }));
       if (kept.has(id)) throw new Error('The recording could not be written down.');
     },
     async rewrite(id, name) {

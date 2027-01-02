@@ -7,6 +7,8 @@ import { Field } from '@/components/ui/field';
 import { t } from '@/i18n';
 import { useGoogleCalendarAuth, useOutlookCalendarAuth } from '@/hooks/useCalendarEvents';
 import { webAccount, type WebAccount } from '@/lib/web';
+import { SecondStep } from '@/components/WebSecondStep';
+import { WebServerHealth } from '@/components/WebServerHealth';
 
 /** Settings for somebody who uses Sevawell in a browser. The desktop app's are about a computer. */
 export function WebAccountPage() {
@@ -34,6 +36,10 @@ export function WebAccountPage() {
         {account.me.owner && <Section title={t('web.owner.title')} body={account.me.codes ? t('web.owner.on') : t('web.owner.body')}><CodesKey account={account} /></Section>}
 
         {!account.me.codes && <Section title={t('web.account.password')} body={t('web.account.passwordBody')}><ChangePassword account={account} /></Section>}
+
+        <Section title={t('web.second.title')} body={t('web.second.body')}><SecondStep account={account} /></Section>
+
+        {account.me.runs && <Section title={t('web.health.title')} body={t('web.health.body')}><WebServerHealth account={account} /></Section>}
 
         <Section title={t('web.account.data')} body={t('web.account.dataBody')}>
           <Action label={t('web.account.download')} run={() => account.exportAll()} />

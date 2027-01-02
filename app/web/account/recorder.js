@@ -29,7 +29,7 @@ async function callSound() {
 
 export class CallProblem extends Error {}
 
-export async function record({ onSound, onLost, call = false, onCallLost = () => {} }) {
+export async function record({ onSound, onLost, call = false, onCallLost = () => {}, onPart = () => {} }) {
   if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('unsupported');
   // First, because a browser only asks for this straight after a click.
   const shared = call ? await callSound() : null;
@@ -45,7 +45,7 @@ export async function record({ onSound, onLost, call = false, onCallLost = () =>
   let context;
   try {
     context = new AudioContext();
-    return await capture({ context, microphone, shared, release, onSound, onLost, onCallLost });
+    return await capture({ context, microphone, shared, release, onSound, onLost, onCallLost, onPart });
   } catch (error) {
     release();
     void context?.close().catch(() => {});
@@ -53,7 +53,7 @@ export async function record({ onSound, onLost, call = false, onCallLost = () =>
   }
 }
 
-async function capture({ context, microphone, shared, release, onSound, onLost, onCallLost }) {
+async function capture({ context, microphone, shared, release, onSound, onLost, onCallLost, onPart }) {
   let source = context.createMediaStreamSource(microphone);
   let stream = microphone;
   if (shared) {
@@ -70,7 +70,11 @@ async function capture({ context, microphone, shared, release, onSound, onLost, 
   const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   const media = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 48_000 });
   const chunks = [];
-  media.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+  media.ondataavailable = (event) => {
+    if (!event.data.size) return;
+    chunks.push(event.data);
+    onPart(event.data);
+  };
   const finished = new Promise((resolve) => { media.onstop = resolve; });
 
   const analyser = context.createAnalyser();

@@ -63,7 +63,7 @@ const header = (at) => `<p class="demo">Sevawell is new, and it isn’t ready fo
 </div></header>`;
 
 const footer = `<footer><div class="wrap">
-  <nav aria-label="Footer"><a href="/#fields">Who it’s for</a><a href="/#how">How it works</a><a href="/#formats">Templates</a><a href="/#privacy">Privacy</a><a href="/#questions">Questions</a><a href="/blog/">Blog</a><a href="/demo/">Demo</a><a href="/app/">Sign in</a></nav>
+  <nav aria-label="Footer"><a href="/#fields">Who it’s for</a><a href="/#how">How it works</a><a href="/#formats">Templates</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/#questions">Questions</a><a href="/blog/">Blog</a><a href="/demo/">Demo</a><a href="/app/">Sign in</a></nav>
   <p class="word" aria-hidden="true">Sevawell</p>
   <p>Sevawell drafts clinical documentation for review by a qualified clinician. It does not diagnose or give medical advice. Product names and logos belong to their owners. Patients in our examples are made up. <a class="link" href="/licences.txt">Licences</a></p>
 </div></footer>`;
@@ -187,6 +187,8 @@ export function writeBlog() {
 export const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE}/</loc></url>
+  <url><loc>${SITE}/privacy/</loc></url>
+  <url><loc>${SITE}/terms/</loc></url>
   <url><loc>${SITE}/blog/</loc></url>
 ${posts.map((post) => `  <url><loc>${SITE}${where(post)}</loc><lastmod>${post.updated ?? post.date}</lastmod></url>`).join('\n')}
 </urlset>

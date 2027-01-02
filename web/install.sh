@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Puts Sevawell on a server that already runs Docker and Traefik, or updates it.
 #   sudo bash install.sh
+# On a server with nothing else on it, Caddy takes the place of Traefik:
+#   sudo OWN_SERVER=yes bash install.sh
 # Everything goes in /docker/sevawell. Other apps and Traefik are only read.
 # Safe to run again: it keeps the settings and asks only for what is missing.
 # Afterwards new versions go live by themselves (auto-update.sh). AUTO=off stops that.
@@ -21,6 +23,11 @@ docker compose version >/dev/null 2>&1 || die "docker compose is not installed"
 [ "$(df -Pm / | awk 'NR==2{print $4}')" -gt 5000 ] || die "less than 5 GB of disk is free"
 if [ -e "$DIR" ] && [ ! -d "$DIR/.git" ]; then die "$DIR exists but is not a copy of Sevawell"; fi
 
+env_file=$DIR/web/.env
+get() { [ -f "$env_file" ] && sed -n "s/^$1=//p" "$env_file" | tail -1 || true; }
+own=${OWN_SERVER:-$(get OWN_SERVER)}
+entry=; resolver=; network=
+if [ "$own" != yes ]; then
 traefik=$(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /(^|\/)traefik(:|@|$)/{print $1; exit}')
 [ -n "$traefik" ] || die "no running Traefik was found"
 # Copy the names an app here already uses for HTTPS, and find a network Traefik can reach.
@@ -46,9 +53,8 @@ print(entry, resolver, network)
 ' "$traefik") || die "could not read the Traefik settings. Nothing was changed"
 read -r entry resolver network <<< "$found"
 say "Traefik uses '$entry' and '$resolver'${network:+, on network '$network'}"
+fi
 
-env_file=$DIR/web/.env
-get() { [ -f "$env_file" ] && sed -n "s/^$1=//p" "$env_file" | tail -1 || true; }
 domain=${DOMAIN:-$(get SEVAWELL_DOMAIN)}
 if [ -z "$domain" ]; then read -rp "Web address for the app, such as app.example.com: " domain < "$TTY"; fi
 domain=$(printf %s "$domain" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
@@ -88,14 +94,14 @@ put() { # A copy is moved into place, so an interrupted run cannot leave half a 
   mv "$copy" "$env_file"
 }
 put SEVAWELL_DOMAIN "$domain"; put SEVAWELL_SITE_DOMAIN "$site"
-put TRAEFIK_ENTRY "$entry"; put TRAEFIK_RESOLVER "$resolver"
+if [ "$own" = yes ]; then put OWN_SERVER yes; else put TRAEFIK_ENTRY "$entry"; put TRAEFIK_RESOLVER "$resolver"; fi
 put EDGE_NETWORK "${network:-sevawell-web}"; put EDGE_EXTERNAL "$([ -n "$network" ] && echo true || echo false)"
 
 ask_secret() {
   [ -z "$(get "$1")" ] || return 0
   local value=""; read -rsp "$2 (hidden; Enter to skip): " value < "$TTY" || true; echo >&2
   value=$(printf %s "$value" | tr -d '[:space:]')
-  [[ "$value" =~ ^[A-Za-z0-9._~+/=-]*$ ]] || die "use only letters, numbers and . _ ~ + / = - . Run this again"
+  [[ "$value" =~ ^[A-Za-z0-9._~+/=:?\&-]*$ ]] || die "use only letters, numbers and . _ ~ + / = : ? & - . Run this again"
   [ -z "$value" ] || put "$1" "$value"
 }
 had_key=$(get ANTHROPIC_API_KEY)
@@ -111,18 +117,29 @@ ask_secret SEVAWELL_PASSCODE "Invite code, which people need to make an account.
 [ -n "$(get SEVAWELL_PASSCODE)" ] || put SEVAWELL_PASSCODE "$(random b32encode 10 =)"
 ask_secret ANTHROPIC_API_KEY "Anthropic key, which writes the notes"
 ask_secret ASSEMBLYAI_API_KEY "AssemblyAI key, which turns speech into text"
+# Without these there are no backups, and no message when something breaks.
+ask_secret SEVAWELL_BACKUP_BUCKET "Name of the storage bucket for backups"
+if [ -n "$(get SEVAWELL_BACKUP_BUCKET)" ]; then
+  ask_secret SEVAWELL_BACKUP_ENDPOINT "Web address of that storage, such as https://ACCOUNT.r2.cloudflarestorage.com. Skip it for AWS"
+  [ -n "$(get SEVAWELL_BACKUP_ENDPOINT)" ] || ask_secret SEVAWELL_BACKUP_REGION "Region of the bucket at AWS, such as us-east-1"
+  ask_secret SEVAWELL_BACKUP_ID "Access key ID for that storage"
+  ask_secret SEVAWELL_BACKUP_SECRET "Secret access key for that storage"
+fi
+ask_secret SEVAWELL_ALERT_URL "Webhook address that gets a message when something breaks, from Slack, Discord or a similar app"
 cd "$DIR/web"
+compose=(docker compose -f compose.yaml)
+[ "$own" != yes ] || compose+=(-f compose.own-server.yaml)
 say "building; this takes a few minutes the first time"
-SEVAWELL_VERSION=$(git rev-parse --short=8 HEAD) docker compose -f compose.yaml up -d --build --quiet-pull
+SEVAWELL_VERSION=$(git rev-parse --short=8 HEAD) "${compose[@]}" up -d --build --quiet-pull
 for _ in $(seq 30); do
-  if docker compose -f compose.yaml exec -T sevawell python -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8000/healthz")' 2>/dev/null; then ok=1; break; fi
+  if "${compose[@]}" exec -T sevawell python -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8000/healthz")' 2>/dev/null; then ok=1; break; fi
   sleep 1
 done
-[ -n "${ok:-}" ] || { docker compose -f compose.yaml logs --tail 20 sevawell; die "the app did not start"; }
+[ -n "${ok:-}" ] || { "${compose[@]}" logs --tail 20 sevawell; die "the app did not start"; }
 
 if [ -n "$(get ANTHROPIC_API_KEY)$(get ASSEMBLYAI_API_KEY)" ]; then
   say "trying the AI keys"
-  if results=$(docker compose -f compose.yaml exec -T sevawell python -m web.server.check_ai 2>/dev/null); then
+  if results=$("${compose[@]}" exec -T sevawell python -m web.server.check_ai 2>/dev/null); then
     while read -r result name message; do
       [ -n "$result" ] || continue
       say "$message"
@@ -132,6 +149,14 @@ if [ -n "$(get ANTHROPIC_API_KEY)$(get ASSEMBLYAI_API_KEY)" ]; then
     done <<< "$results"
   else
     say "the AI keys could not be tried. The app itself is running"
+  fi
+fi
+if [ -n "$(get SEVAWELL_BACKUP_BUCKET)" ]; then
+  say "making a backup and reading it back"
+  if "${compose[@]}" exec -T sevawell python -m web.server.backup now; then
+    say "backups work. One is made every day"
+  else
+    say "the backup did not work. Correct the SEVAWELL_BACKUP lines in $env_file, then run this again"
   fi
 fi
 unit=/etc/systemd/system/sevawell-update
@@ -144,9 +169,9 @@ Wants=network-online.target
 After=network-online.target docker.service
 [Service]
 Type=oneshot
-Environment=DIR=$DIR HOME=/root
+Environment=DIR=$DIR HOME=/root OWN_SERVER=$own
 ExecStart=/usr/local/sbin/sevawell-update
-TimeoutStartSec=20min
+TimeoutStartSec=40min
 Nice=10
 UNIT
   cat > $unit.timer <<UNIT
@@ -180,10 +205,10 @@ for name in "${names[@]}"; do
   done
   if [ -n "$ok" ]; then say "live at https://$name"; else late+=("$name"); fi
 done
-[ ${#late[@]} = 0 ] || say "running, but not answering over HTTPS yet: ${late[*]}. A certificate can take a few minutes. If it still fails, check Traefik's log"
+[ ${#late[@]} = 0 ] || say "running, but not answering over HTTPS yet: ${late[*]}. A certificate can take a few minutes. If it still fails, check the log of the web server in front (Traefik or Caddy)"
 if [ -n "${notes_work:-}" ] && [ -z "$had_key" ]; then
   read -rp "Test the notes on made-up sessions now? Usually under a dollar (y/N): " answer < "$TTY"
-  if [[ "$answer" == [yY]* ]]; then docker compose -f compose.yaml exec -T sevawell python -m web.quality --run --show || true; fi
+  if [[ "$answer" == [yY]* ]]; then "${compose[@]}" exec -T sevawell python -m web.quality --run --show || true; fi
 fi
 say "open https://$domain. Until sign-in codes are on, people need this invite code to make an account: $(get SEVAWELL_PASSCODE)"
 [ -n "$(get ANTHROPIC_API_KEY)" ] && [ -n "$(get ASSEMBLYAI_API_KEY)" ] || say "an AI key is still missing. Run this again when you have it"

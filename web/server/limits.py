@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 MAX_SMALL = 32_000
 MAX_JSON = 3_000_000
-LARGE = ("/api/records/", "/api/note", "/api/check", "/api/ask", "/api/overview", "/api/title", "/api/followup")
+LARGE = ("/api/records/", "/api/note", "/api/check", "/api/ask", "/api/overview", "/api/title", "/api/followup", "/api/sign/", "/api/addendum/")
 MAX_DOCUMENT = 10 * 1024 * 1024
 MAX_PART = 4 * 1024 * 1024
 MAX_TOGETHER = 100_000_000

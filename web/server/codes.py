@@ -11,7 +11,7 @@ import httpx2 as httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from web.server.accounts import EMAIL, Tries, address_of, signed_in, start_session
+from web.server.accounts import EMAIL, Tries, address_of, signed_in
 from web.server.settings import Settings
 from web.server.store import Store, clean_email
 
@@ -92,7 +92,7 @@ def advice(problem: str) -> str:
     return f"Claritia couldn’t send the test code ({problem}). Check the email in Claritia, then try again."
 
 
-def codes(sender: Sender, store: Optional[Store], code_matches) -> APIRouter:
+def codes(sender: Sender, store: Optional[Store], code_matches, finish_sign_in) -> APIRouter:
     router = APIRouter()
     if not store:
         return router
@@ -198,11 +198,10 @@ def codes(sender: Sender, store: Optional[Store], code_matches) -> APIRouter:
             raise HTTPException(409, "This account was deleted. Choose “Use another account” to start again.")
         if not user:
             raise HTTPException(429, "A lot of people joined today, so new accounts are closed for now. Please try again tomorrow.")
-        store.note_access(user, "signed in", address=address_of(request))
-        start_session(store, user, request, response)
+        done = finish_sign_in(user, request, response)
         response.delete_cookie(COOKIE, path=PATH)
         response.set_cookie(DEVICE, store.tag(f"device {found['email']}"), max_age=DEVICE_SECONDS, path=PATH,
                             httponly=True, samesite="strict", secure=request.url.scheme == "https")
-        return {"ok": True}
+        return done
 
     return router

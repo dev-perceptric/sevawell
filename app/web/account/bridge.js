@@ -14,8 +14,9 @@ import { documents as makeDocuments, settleFiles } from './documents.js';
 import { formats as makeFormats } from './formats.js';
 import { fromFile, toFile } from './notefile.js';
 import { records } from './records.js';
+import { safe } from './safe.js';
 import { nameSpeakers, speakersIn } from './speakers.js';
-import { fileOf, idOf, visits as makeVisits, words } from './visits.js';
+import { fileOf, idOf, material, visits as makeVisits, words } from './visits.js';
 
 const UNDO = 8000;
 const IDLE = 30 * 60 * 1000;
@@ -36,7 +37,8 @@ export function openAccount(me) {
   const notes = records('note');
   const docs = records('doc');
   const formats = makeFormats(docs);
-  const visits = makeVisits({ notes, formats, broadcast, notify, can: () => me });
+  const copies = safe(me.user.id, async () => (await get('/api/recording-key')).key);
+  const visits = makeVisits({ notes, formats, broadcast, notify, can: () => me, copies });
   const calendar = makeCalendar({ broadcast, notify });
   const files = makeDocuments(docs);
   let callNext = false; // the next recording is of a video call
@@ -75,6 +77,7 @@ export function openAccount(me) {
     clearTimeout(held.timer);
     try {
       await notes.remove(id, options);
+      visits.forget(id);
     } finally {
       leaving.delete(id);
     }
@@ -103,6 +106,11 @@ export function openAccount(me) {
     },
     'delete-meeting': async (note) => {
       const id = idOf(note?.session_info?.summary_file);
+      if ((await notes.read(id))?.reports?.some((r) => r.signed)) {
+        const error = new Error('This note is signed, so it stays in your account.');
+        notify(error.message);
+        throw error;
+      }
       const deadline = Date.now() + UNDO;
       leaving.set(id, { note, timer: setTimeout(() => commit(id).catch((error) => notify(`The note couldn’t be deleted. ${visits.failure(error)}`)), UNDO + 1000) });
       return { id, deadline };
@@ -354,7 +362,7 @@ export function openAccount(me) {
     };
     return all.map((note, i) => ({ note, i, s: score(note) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 20).map((x) => x.note);
   }
-  async function material({ scope, file, folder, question, alone }) {
+  async function chosenVisits({ scope, file, folder, question, alone }) {
     if (scope === 'live') {
       const now = visits.soFar();
       if (!now?.text) throw new Error('Nothing has been written down yet. Try again in a moment.');
@@ -397,7 +405,7 @@ export function openAccount(me) {
     try {
       if (!me.notes) throw new Error('Answers aren’t connected yet. Add the Anthropic key on your server to turn them on.');
       const chosen = (request.attachments ?? []).slice(0, 5);
-      const all = await material({ ...request, question, alone: chosen.length > 0 });
+      const all = await chosenVisits({ ...request, question, alone: chosen.length > 0 });
       const sessions = chosen.length ? fitting(all) : all;
       const attached = await files.forQuestion(chosen, 600_000 - sessions.reduce((n, s) => n + s.text.length, 0));
       const history = (request.history ?? []).filter((m) => m.content?.trim()).slice(-20).map((m) => ({ role: m.role, content: m.content.slice(0, 20_000) }));
@@ -452,6 +460,11 @@ export function openAccount(me) {
   // The server forgets a sign-in after an hour without requests, and a recording makes none.
   setInterval(() => { if (visits.busy) void get('/api/account/access').catch(() => {}); }, 5 * 60 * 1000);
 
+  // One tab at a time. It looks again now and then: another tab may crash later, or the server can't be reached yet.
+  const recover = () => navigator.locks?.request('sevawell-recover', { ifAvailable: true }, (lock) => lock && visits.recover()).catch(() => {});
+  setTimeout(recover, 1500);
+  setInterval(recover, 2 * 60 * 1000);
+
   window.addEventListener('beforeunload', (event) => { if (visits.unsaved) event.preventDefault(); });
   window.addEventListener('pagehide', () => { for (const id of [...leaving.keys()]) void commit(id, { keepalive: true, ask: false }).catch(() => {}); });
 
@@ -489,6 +502,34 @@ export function openAccount(me) {
       if (!note?.summary && !note?.reports?.length) throw new Error('This note has no summary yet. Write the notes first, then try again.');
       return (await job('/api/followup', { json: { note: asText({ ...note, user_notes: '' }, false) } })).email;
     },
+    /** Signs exactly the words on the screen. From then on the server keeps them as they are. */
+    async sign(file, report, content, name) {
+      const id = idOf(file);
+      if (visits.working(id)) throw new Error('This note is still being written. Try again once it’s done.');
+      await send('POST', `/api/sign/${encodeURIComponent(id)}`, { report, content, name });
+      await notes.read(id);
+    },
+    async addAddendum(file, report, text, name) {
+      const id = idOf(file);
+      await send('POST', `/api/addendum/${encodeURIComponent(id)}`, { report, text, name });
+      await notes.read(id);
+    },
+    /** What the note says that the visit doesn't, and what it leaves out. */
+    async check(file, report) {
+      if (!me.notes) throw new Error('Checking isn’t connected yet. Add the Anthropic key on your server to turn it on.');
+      const note = await notes.read(idOf(file));
+      const content = note?.reports?.find((r) => r.id === report)?.content;
+      if (!content) throw new Error('This note isn’t here any more.');
+      if (!words(note) && !note.user_notes?.trim()) throw new Error('This visit has no transcript to check the note against.');
+      return (await job('/api/check', { json: { note: content, ...material(note) } })).findings;
+    },
+    second: {
+      state: () => get('/api/second/state'),
+      start: () => send('POST', '/api/second/new', {}),
+      turnOn: async (code) => (await send('POST', '/api/second/on', { code })).codes,
+      turnOff: (code) => send('POST', '/api/second/off', { code }),
+    },
+    health: () => get('/api/owner/health'),
     async deleteAccount(proof) {
       await send('POST', '/api/account/delete', me.codes ? { email: proof } : { password: proof });
       location.assign('/');

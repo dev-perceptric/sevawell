@@ -150,13 +150,17 @@ The transcript is one click from the note. So when you think “did I really say
           text: `One visit can become more than one document. There are nine built-in templates: a SOAP visit note, an initial assessment, a progress note, a referral letter, patient instructions in plain words, and four for speech therapy. You can edit any of them, or write your own with up to 8,000 characters of instructions, which is enough to be extremely fussy.
 
 Sevawell can also draft the follow-up email. The subject line says nothing about the person’s health, the name is left as a blank for you to fill in, and impressions that were only for you are left out. It never sends anything. You copy it, or open it in your own email app.` },
+        { pain: 'It’s your name at the bottom, and it’s late, and you’re skimming.',
+          text: `When you’re signed in, you can ask Sevawell to check a note against its transcript. It sorts what it finds into three piles: not said in the visit, said differently, and left out of the note. It can miss things, and it says so, so it’s a second look rather than a replacement for yours.
+
+When you’re happy, you sign the note with your name and title, and it locks. Nobody can edit or delete a signed note, including you. If you remember something on the drive home, you add an addendum underneath, with your name and the time on it.` },
         { pain: '“What did she say about her sleep last time?”',
           text: `Ask it. Questions run across your past sessions, and the answer comes with quotes cut directly from the transcripts. The quotes are lifted from the saved text by code, so the AI can’t make one up. If two sessions disagree, you get both, each with its date.
 
 You can attach a PDF, a Word file or a CSV of up to 10 MB to a question as well.`,
           image: { src: '/app-shots/ask-close.webp', width: 1320, height: 565, alt: 'An answer in Sevawell’s chat, with quotes from the session it came from.' } },
         { pain: 'You want to know where the recording went.',
-          text: `The sound is sent to a company called AssemblyAI to become text, and then we ask them to delete it. Sevawell never saves the recording. Your notes and transcripts are stored encrypted in your own account, and there’s a list of who opened or changed something, and from where.
+          text: `The sound goes to a company called AssemblyAI to become text, and then we ask them to delete it. Our server doesn’t keep it. Your own browser holds an encrypted copy until the words are saved, so a crash halfway through doesn’t lose the visit, and then that copy goes too. Your notes and transcripts are stored encrypted in your own account, and there’s a list of who opened or changed something, and from where.
 
 The draft is written by Claude, from Anthropic, which may keep the text for up to 30 days. We’d rather tell you that here than have you find it in a policy.` },
       ] },
